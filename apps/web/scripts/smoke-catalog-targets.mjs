@@ -66,7 +66,7 @@ try {
     await browser("find", "label", "Destination name", "fill", "Loopback DMX");
     await browser("find", "label", "Host or IP address", "fill", "127.0.0.1");
     await browser("fill", 'input[placeholder="4455"]', "6454");
-    await browser("select", 'section:has(h3:text-is("Approved Bridge destinations")) select', "dmx-artnet");
+    await browser("select", 'section[aria-label="Approved destinations"] select', "dmx-artnet");
     await click("Approve destination");
     await browser("wait", 'button[aria-label="Remove approval for Loopback DMX"]');
 

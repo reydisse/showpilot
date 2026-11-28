@@ -91,7 +91,7 @@ try {
       await browser("fill", 'input[placeholder="4455"]', String(port));
       await browser(
         "select",
-        'section:has(h3:text-is("Approved Bridge destinations")) select',
+        'section[aria-label="Approved destinations"] select',
         "propresenter",
       );
       await click("Approve destination");
