@@ -19,7 +19,7 @@ import { createFileRoute, useRouter, useBlocker } from "@tanstack/react-router";
 import { PageSkeleton } from "@/components/ui/Skeleton";
 import { ShowReportExport } from "@/components/settings/ShowReportExport";
 import { createContext, useContext, useState, useCallback } from "react";
-import { AutosaveStatus, ChipA, Field, Panel, SettingRow, SettingsHeader, ToggleA, inputA, linkA, readOnlyA } from "@/components/settings/settings-a";
+import { AutosaveStatus, ChipA, Field, Panel, SettingRow, SettingsHeader, TabsA, ToggleA, buttonA, inputA, linkA, primaryA, readOnlyA } from "@/components/settings/settings-a";
 import {
   Building2,
   Users,
@@ -44,6 +44,10 @@ import {
 
   Network,
   Info,
+  Search,
+  Crown,
+  ChevronDown,
+  MoreHorizontal,
 } from "lucide-react";
 import { QRCodeSVG } from "qrcode.react";
 import { IntegrationCard } from "@/components/settings/IntegrationCard";
@@ -61,12 +65,19 @@ import {
   updateOrgSetting,
   updateOrgCredential,
   updateRundownPinProtection,
-  getOrgMembers,
   getRecentWebhookEvents,
   setCloudEnabled,
   type WebhookEventLogItem,
 } from "@/lib/settings";
 import { getRundownPinRequirement } from "@/lib/rbac";
+import { getOrgMembers, removeMember, updateMemberRole } from "@/lib/session";
+import { getKioskTeams, type AdminTeam } from "@/lib/kiosk-admin";
+import { ASSIGNABLE_ROLES } from "@/lib/permissions";
+import { useConfirmedWrite } from "@/hooks/useConfirmedWrite";
+import { ConfirmedWriteNotice } from "@/components/layout/ConfirmedWriteNotice";
+import { useConfirmDialog } from "@/components/ui/confirm-dialog";
+import { TeamsTab } from "@/components/settings/TeamsTab";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import {
   getOrgBilling,
 } from "@/lib/billing";
@@ -436,6 +447,7 @@ interface SectionProps {
     id: string;
     role: string;
     createdAt: Date;
+    managementRevision?: number;
     user: { id: string; name: string; email: string; image: string | null };
   }>;
   openBilling: () => void;
@@ -798,59 +810,156 @@ function RundownPinSettings({
 
 // ─── TEAM & ROLES ───────────────────────────────────────────
 
-const ROLE_COLORS: Record<string, string> = {
-  owner: "bg-fire-500/15 text-fire-500 border-fire-500/25",
-  admin: "bg-purple-500/15 text-purple-400 border-purple-500/25",
-  pm: "bg-emerald-500/15 text-emerald-400 border-emerald-500/25",
-  tm: "bg-cyan-500/15 text-cyan-400 border-cyan-500/25",
-  sm: "bg-amber-500/15 text-amber-400 border-amber-500/25",
-  stageManager: "bg-amber-500/15 text-amber-400 border-amber-500/25",
-  member: "bg-blue-500/15 text-blue-400 border-blue-500/25",
-};
+type TeamTab = "members" | "invitations" | "teams";
 
-function TeamSection({ members, orgId, onInvitationDirty }: SectionProps & { onInvitationDirty: (dirty: boolean) => void }) {
+function TeamSection({ members: initialMembers, orgId, org, openBilling, onInvitationDirty }: SectionProps & { onInvitationDirty: (dirty: boolean) => void }) {
+  const { user } = Route.useRouteContext();
+  const [tab, setTab] = useState<TeamTab>("members");
+  const [drawerOpen, setDrawerOpen] = useState(false);
+  const readMembers = useCallback((signal: AbortSignal) => getOrgMembers({ data: { orgId }, signal }), [orgId]);
+  const membersRead = useOperatorRead({ key: orgId, initialValue: initialMembers, read: readMembers, errorMessage: "Members could not be refreshed. Last confirmed list is shown." });
+  const readTeams = useCallback((signal: AbortSignal) => getKioskTeams({ data: { orgId }, signal }), [orgId]);
+  const teamsRead = useOperatorRead<AdminTeam[] | null>({ key: orgId, initialValue: null, read: readTeams, errorMessage: "Teams could not be loaded." });
+  const members = membersRead.value;
   return (
     <div>
-      <SectionHeader
-        title="Team & Roles"
-        description="Manage your organization members and roles"
-      />
+      <SectionHeader title="Team & Roles" description={`People in ${org.name}, their role and their teams.`}
+        action={<button type="button" onClick={() => setDrawerOpen(true)} className={tab === "invitations" ? buttonA : primaryA}><UserPlus className="size-3.5" />Invite people</button>} />
+      <TabsA<TeamTab> label="Team & Roles" value={tab} onChange={setTab} tabs={[{ id: "members", label: "Members" }, { id: "invitations", label: "Invitations" }, { id: "teams", label: "Teams" }]} />
+      {tab === "members" ? <MembersTab orgId={orgId} viewerId={user.id} membersRead={membersRead} members={members} teams={teamsRead.value ?? []} /> : null}
+      <div hidden={tab !== "invitations"}>
+        <SettingsTeamInvitations orgId={orgId} onDirtyChange={onInvitationDirty} drawerOpen={drawerOpen} onDrawerOpenChange={setDrawerOpen}
+          importPanel={<CsvImportSection orgId={orgId} openBilling={openBilling} embedded />} />
+      </div>
+      {tab === "teams" ? <TeamsTab orgId={orgId} userId={user.id} members={members} /> : null}
+    </div>
+  );
+}
 
-      <SettingsTeamInvitations orgId={orgId} onDirtyChange={onInvitationDirty} />
+function initialsOf(name: string | null | undefined) {
+  return (name ?? "?").split(/\s+/).filter(Boolean).slice(0, 2).map((part) => part[0]?.toUpperCase() ?? "").join("") || "?";
+}
 
-      {/* Members list */}
-      <div className="space-y-2">
-        {members.map((member) => (
-          <div
-            key={member.id}
-            className="flex items-center gap-3 px-4 py-3 rounded-xl border border-board-border bg-board-card"
-          >
-            <div className="w-8 h-8 rounded-full bg-board-bg border border-board-border flex items-center justify-center text-xs font-medium text-board-muted shrink-0">
-              {member.user.name?.charAt(0)?.toUpperCase() ?? "?"}
-            </div>
-            <div className="flex-1 min-w-0">
-              <p className="text-sm font-medium text-board-text truncate">
-                {member.user.name}
-              </p>
-              <p className="text-xs text-board-muted truncate">
-                {member.user.email}
-              </p>
-            </div>
-            <span
-              className={`text-[10px] font-medium uppercase tracking-wider px-2 py-0.5 rounded border ${
-                ROLE_COLORS[member.role] ?? ROLE_COLORS.member
-              }`}
-            >
-              {ROLE_META[member.role as keyof typeof ROLE_META]?.label ?? member.role}
-            </span>
-          </div>
-        ))}
-        {members.length === 0 && (
-          <div className="text-center py-8">
-            <Users className="w-8 h-8 text-board-muted/30 mx-auto mb-2" />
-            <p className="text-sm text-board-muted">No members found</p>
-          </div>
-        )}
+function MembersTab({ orgId, viewerId, membersRead, members, teams }: {
+  orgId: string;
+  viewerId: string;
+  membersRead: ReturnType<typeof useOperatorRead<SectionProps["members"]>>;
+  members: SectionProps["members"];
+  teams: AdminTeam[];
+}) {
+  const [query, setQuery] = useState("");
+  const [roleFilter, setRoleFilter] = useState("all");
+  const writes = useConfirmedWrite(orgId);
+  const locked = writes.state.status !== "idle" || !!membersRead.error;
+  const { confirm, ConfirmDialogEl } = useConfirmDialog();
+  const finish = async (_result: unknown, signal: AbortSignal) => {
+    const refreshed = await membersRead.refresh();
+    signal.throwIfAborted();
+    if (!refreshed) throw new Error("The change saved, but the member list could not be refreshed. Retry refresh.");
+  };
+  const teamLine = (userId: string) => {
+    const mine = teams.flatMap((team) => team.members.filter((member) => member.userId === userId).map((member) => member.role === "lead" ? `${team.name} · Lead` : team.name));
+    return mine.length ? mine.join(", ") : "No team";
+  };
+  const changeRole = (member: SectionProps["members"][number], role: string) => {
+    if (locked || member.role === role) return;
+    void writes.start({
+      label: `Change role for ${member.user.name}`,
+      write: (requestId, signal) => updateMemberRole({ data: { orgId, memberId: member.id, role, expectedRevision: member.managementRevision, requestId }, signal }),
+      apply: () => membersRead.invalidate(),
+      finish,
+    });
+  };
+  const remove = async (member: SectionProps["members"][number]) => {
+    if (locked || !(await confirm({
+      title: "Remove member?",
+      description: `Remove ${member.user.name} (${member.user.email}) from this organization? They will lose access to its data.`,
+      confirmLabel: "Remove member",
+    }))) return;
+    void writes.start({
+      label: `Remove ${member.user.name}`,
+      write: (requestId, signal) => removeMember({ data: { orgId, memberIdOrEmail: member.id, expectedRevision: member.managementRevision, requestId }, signal }),
+      apply: () => membersRead.invalidate(),
+      finish,
+    });
+  };
+  const needle = query.trim().toLowerCase();
+  const visible = members.filter((member) => (roleFilter === "all" || member.role === roleFilter) && (!needle || `${member.user.name} ${member.user.email}`.toLowerCase().includes(needle)));
+  const roleLabel = (role: string) => ROLE_META[role as keyof typeof ROLE_META]?.label ?? role;
+  return (
+    <div className="flex flex-col gap-4">
+      {ConfirmDialogEl}
+      <ConfirmedWriteNotice collectionLabel="team" state={writes.state} retry={() => void writes.retry()} review={() => void membersRead.refresh().then((ok) => { if (ok) writes.discard(); })} reviewing={membersRead.refreshing} />
+      <ReadFailureNotice error={membersRead.error} refreshing={membersRead.refreshing} retry={membersRead.retry} label="Retry members" />
+      <div className="flex flex-wrap gap-2">
+        <label className="flex h-10 min-w-0 flex-1 basis-[16rem] items-center gap-2 rounded-lg border border-[var(--sa-border-strong)] bg-board-bg px-3 max-lg:h-11">
+          <Search aria-hidden="true" className="h-3.5 w-3.5 text-[var(--sa-ink-3)]" />
+          <input value={query} onChange={(event) => setQuery(event.target.value)} aria-label="Search people" placeholder="Search people" className="h-full min-w-0 flex-1 bg-transparent text-[13px] outline-none placeholder:text-[var(--sa-ink-3)]" />
+        </label>
+        <select aria-label="Filter by role" value={roleFilter} onChange={(event) => setRoleFilter(event.target.value)} className={`${inputA.replace("w-full ", "")} w-auto shrink-0`}>
+          <option value="all">All roles</option>
+          {["owner", ...ASSIGNABLE_ROLES].map((role) => <option key={role} value={role}>{roleLabel(role)}</option>)}
+        </select>
+      </div>
+      <div className="overflow-hidden rounded-xl border border-[var(--sa-border)] bg-[var(--sa-surface)]">
+        <div className="grid grid-cols-[minmax(0,1fr)_auto] border-b border-[var(--sa-border)] px-4 py-2.5 text-xs font-medium uppercase tracking-[0.08em] text-[var(--sa-ink-3)] sm:grid-cols-[minmax(0,1fr)_220px_40px]">
+          <span className="pl-11">Person</span><span className="max-sm:hidden">Role</span>
+        </div>
+        {visible.length === 0 ? <p className="px-4 py-6 text-center text-[13px] text-[var(--sa-ink-2)]">{members.length ? "No one matches. Change the search or role." : "No members yet."}</p> : null}
+        <ul>
+          {visible.map((member) => {
+            const owner = member.role === "owner", self = member.user.id === viewerId;
+            return (
+              <li key={member.id} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-2 border-b border-[var(--sa-border)] px-4 py-2.5 last:border-b-0 sm:grid-cols-[minmax(0,1fr)_220px_40px]">
+                <div className="flex min-w-0 items-center gap-3">
+                  <span aria-hidden="true" className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[var(--sa-surface-3)] text-xs font-semibold text-board-text">{initialsOf(member.user.name)}</span>
+                  <div className="min-w-0">
+                    <p className="truncate text-[13px] font-semibold text-board-text">{member.user.name}</p>
+                    <p className="truncate text-xs text-[var(--sa-ink-2)]">{teamLine(member.user.id)}</p>
+                  </div>
+                </div>
+                <div className="max-sm:col-start-1 max-sm:row-start-2 max-sm:pl-11">
+                  {owner || self ? (
+                    <span className="inline-flex h-8 items-center gap-1.5 px-1 text-[13px] text-[var(--sa-ink-2)]">{owner ? <Crown aria-hidden="true" className="h-3.5 w-3.5" /> : null}{roleLabel(member.role)}{self && !owner ? <span className="text-xs text-[var(--sa-ink-3)]">(you)</span> : null}</span>
+                  ) : (
+                    <DropdownMenu>
+                      <DropdownMenuTrigger asChild>
+                        <button type="button" disabled={locked} aria-label={`Role for ${member.user.name}: ${roleLabel(member.role)}`} className={`${buttonA} bg-transparent`}>{roleLabel(member.role)}<ChevronDown aria-hidden="true" className="h-3.5 w-3.5 text-[var(--sa-ink-3)]" /></button>
+                      </DropdownMenuTrigger>
+                      <DropdownMenuContent align="start" className="schedule-a w-[340px] max-w-[calc(100vw-2rem)] p-1.5">
+                        {ASSIGNABLE_ROLES.map((role) => (
+                          <DropdownMenuItem key={role} onSelect={() => changeRole(member, role)} className="items-start gap-3 rounded-lg px-2.5 py-2">
+                            <span className="min-w-0 flex-1">
+                              <span className="block text-[13px] font-semibold text-board-text">{ROLE_META[role].label}</span>
+                              <span className="block text-xs leading-[1.45] text-[var(--sa-ink-2)]">{ROLE_META[role].description}</span>
+                            </span>
+                            {member.role === role ? <Check aria-hidden="true" className="mt-0.5 h-4 w-4 text-board-text" /> : null}
+                          </DropdownMenuItem>
+                        ))}
+                        <DropdownMenuSeparator />
+                        <DropdownMenuLabel className="flex items-center gap-1.5 text-xs font-normal text-[var(--sa-ink-3)]"><Info aria-hidden="true" className="h-3.5 w-3.5" />Changes apply right away.</DropdownMenuLabel>
+                      </DropdownMenuContent>
+                    </DropdownMenu>
+                  )}
+                </div>
+                <div className="flex justify-end">
+                  {owner || self ? null : (
+                    <DropdownMenu>
+                      <DropdownMenuTrigger asChild>
+                        <button type="button" disabled={locked} aria-label={`Actions for ${member.user.name}`} className="flex h-8 w-8 items-center justify-center rounded-lg text-[var(--sa-ink-3)] hover:bg-[var(--sa-surface-2)] hover:text-board-text disabled:opacity-40 max-lg:h-11 max-lg:w-11"><MoreHorizontal className="h-4 w-4" /></button>
+                      </DropdownMenuTrigger>
+                      <DropdownMenuContent align="end" className="schedule-a min-w-[220px]">
+                        <DropdownMenuLabel className="truncate text-xs font-normal text-[var(--sa-ink-2)]">{member.user.email}</DropdownMenuLabel>
+                        <DropdownMenuSeparator />
+                        <DropdownMenuItem variant="destructive" onSelect={() => void remove(member)}>Remove from organization</DropdownMenuItem>
+                      </DropdownMenuContent>
+                    </DropdownMenu>
+                  )}
+                </div>
+              </li>
+            );
+          })}
+        </ul>
       </div>
     </div>
   );

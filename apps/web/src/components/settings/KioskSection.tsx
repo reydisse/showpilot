@@ -5,18 +5,15 @@ import { ReadFailureNotice } from "@/components/layout/ReadFailureNotice";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { CreatedTokenNotice } from "./CreatedTokenNotice";
 import { useState, useCallback } from "react";
-import { Plus, Trash2, Users, CalendarDays, KeyRound } from "lucide-react";
-import { getKioskTeams, type AdminTeam } from "@/lib/kiosk-admin";
+import { Plus, Trash2, CalendarDays, KeyRound } from "lucide-react";
 import {
   createKioskToken,
   listKioskTokens,
   revokeKioskToken,
 } from "@/lib/kiosk";
 import { KioskDutyRoster } from "./KioskDutyRoster";
-import { KioskTeamEditor } from "./KioskTeamEditor";
 import { KioskDisplayControl } from "./KioskDisplayControl";
 
-type Member = { id: string; name: string; image: string | null };
 
 // ─── Section entry point (rendered inside the Settings page) ──
 
@@ -31,27 +28,8 @@ export function KioskSection({
   userId: string;
   members: Array<{ user: { id: string; name: string; image: string | null } }>;
 }) {
-  const members: Member[] = rawMembers.map((m) => ({
-    id: m.user.id,
-    name: m.user.name,
-    image: m.user.image,
-  }));
-
-  const [tab, setTab] = useState<"org" | "roster" | "tokens">("org");
-  const readOrganization = useCallback(
-    (signal: AbortSignal) => getKioskTeams({ data: { orgId }, signal }),
-    [orgId],
-  );
-  const organizationRead = useOperatorRead<AdminTeam[] | null>({
-    key: orgId,
-    initialValue: null,
-    read: readOrganization,
-    errorMessage:
-      "Display teams could not be loaded.",
-  });
-  const teams = organizationRead.value ?? [];
-  const loading = organizationRead.value === null && !organizationRead.error;
-  const reload = organizationRead.invalidate;
+  void rawMembers;
+  const [tab, setTab] = useState<"roster" | "tokens">("roster");
 
   return (
     <div>
@@ -72,7 +50,6 @@ export function KioskSection({
 
       <div className="flex flex-wrap items-center gap-1.5 mb-5">
         {[
-          { id: "org" as const, label: "Org Chart", icon: Users },
           {
             id: "roster" as const,
             label: "On-Duty Roster",
@@ -100,35 +77,17 @@ export function KioskSection({
 
       {tab === "tokens" ? (
         <AccessTokensTab key={orgId} orgId={orgId} slug={slug} />
-      ) : tab === "roster" ? (
+      ) : (
         <KioskDutyRoster
           key={`${orgId}:${userId}`}
           orgId={orgId}
           userId={userId}
         />
-      ) : (
-        <>
-          <ReadFailureNotice
-            error={organizationRead.error}
-            refreshing={organizationRead.refreshing}
-            retry={organizationRead.retry}
-            label="Retry kiosk organization"
-          />
-          {loading ? (
-            <QuietActivity label="Loading kiosk organization…" />
-          ) : organizationRead.value === null ? null : (
-            <KioskTeamEditor
-              key={`${orgId}:${userId}`}
-              orgId={orgId}
-              userId={userId}
-              teams={teams}
-              members={members}
-              onChange={reload}
-              readFailed={Boolean(organizationRead.error)}
-            />
-          )}
-        </>
       )}
+
+      <p className="mt-6 text-[13px] text-[var(--sa-ink-2)]">
+        The org chart moved to <a href={`/${slug}/settings?section=team`} className="font-medium text-board-text underline decoration-[var(--sa-border-strong)] underline-offset-[3px]">Team &amp; Roles › Teams</a>. Kiosks still display it.
+      </p>
 
       <p className="mt-8 text-[10px] text-board-muted/50">
         Live at <code className="text-board-muted">/api/v1/kiosk/org</code> and{" "}

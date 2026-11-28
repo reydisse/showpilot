@@ -8,7 +8,7 @@ import {
 } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { KioskSection } from "../KioskSection";
+import { TeamsTab } from "../TeamsTab";
 import { KioskTeamEditor } from "../KioskTeamEditor";
 const rpc = vi.hoisted(() => ({ teams: vi.fn(), write: vi.fn() }));
 vi.mock("../KioskDisplayControl", () => ({ KioskDisplayControl: () => null }));
@@ -31,6 +31,13 @@ const team = {
   members: [],
 };
 const tick = (ms = 50) => act(() => vi.advanceTimersByTimeAsync(ms));
+// Team actions live in the team's ⋯ menu.
+const teamMenu = async (item: string) => {
+  fireEvent.pointerDown(screen.getByRole("button", { name: /^Actions for Audio$/ }), { button: 0, ctrlKey: false, pointerType: "mouse" });
+  await tick();
+  fireEvent.click(screen.getByRole("menuitem", { name: item }));
+  await tick();
+};
 const cache = () => {
   const client = new QueryClient();
   clients.push(client);
@@ -56,7 +63,7 @@ afterEach(() => {
 function view(client = cache()) {
   return render(
     <QueryClientProvider client={client}>
-      <KioskSection userId="user" orgId="org" slug="org" members={[]} />
+      <TeamsTab userId="user" orgId="org" members={[]} />
     </QueryClientProvider>,
   );
 }
@@ -89,7 +96,7 @@ it("asks before deleting a kiosk org-chart team", async () => {
   rpc.teams.mockResolvedValue([team]);
   view();
   await tick();
-  fireEvent.click(screen.getByTitle("Delete team"));
+  await teamMenu("Delete team");
   expect(rpc.write).not.toHaveBeenCalled();
   expect(screen.getByRole("dialog")).toBeTruthy();
   fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
@@ -142,7 +149,7 @@ it("keeps unsent drafts through tab navigation and requires explicit Save", asyn
   const client = cache(),
     first = editor(client);
   await tick();
-  fireEvent.click(screen.getByRole("button", { name: "Edit team" }));
+  await teamMenu("Edit team");
   fireEvent.change(screen.getByLabelText("Team name"), {
     target: { value: "New audio" },
   });
@@ -174,7 +181,7 @@ it("ignores a late write reply and retains a conflict draft for review", async (
   );
   editor();
   await tick();
-  fireEvent.click(screen.getByRole("button", { name: "Edit team" }));
+  await teamMenu("Edit team");
   fireEvent.change(screen.getByLabelText("Team name"), {
     target: { value: "Draft" },
   });
