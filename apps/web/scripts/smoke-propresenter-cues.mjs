@@ -64,10 +64,10 @@ try {
       await browser("fill", "#password", operatorPassword);
       await click("Sign in");
       await browser("wait", "--url", `**/${orgId}/**`);
-      await browser("open", `${origin}/${orgId}/settings?section=api`);
+      await browser("open", `${origin}/${orgId}/settings?section=bridge`);
       await browser(
         "fill",
-        'input[placeholder="Main room computer"]',
+        'input[aria-label="Installation name"]',
         "Props simulator",
       );
       await click("Create key");

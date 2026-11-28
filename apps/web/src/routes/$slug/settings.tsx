@@ -401,7 +401,7 @@ function OrganizationSettingsPage({
             {resolvedSection === "team" && <TeamSection {...sectionProps} onInvitationDirty={setInvitationDirty} />}
             {resolvedSection === "people" && <CsvImportSection orgId={orgId} openBilling={openBilling} />}
             {resolvedSection === "billing" && (
-              <div><SectionHeader title="Billing" description="Plan and payment for this organization." /><BillingSection orgId={orgId} billing={billing} /></div>
+              <div><SectionHeader title="Billing" description={`Plan and payment for ${org.name}.`} /><BillingSection orgId={orgId} billing={billing} /></div>
             )}
             {resolvedSection === "integrations" && <IntegrationsSection {...sectionProps} />}
             {resolvedSection === "production" && (

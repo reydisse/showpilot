@@ -102,7 +102,7 @@ export function SettingRow({ title, description, control, children, warning }: {
   return (
     <div className="flex flex-col gap-2 border-t border-[var(--sa-border)] py-3.5 first:border-t-0 first:pt-1 last:pb-0">
       <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2">
-        <div className="min-w-0 flex-1 basis-[16rem]">
+        <div className="min-w-0 flex-1 basis-[10rem]">
           <p className="text-[13px] font-semibold text-board-text">{title}</p>
           {description ? <div className="mt-0.5 text-xs leading-[1.5] text-[var(--sa-ink-2)]">{description}</div> : null}
           {warning}

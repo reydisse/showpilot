@@ -397,7 +397,7 @@ export function KioskTeamEditor({
               <ul>
                 {team.members.map((person) => (
                   <li key={person.userId} className="flex min-h-11 items-center gap-2.5 border-b border-[var(--sa-border)] px-4 py-1.5 last:border-b-0">
-                    <span aria-hidden="true" className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-[var(--sa-surface-3)] text-[10px] font-semibold text-[var(--sa-ink-2)]">{person.name.split(/\s+/).slice(0, 2).map((part) => part[0]?.toUpperCase() ?? "").join("")}</span>
+                    <span aria-hidden="true" className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-[var(--sa-surface-3)] text-[10px] font-semibold text-[var(--sa-ink-2)] max-sm:hidden">{person.name.split(/\s+/).slice(0, 2).map((part) => part[0]?.toUpperCase() ?? "").join("")}</span>
                     <span className="min-w-0 flex-1 break-words text-[13px] font-medium text-board-text">{person.name}</span>
                     {person.role === "lead" ? <span className="inline-flex h-5 items-center rounded-full border border-[var(--sa-border-strong)] px-2 text-xs text-[var(--sa-ink-2)]">Lead</span> : null}
                     <DropdownMenu>

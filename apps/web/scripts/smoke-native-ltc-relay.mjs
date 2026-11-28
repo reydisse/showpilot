@@ -22,8 +22,8 @@ await withLocalSmokeFixture(async ({ origin, orgId, date, browser, operatorEmail
   await browser("open",`${origin}/login`);
   await browser("fill","#email",operatorEmail); await browser("fill","#password",operatorPassword);
   await click("Sign in"); await browser("wait","--url",`**/${orgId}/**`);
-  await browser("open",`${origin}/${orgId}/settings?section=api`);
-  await browser("fill",'input[placeholder="Main room computer"]',"Native LTC fixture");
+  await browser("open",`${origin}/${orgId}/settings?section=bridge`);
+  await browser("fill",'input[aria-label="Installation name"]',"Native LTC fixture");
   await click("Create key"); await browser("wait","text=Copy this key into the Bridge now.");
   const key = (await browser("eval","[...document.querySelectorAll('code')].map(n=>n.textContent).find(text=>/^sp_[a-f0-9]{64}$/.test(text))")).result;
   assert.match(key,/^sp_[a-f0-9]{64}$/); await click("Dismiss key");

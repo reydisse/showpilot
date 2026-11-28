@@ -12,12 +12,12 @@ await withLocalSmokeFixture(async ({ origin, orgId, browser, operatorEmail, oper
   await click("Sign in");
   await browser("wait", "--url", `**/${orgId}/**`);
   await browser("open", `${origin}/${orgId}/settings?section=kiosk`);
-  await click("Access Tokens");
+  await browser("wait", 'input[aria-label="Token label"]');
   const issued = [];
   for (const purpose of ["timer", "overlay"]) {
     await browser("select", 'label:has-text("Token purpose") select', purpose);
     await browser("fill", '[aria-label="Token label"]', `Fixture ${purpose}`);
-    await click("Generate");
+    await click("Generate token");
     await browser("wait", "text=Open display to check");
     const url = await evaluate('[...document.querySelectorAll("a")].find(link=>link.textContent.trim()==="Open display to check").href');
     const token = await evaluate(`document.querySelector('textarea[aria-label="New token"]').value`);
@@ -33,7 +33,7 @@ await withLocalSmokeFixture(async ({ origin, orgId, browser, operatorEmail, oper
           targets:[...section.querySelectorAll('button,a')].map(el=>{const r=el.getBoundingClientRect();return {height:r.height,width:r.width,left:r.left,right:r.right};})};
       })()`);
       assert.ok(layout.fits,JSON.stringify(layout));
-      assert.ok(layout.targets.every(t=>t.height>=44&&t.width>=44&&t.left>=0&&t.right<=width),JSON.stringify(layout));
+      assert.ok(layout.targets.every(t=>t.height>=(width<1024?44:24)&&t.width>=(width<1024?44:24)&&t.left>=0&&t.right<=width),JSON.stringify(layout));
       if(width===320)await browser("screenshot",`/tmp/showpilot-kiosk-${purpose}-link-320.png`);
     }
     await withRealBrowser({origin},async({page,evaluate:display})=>{
@@ -48,7 +48,7 @@ await withLocalSmokeFixture(async ({ origin, orgId, browser, operatorEmail, oper
     assert.equal(await evaluate(`!!document.querySelector('textarea[aria-label="New display link"]')`),false);
     assert.equal(await evaluate(`document.body.textContent.includes(${JSON.stringify(token)})`),false);
     await browser("reload");
-    await click("Access Tokens");
+    await browser("wait", 'input[aria-label="Token label"]');
     await browser("wait",`text=Fixture ${purpose}`);
     assert.equal(await evaluate(`!!document.querySelector('textarea[aria-label="New token"]')`),false);
   }

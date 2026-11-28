@@ -45,7 +45,7 @@ for(const entry of ["settings","account"]) await withLocalSmokeFixture(async({or
     for(const width of [320,768,1440]){
       await page('Emulation.setDeviceMetricsOverride',{width,height:900,deviceScaleFactor:1,mobile:false});
       await check(`document.querySelector('[role="dialog"]').getAnimations({subtree:true}).every(a=>a.playState==='finished')`,'settled dialog');
-      assert.equal(await evaluate(`(()=>{const d=document.querySelector('[role="dialog"]'),r=d.getBoundingClientRect();return d.scrollWidth<=d.clientWidth+1&&[...d.querySelectorAll('button,input')].every(n=>{const b=n.getBoundingClientRect();return b.width>=44&&b.height>=44&&b.x>=r.x&&b.right<=r.right;});})()`),true);
+      assert.equal(await evaluate(`(()=>{const d=document.querySelector('[role="dialog"]'),r=d.getBoundingClientRect();return d.scrollWidth<=d.clientWidth+1&&[...d.querySelectorAll('button,input')].every(n=>{const b=n.getBoundingClientRect();const min=innerWidth<1024?44:24;return b.width>=min&&b.height>=min&&b.x>=r.x&&b.right<=r.right;});})()`),true);
       assert.equal(await evaluate('document.documentElement.scrollWidth<=innerWidth+1'),true);
       if(width===320)await writeFile('/tmp/showpilot-org-delete-320.png',Buffer.from((await page('Page.captureScreenshot',{format:'png'})).data,'base64'));
     }

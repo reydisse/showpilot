@@ -14,7 +14,7 @@ await withLocalSmokeFixture(async ({ origin, orgId, browser, operatorEmail, oper
     return response.json();
   };
   async function install(label) {
-    await browser("fill", 'input[placeholder="Main room computer"]', label);
+    await browser("fill", 'input[aria-label="Installation name"]', label);
     await click("Create key");
     await browser("wait", "text=Copy this key into the Bridge now.");
     const key = (await browser("eval", "[...document.querySelectorAll('code')].map(el => el.textContent).find(text => /^sp_[a-f0-9]{64}$/.test(text))")).result;
@@ -42,8 +42,8 @@ await withLocalSmokeFixture(async ({ origin, orgId, browser, operatorEmail, oper
     await browser("fill", "#password", operatorPassword);
     await click("Sign in");
     await browser("wait", "--url", `**/${orgId}/**`);
-    await browser("open", `${origin}/${orgId}/settings?section=api`);
-    await browser("wait", 'input[placeholder="Main room computer"]');
+    await browser("open", `${origin}/${orgId}/settings?section=bridge`);
+    await browser("wait", 'input[aria-label="Installation name"]');
     const main = await install("Fixture main computer");
     const backup = await install("Fixture backup computer");
     assert.equal(main.role(), "active"); assert.equal(backup.role(), "standby");

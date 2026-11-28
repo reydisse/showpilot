@@ -226,7 +226,7 @@ function CompanionSettings({ orgId, slug }: { orgId: string; slug: string }) {
               return (
                 <details key={g.group} open={groupIndex === 0} className="group border-b border-[var(--sa-border)]">
                   <summary className="flex min-h-12 cursor-pointer list-none items-center gap-2 text-[13px] font-medium text-board-text">
-                    <ChevronRight aria-hidden="true" className="h-3.5 w-3.5 text-[var(--sa-ink-3)] transition-transform group-open:rotate-90" />{g.group}<span className="ml-auto text-xs tabular-nums text-[var(--sa-ink-3)]">{range}</span>
+                    <ChevronRight aria-hidden="true" className="h-3.5 w-3.5 text-[var(--sa-ink-3)] transition-transform group-open:rotate-90" />{g.group.replace(/\s*\([^)]*\)\s*$/, "")}<span className="ml-auto text-xs tabular-nums text-[var(--sa-ink-3)]">{range}</span>
                   </summary>
                   <ul className="mb-2">
                     {g.actions.map((a, i) => {

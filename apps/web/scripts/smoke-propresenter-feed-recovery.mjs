@@ -70,11 +70,11 @@ await withLocalSmokeFixture(
         "wait",
         '[role="switch"][aria-label="Allow SP to send cues to ProPresenter"][aria-checked="true"]',
       );
-      await browser("open", `${origin}/${orgId}/settings?section=api`);
-      await browser("wait", 'input[placeholder="Main room computer"]');
+      await browser("open", `${origin}/${orgId}/settings?section=bridge`);
+      await browser("wait", 'input[aria-label="Installation name"]');
       await browser(
         "fill",
-        'input[placeholder="Main room computer"]',
+        'input[aria-label="Installation name"]',
         "ProPresenter recovery fixture",
       );
       await click("Create key");

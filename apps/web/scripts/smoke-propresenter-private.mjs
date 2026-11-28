@@ -71,9 +71,9 @@ await withLocalSmokeFixture(async ({ origin, orgId, browser, operatorEmail, oper
     await browser("wait", "--fn", "document.querySelector('input[aria-label=\"ProPresenter password\"]').value === ''");
     const [stored] = await queryFixture(`SELECT value FROM org_setting WHERE orgId='${orgId}' AND key='propresenter-password'`);
     assert.ok(stored.value.startsWith("spenc:v1:") && !stored.value.includes(password));
-    await browser("open", `${origin}/${orgId}/settings?section=api`);
-    await browser("wait", 'input[placeholder="Main room computer"]');
-    await browser("fill", 'input[placeholder="Main room computer"]', "Private ProPresenter fixture");
+    await browser("open", `${origin}/${orgId}/settings?section=bridge`);
+    await browser("wait", 'input[aria-label="Installation name"]');
+    await browser("fill", 'input[aria-label="Installation name"]', "Private ProPresenter fixture");
     await click("Create key");
     await browser("wait", "text=Copy this key into the Bridge now.");
     const key = (await browser("eval", "[...document.querySelectorAll('code')].map(node => node.textContent).find(text => /^sp_[a-f0-9]{64}$/.test(text))")).result;

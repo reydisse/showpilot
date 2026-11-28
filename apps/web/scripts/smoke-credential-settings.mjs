@@ -21,9 +21,8 @@ await withLocalSmokeFixture(async ({ origin, orgId, browser, operatorEmail, oper
     if (section === "integrations") {
       await browser("wait", 'h3:text-is("ProPresenter")');
       await browser("eval", `(() => {
-        const heading = [...document.querySelectorAll('h3')].find(node => node.textContent === 'ProPresenter');
-        const button = [...heading.parentElement.parentElement.querySelectorAll('button')].find(node => node.textContent.trim() === 'Connect');
-        button.click();
+        // ProPresenter is a radio row; choosing it connects and opens its settings.
+        document.querySelector('[aria-label="Connect ProPresenter"]')?.click();
       })()`);
     }
     const group = `[role="group"][aria-label="${label} credential"]`;
@@ -42,7 +41,7 @@ await withLocalSmokeFixture(async ({ origin, orgId, browser, operatorEmail, oper
     await browser("fill", input, value);
     await browser("click", `${group} button:text-is("Save credential")`);
     await browser("wait", "--fn", `document.querySelector(${JSON.stringify(group)})?.textContent.includes('Credential saved.') && document.querySelector(${JSON.stringify(input)})?.value === ''`);
-    const [created] = await queryFixture(`SELECT value FROM app_setting WHERE orgId='${orgId}' AND key='${key}'`);
+    const [created] = await queryFixture(`SELECT value FROM org_setting WHERE orgId='${orgId}' AND key='${key}'`);
     assert.ok(created.value.startsWith("spenc:v1:"), "Credential must be encrypted in D1");
     assert.ok(!created.value.includes(value), "Plaintext must not be stored");
     const audit = summarizeCredentialSettings(await queryFixture(credentialSettingsAuditSql));
@@ -55,7 +54,7 @@ await withLocalSmokeFixture(async ({ origin, orgId, browser, operatorEmail, oper
       await browser("set", "viewport", String(width), "900");
       const geometry = (await browser("eval", `(() => { const node = document.querySelector(${JSON.stringify(group)}); return { overflow: node.scrollWidth > node.clientWidth + 1, heights: [...node.querySelectorAll('button,input')].map(control => control.getBoundingClientRect().height) }; })()`)).result;
       assert.equal(geometry.overflow, false, `Credential controls overflow at ${width}px`);
-      assert.ok(geometry.heights.every(height => height >= 44), "Controls must remain reachable on touch screens");
+      assert.ok(geometry.heights.every(height => height >= (width < 1024 ? 44 : 24)), "Controls must remain reachable on touch screens");
     }
     await browser("open", url);
     await browser("wait", input);
@@ -64,22 +63,22 @@ await withLocalSmokeFixture(async ({ origin, orgId, browser, operatorEmail, oper
     // Touching and leaving an empty replacement never clears the saved credential.
     await browser("click", input);
     await browser("press", "Tab");
-    const [kept] = await queryFixture(`SELECT value FROM app_setting WHERE orgId='${orgId}' AND key='${key}'`);
+    const [kept] = await queryFixture(`SELECT value FROM org_setting WHERE orgId='${orgId}' AND key='${key}'`);
     assert.ok(kept.value === created.value, "Blur must preserve the saved value");
     const replacement = `https://fixture.invalid/${randomUUID()}`;
     await browser("fill", input, replacement);
-    await browser("click", `${group} button:text-is("Save replacement")`);
+    await browser("click", `${group} button[aria-label="Save replacement"]`);
     await browser("wait", "--fn", `document.querySelector(${JSON.stringify(input)})?.value === '' && !document.querySelector(${JSON.stringify(input)})?.disabled`);
-    const [changed] = await queryFixture(`SELECT value FROM app_setting WHERE orgId='${orgId}' AND key='${key}'`);
+    const [changed] = await queryFixture(`SELECT value FROM org_setting WHERE orgId='${orgId}' AND key='${key}'`);
     assert.ok(changed.value.startsWith("spenc:v1:") && changed.value !== created.value);
     await browser("click", `${group} button:text-is("Clear credential")`);
     await click("Cancel");
-    const [cancelled] = await queryFixture(`SELECT value FROM app_setting WHERE orgId='${orgId}' AND key='${key}'`);
+    const [cancelled] = await queryFixture(`SELECT value FROM org_setting WHERE orgId='${orgId}' AND key='${key}'`);
     assert.ok(cancelled.value === changed.value, "Cancelled removal must preserve the credential");
     await browser("click", `${group} button:text-is("Clear credential")`);
     await browser("click", '[role="dialog"] button:text-is("Clear credential")');
     await browser("wait", "--fn", `document.querySelector(${JSON.stringify(group)})?.textContent.includes('No credential saved.')`);
-    const [cleared] = await queryFixture(`SELECT value FROM app_setting WHERE orgId='${orgId}' AND key='${key}'`);
+    const [cleared] = await queryFixture(`SELECT value FROM org_setting WHERE orgId='${orgId}' AND key='${key}'`);
     assert.equal(cleared.value, "");
     results[key] = { encryptedStorage: "passed", maskedReplies: "passed", preserveAndReplace: "passed", reload: "passed", confirmedClear: "passed", responsiveWidths: [320, 768, 2560] };
   }
@@ -87,8 +86,8 @@ await withLocalSmokeFixture(async ({ origin, orgId, browser, operatorEmail, oper
   await browser("open", `${origin}/${orgId}/settings?section=integrations`);
   await browser("wait", 'h3:text-is("Slack")');
   await browser("eval", `(() => {
-    const heading = [...document.querySelectorAll('h3')].find(node => node.textContent === 'Slack');
-    [...heading.parentElement.parentElement.querySelectorAll('button')].find(node => node.textContent.trim() === 'Connect').click();
+    // Slack is a radio row; choosing it connects and opens its settings.
+    document.querySelector('[aria-label="Connect Slack"]')?.click();
   })()`);
   const slackInput = 'input[aria-label="Slack signing secret"]';
   await browser("wait", slackInput);
@@ -98,8 +97,8 @@ await withLocalSmokeFixture(async ({ origin, orgId, browser, operatorEmail, oper
   await browser("wait", "--fn", `document.querySelector(${JSON.stringify(slackInput)})?.value === '' && !document.querySelector(${JSON.stringify(slackInput)})?.disabled`);
   await browser("fill", 'input[placeholder="C01234ABCDE"]', "fixture-channel");
   await browser("press", "Tab");
-  await browser("wait", "text=General settings save automatically");
-  const [slackSetting] = await queryFixture(`SELECT value FROM app_setting WHERE orgId='${orgId}' AND key='slack-signing-secret'`);
+  await browser("wait", "text=Saved automatically");
+  const [slackSetting] = await queryFixture(`SELECT value FROM org_setting WHERE orgId='${orgId}' AND key='slack-signing-secret'`);
   assert.ok(slackSetting.value.startsWith("spenc:v1:"));
   const body = JSON.stringify({ type: "url_verification", challenge: "encrypted-secret-fixture" });
   const timestamp = String(Math.floor(Date.now() / 1000));

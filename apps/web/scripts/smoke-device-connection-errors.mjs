@@ -13,9 +13,9 @@ await withLocalSmokeFixture(async ({ origin, orgId, browser, operatorEmail, oper
     await browser("open", `${origin}/login`);
     await browser("fill", "#email", operatorEmail); await browser("fill", "#password", operatorPassword);
     await click("Sign in"); await browser("wait", "--url", `**/${orgId}/**`);
-    await browser("open", `${origin}/${orgId}/settings?section=api`);
-    await browser("wait", 'input[placeholder="Main room computer"]');
-    await browser("fill", 'input[placeholder="Main room computer"]', "Connection error fixture");
+    await browser("open", `${origin}/${orgId}/settings?section=bridge`);
+    await browser("wait", 'input[aria-label="Installation name"]');
+    await browser("fill", 'input[aria-label="Installation name"]', "Connection error fixture");
     await click("Create key"); await browser("wait", "text=Copy this key into the Bridge now.");
     const key = await evaluate("[...document.querySelectorAll('code')].map(el => el.textContent).find(text => /^sp_[a-f0-9]{64}$/.test(text))");
     assert.match(key, /^sp_[a-f0-9]{64}$/); await click("Dismiss key");
