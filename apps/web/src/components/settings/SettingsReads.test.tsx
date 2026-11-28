@@ -47,7 +47,7 @@ it('keeps a newly issued token through read failure and invalidates the pre-crea
   mocks.create.mockResolvedValue({id:'new',label:'New desk',token:'fixture-token'});
   render(<CompanionSection orgId="one" slug="one" />); await tick();
   fireEvent.change(screen.getByLabelText('Token label'), {target:{value:'New desk'}});
-  fireEvent.click(screen.getByRole('button',{name:'Generate'})); await tick();
+  fireEvent.click(screen.getByRole('button',{name:/^Generate/})); await tick();
   expect(mocks.list.mock.calls[0][0].signal.aborted).toBe(true);
   expect(screen.getByLabelText('New token')).toHaveProperty('value','fixture-token');
   await tick(8000);

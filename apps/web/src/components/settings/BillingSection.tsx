@@ -216,164 +216,117 @@ export function BillingSection({
         </div>
       )}
 
-      <section
-        aria-label="Current plan and access"
-        className="rounded-xl border border-board-border bg-board-card p-4 mb-5"
-      >
-        <p className="text-base font-semibold text-board-text">
-          Current plan: {planName(currentPlan)}
-        </p>
-        <p className="mt-2 text-sm text-board-muted">
-          Features available now: {planName(billing.effectivePlan)}
-        </p>
-        <div role="group" aria-label="Billing interval" className="flex gap-3 mb-4">
-        {(["monthly", "annual"] as const).map((value) => (
-          <button key={value} aria-pressed={interval === value} disabled={checkingOut !== null} onClick={() => setInterval(value)} className="min-h-11 px-4 rounded-lg border border-board-border">
-            {value === "monthly" ? "Monthly" : "Annual — 2 months free"}
-          </button>
-        ))}
-      </div>
-      {betaActive ? (
-          <p className="mt-2 text-sm text-purple-400">
-            Pro beta access is free until public launch.
-          </p>
-        ) : trialActive ? (
-          <p className="mt-2 text-sm text-board-muted">
-            Pro trial access: {trialDaysLeft} day
-            {trialDaysLeft !== 1 ? "s" : ""} left. After the trial, your{" "}
-            {planName(currentPlan)} plan applies.
-          </p>
-        ) : null}
-        {billing.subscriptionStatus && (
-          <p className="mt-2 text-sm text-board-muted">
-            Subscription status:{" "}
-            {billing.subscriptionStatus.replaceAll("_", " ")}
-            {savedPlan !== currentPlan
-              ? `. The saved ${planName(savedPlan)} subscription is not providing paid access.`
-              : "."}
-          </p>
-        )}
-        {billing.hasStripeCustomer && (
-          <button
-            onClick={handlePortal}
-            disabled={openingPortal}
-            className="min-h-11 focus-visible:outline-2 focus-visible:outline-fire-500 mt-3 inline-flex items-center gap-1.5 text-xs font-medium px-3 py-2 rounded-lg text-board-text border border-board-border hover:bg-board-border/50 transition-colors disabled:opacity-50"
-           aria-label={openingPortal ? "Opening..." : "Manage billing"}>
-            <ExternalLink className="w-3.5 h-3.5" />
-            {openingPortal ? <QuietActivity label="Opening..." /> : "Manage billing"}
-          </button>
-        )}
+      <section aria-label="Current plan and access" className="schedule-a mb-7 rounded-xl border border-[var(--sa-border)] bg-[var(--sa-surface)] px-5 py-5">
+        <h2 className="mb-3 text-[15px] font-semibold text-board-text">Current plan</h2>
+        <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
+          <div className="min-w-0 flex-1 basis-[16rem]">
+            <p className="sr-only">Current plan: {planName(currentPlan)}</p>
+            <p aria-hidden="true" className="flex items-center gap-2 text-[20px] font-semibold text-board-text">{planName(currentPlan)}
+              {billing.subscriptionStatus ? <span className={`inline-flex h-6 items-center gap-1 rounded-full border px-2 text-xs font-medium capitalize ${billing.subscriptionStatus === "active" || billing.subscriptionStatus === "trialing" ? "border-[var(--sa-ok)]/40 text-[var(--sa-ok)]" : "border-[var(--sa-warn)]/40 text-[var(--sa-warn)]"}`}>{billing.subscriptionStatus === "active" || billing.subscriptionStatus === "trialing" ? <Check className="h-3 w-3" /> : null}{billing.subscriptionStatus.replaceAll("_", " ")}</span> : null}
+            </p>
+            <p className="mt-1 text-[13px] text-[var(--sa-ink-2)]">Features available now: {planName(billing.effectivePlan)}{billing.hasStripeCustomer ? " · Next invoice and payment method live in Stripe." : ""}</p>
+            {betaActive ? (
+              <p className="mt-1.5 text-[13px] text-[var(--sa-ok)]">Pro beta access is free until public launch.</p>
+            ) : trialActive ? (
+              <p className="mt-1.5 text-[13px] text-[var(--sa-ink-2)]">
+                Pro trial access: {trialDaysLeft} day{trialDaysLeft !== 1 ? "s" : ""} left. After the trial, your{" "}{planName(currentPlan)} plan applies.
+              </p>
+            ) : null}
+            {billing.subscriptionStatus && savedPlan !== currentPlan ? (
+              <p className="mt-1.5 text-[13px] text-[var(--sa-warn)]">
+                Subscription status:{" "}{billing.subscriptionStatus.replaceAll("_", " ")}. The saved {planName(savedPlan)} subscription is not providing paid access.
+              </p>
+            ) : null}
+          </div>
+          {billing.hasStripeCustomer && (
+            <button onClick={handlePortal} disabled={openingPortal}
+              className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-fire-500 px-3.5 text-[13px] font-semibold text-[#1a1300] hover:bg-fire-400 disabled:opacity-40 max-lg:h-11"
+              aria-label={openingPortal ? "Opening..." : "Manage billing"}>
+              <ExternalLink className="h-3.5 w-3.5" />
+              {openingPortal ? <QuietActivity label="Opening..." /> : "Manage billing"}
+            </button>
+          )}
+        </div>
       </section>
 
       {betaActive ? (
-        <div className="rounded-xl border border-purple-500/20 bg-purple-500/5 p-5">
-          <div className="flex items-center gap-2 mb-1">
-            <FlaskConical className="w-4 h-4 text-purple-400" />
-            <p className="text-sm font-medium text-board-text">Beta access</p>
+        <div className="schedule-a rounded-xl border border-[var(--sa-border)] bg-[var(--sa-surface)] px-5 py-5">
+          <div className="mb-1 flex items-center gap-2">
+            <FlaskConical className="h-4 w-4 text-[var(--sa-ink-3)]" />
+            <p className="text-[15px] font-semibold text-board-text">Beta access</p>
           </div>
           {launchDate ? (
             <>
-              <p className="text-xs text-board-muted mb-4">
+              <p className="mb-4 text-[13px] text-[var(--sa-ink-2)]">
                 Your team has full Pro access free until public launch on{" "}
-                <span className="text-board-text font-medium">
-                  {launchDate.toLocaleDateString("en-US", {
-                    year: "numeric",
-                    month: "long",
-                    day: "numeric",
-                  })}
-                </span>
-                . Your current plan is shown above; subscribing is a separate
-                purchase.
+                <span className="font-medium text-board-text">{launchDate.toLocaleDateString("en-US", { year: "numeric", month: "long", day: "numeric" })}</span>
+                . Your current plan is shown above; subscribing is a separate purchase.
               </p>
               {billing.foundingEligible && currentPlan !== "founding" && (
-                <button
-                  onClick={() => handleCheckout("founding")}
-                  disabled={checkingOut !== null}
-                  className="min-h-11 px-4 py-2.5 rounded-xl bg-fire-500 text-white text-sm font-medium hover:bg-fire-600 transition-colors disabled:opacity-50"
-                >
-                  {checkingOut === "founding"
-                    ? "Redirecting..."
-                    : interval === "annual" ? "Subscribe to Founding — $250/year" : "Subscribe to Founding — $25/mo"}
+                <button onClick={() => handleCheckout("founding")} disabled={checkingOut !== null}
+                  className="inline-flex h-9 items-center rounded-lg bg-fire-500 px-3.5 text-[13px] font-semibold text-[#1a1300] hover:bg-fire-400 disabled:opacity-40 max-lg:h-11">
+                  {checkingOut === "founding" ? "Redirecting..." : interval === "annual" ? "Subscribe to Founding — $250/year" : "Subscribe to Founding — $25/mo"}
                 </button>
               )}
             </>
           ) : (
-            <p className="text-xs text-board-muted">
-              Your team has full Pro access free until public launch. We&apos;ll
-              let you know before anything changes.
-            </p>
+            <p className="text-[13px] text-[var(--sa-ink-2)]">Your team has full Pro access free until public launch. We&apos;ll let you know before anything changes.</p>
           )}
         </div>
       ) : (
+        <>
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
+          <h2 className="text-[15px] font-semibold text-board-text">Plans</h2>
+          <div role="group" aria-label="Billing interval" className="inline-flex rounded-lg border border-[var(--sa-border-strong)] p-0.5">
+            {(["monthly", "annual"] as const).map((value) => (
+              <button key={value} aria-pressed={interval === value} disabled={checkingOut !== null} onClick={() => setInterval(value)}
+                className={`inline-flex h-8 items-center rounded-md px-3 text-[13px] disabled:opacity-40 max-lg:h-11 ${interval === value ? "bg-[var(--sa-surface-3)] font-medium text-board-text" : "text-[var(--sa-ink-2)] hover:text-board-text"}`}>
+                {value === "monthly" ? "Monthly" : "Annual — 2 months free"}
+              </button>
+            ))}
+          </div>
+        </div>
         <div className="grid gap-3 md:grid-cols-2 lg:grid-cols-3">
           {visibleCards.map((card) => {
             const isCurrent = currentPlan === card.plan;
             return (
-              <div
-                key={card.plan}
-                role="group"
-                aria-label={`${card.name} plan`}
-                id={`signup-plan-${card.plan}`}
-                data-preselected={selectedPlan === card.plan || undefined}
-                className={`rounded-xl border p-4 flex flex-col ${selectedPlan === card.plan ? "ring-2 ring-fire-500" : ""} ${
-                  isCurrent
-                    ? "border-fire-500/50 bg-fire-500/5"
-                    : "border-board-border bg-board-card"
-                }`}
-              >
-                {selectedPlan === card.plan && <p className="text-sm font-semibold text-fire-500">Selected for you</p>}
-                <div className="flex items-center justify-between mb-1">
-                  <p className="text-sm font-semibold text-board-text">
-                    {card.name}
-                  </p>
-                  {card.plan === "founding" && !isCurrent && (
-                    <span className="text-xs font-medium uppercase px-2 py-0.5 rounded bg-fire-500/10 text-fire-500 border border-fire-500/20">
-                      Available offer
-                    </span>
-                  )}
+              <div key={card.plan} role="group" aria-label={`${card.name} plan`} id={`signup-plan-${card.plan}`} data-preselected={selectedPlan === card.plan || undefined}
+                className={`schedule-a flex flex-col rounded-xl border bg-[var(--sa-surface)] p-4 ${selectedPlan === card.plan ? "ring-2 ring-fire-500" : ""} ${isCurrent ? "border-board-text/50" : "border-[var(--sa-border)]"}`}>
+                {selectedPlan === card.plan && <p className="text-[13px] font-semibold text-fire-400">Selected for you</p>}
+                <div className="mb-1 flex items-center justify-between gap-2">
+                  <p className="text-[15px] font-semibold text-board-text">{card.name}</p>
+                  {isCurrent ? <span className="inline-flex h-6 items-center rounded-full border border-[var(--sa-border-strong)] px-2 text-xs text-[var(--sa-ink-2)]">Current</span>
+                    : card.plan === "founding" ? <span className="inline-flex h-6 items-center rounded-full border border-[var(--sa-border-strong)] px-2 text-xs text-[var(--sa-ink-2)]">Available offer</span> : null}
                 </div>
-                <p className="text-2xl font-bold text-board-text">
+                <p className="text-[26px] font-semibold tabular-nums text-board-text">
                   ${interval === "annual" ? card.price * 10 : card.price}
-                  <span className="text-xs font-normal text-board-muted">
-                    {interval === "annual" ? "/year — 2 months free" : "/mo"}
-                  </span>
+                  <span className="text-[13px] font-normal text-[var(--sa-ink-2)]">{interval === "annual" ? "/year — 2 months free" : "/mo"}</span>
                 </p>
-                <p className="text-xs text-board-muted mt-1 mb-3">
-                  {card.tagline}
-                </p>
-                <ul className="space-y-1.5 mb-4 flex-1">
+                <p className="mb-3 mt-1 text-[13px] text-[var(--sa-ink-2)]">{card.tagline}</p>
+                <ul className="mb-4 flex-1 space-y-1.5">
                   {card.features.map((feature) => (
-                    <li
-                      key={interval === "annual" && feature === "$25/mo locked in" ? "$250/year locked in" : feature}
-                      className="flex items-center gap-1.5 text-xs text-board-muted"
-                    >
-                      <Check className="w-3 h-3 text-fire-500 shrink-0" />
+                    <li key={interval === "annual" && feature === "$25/mo locked in" ? "$250/year locked in" : feature} className="flex items-center gap-2 text-[13px] text-board-text">
+                      <Check className="h-3.5 w-3.5 shrink-0 text-[var(--sa-ok)]" />
                       {interval === "annual" && feature === "$25/mo locked in" ? "$250/year locked in" : feature}
                     </li>
                   ))}
                 </ul>
                 {isCurrent ? (
-                  <span className="text-center text-xs font-medium px-3 py-2.5 rounded-xl border border-board-border text-board-muted">
-                    Current plan
-                  </span>
+                  <button type="button" disabled className="inline-flex h-9 items-center justify-center rounded-lg text-[13px] font-medium text-[var(--sa-ink-3)]">Current plan</button>
                 ) : (
-                  <button
-                    onClick={() => handleCheckout(card.plan)}
-                    disabled={checkingOut !== null}
-                    className={`min-h-11 focus-visible:outline-2 focus-visible:outline-fire-500 text-sm font-medium px-3 py-2.5 rounded-xl transition-colors disabled:opacity-50 ${"border border-fire-500/30 text-fire-500 hover:bg-fire-500/10"}`}
-                  >
-                    {checkingOut === card.plan
-                      ? "Redirecting..."
-                      : `Subscribe to ${card.name}`}
+                  <button onClick={() => handleCheckout(card.plan)} disabled={checkingOut !== null}
+                    className="inline-flex h-9 items-center justify-center rounded-lg border border-[var(--sa-border-strong)] bg-[var(--sa-surface-2)] px-3 text-[13px] font-medium text-board-text hover:bg-[var(--sa-surface-3)] disabled:opacity-40 max-lg:h-11">
+                    {checkingOut === card.plan ? "Redirecting..." : `Subscribe to ${card.name}`}
                   </button>
                 )}
               </div>
             );
           })}
         </div>
+        </>
       )}
 
-      <p className="text-xs text-board-muted/60 mt-4">
+      <p className="mt-4 text-xs leading-[1.5] text-[var(--sa-ink-3)]">
         Prices are in USD. Subscriptions are handled securely by Stripe.
         Downgrades keep your data — limits apply to new items only.
       </p>

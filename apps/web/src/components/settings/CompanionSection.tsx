@@ -3,9 +3,10 @@ import { QuietActivity } from "@/components/ui/QuietActivity";
 import { useOperatorRead } from "@/hooks/useOperatorRead";
 import { ReadFailureNotice } from "@/components/layout/ReadFailureNotice";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
+import { Panel, SettingsHeader, inputA, primaryA } from "./settings-a";
 import { CreatedTokenNotice } from "./CreatedTokenNotice";
 import { useState, useEffect, useCallback } from "react";
-import { Plus, Trash2, KeyRound, Copy, Check, Gamepad2 } from "lucide-react";
+import { KeyRound, Copy, Check, ChevronRight } from "lucide-react";
 import {
   createCompanionToken,
   listCompanionTokens,
@@ -151,186 +152,114 @@ function CompanionSettings({ orgId, slug }: { orgId: string; slug: string }) {
 
   return (
     <div>
-      {error && <p role="alert" className="mb-3 text-sm text-red-300">{plainFailure(error)}</p>}
-      {issuedToken && <CreatedTokenNotice key={issuedToken.id} label={issuedToken.label} token={issuedToken.token} onDismiss={() => setIssuedToken(null)} />}
+      <SettingsHeader title="Companion / Stream Deck" description="Drive ShowPilot from a Stream Deck with Bitfocus Companion's Generic HTTP module. No custom module needed." />
       <ConfirmDialog open={removal !== null} onOpenChange={open => { if (!open && !busy) setRemoval(null); }} title={`Revoke ${removal?.label ?? "this token"}?`} description="Devices using this token will lose access. Generate a replacement before revoking a token still in use." confirmLabel="Revoke token" loading={busy} onConfirm={() => { void revoke(); }} />
-      <div className="mb-6">
-        <h1 className="text-lg font-semibold text-board-text font-[family-name:var(--font-display)]">
-          Companion / Stream Deck
-        </h1>
-        <p className="text-xs text-board-muted mt-0.5">
-          Drive ShowPilot from a Stream Deck via Bitfocus Companion's Generic HTTP module — no custom module needed.
-        </p>
-      </div>
-
-      {/* Base URL */}
-      <div className="rounded-xl border border-board-border bg-board-card p-3 mb-4">
-        <div className="text-[10px] font-semibold uppercase tracking-widest text-board-muted mb-1">
-          Base URL
-        </div>
-        <code className="text-sm text-board-text font-mono break-all">{baseUrl ?? <QuietActivity label="Preparing connection URL…" />}</code>
-        <p className="mt-2 text-[11px] text-board-muted/70">
-          Every request authenticates with{" "}
-          <code className="text-board-muted">Authorization: Bearer &lt;cmp_token&gt;</code>. The org
-          (<span className="font-mono">{slug}</span>) is resolved from the token — no org id in the URL.
-        </p>
-      </div>
-
-      {/* Token management */}
-      <div className="rounded-xl border border-board-border bg-board-card p-3 mb-4">
-        <label className="block text-sm text-board-text">
-          Token expiry
-          <select value={expiresInDays ?? "never"} disabled={busy || issuedToken !== null}
-            onChange={(event) => setExpiresInDays(event.target.value === "never" ? null : Number(event.target.value))}
-            className="mt-2 min-h-11 w-full rounded-lg border border-board-border bg-board-bg px-3 text-sm">
-            <option value="30">30 days</option>
-            <option value="90">90 days</option>
-            <option value="365">365 days</option>
-            <option value="never">Never expires</option>
-          </select>
-        </label>
-        {expiresInDays === null && <p role="alert" className="mt-2 text-sm text-amber-300">This link never expires. Anyone who has it can use this companion link until you revoke the link.</p>}
-        <div className="flex items-center gap-2">
-          <input
-            value={label}
-            onChange={(e) => setLabel(e.target.value)}
-            onKeyDown={(e) => e.key === "Enter" && generate()}
-            aria-label="Token label"
-            placeholder="Token label (e.g. Booth Stream Deck)"
-            className="min-w-0 min-h-11 flex-1 px-3 py-2 rounded-lg bg-board-bg border border-board-border text-sm text-board-text placeholder:text-board-muted/50 focus:outline-none focus:border-fire-500"
-          />
-          <button
-            onClick={generate}
-            disabled={busy || !label.trim() || issuedToken !== null}
-            className="min-h-11 shrink-0 flex items-center gap-1.5 px-3 py-2 rounded-lg bg-fire-500 text-white text-xs font-medium hover:bg-fire-600 disabled:opacity-50"
-          >
-            <Plus className="w-3.5 h-3.5" /> Generate
-          </button>
-        </div>
-        <p className="mt-2 text-[11px] text-board-muted/70">
-          Shown once — copy it now and store it safely. Revoke any time.
-        </p>
-
-        <ReadFailureNotice error={tokenRead.error} refreshing={tokenRead.refreshing} retry={tokenRead.retry} label="Retry Companion tokens" />
-        {loading ? (
-          <QuietActivity label="Loading…" />
-        ) : tokenRead.value === null ? null : tokens.length === 0 ? (
-          <div className="text-center py-6 text-sm text-board-muted">
-            No tokens yet — generate one above for your Stream Deck.
+      <div className="flex flex-col gap-5">
+        <Panel title="Connection">
+          <p className="mb-1.5 text-[13px] font-medium text-board-text">Base URL</p>
+          <div className="flex min-w-0 items-center gap-2 rounded-lg border border-[var(--sa-border-strong)] bg-board-bg py-1.5 pl-3 pr-1.5">
+            <code className="min-w-0 flex-1 break-all font-mono text-[13px] text-board-text">{baseUrl ?? <QuietActivity label="Preparing connection URL…" />}</code>
+            <button type="button" disabled={baseUrl === null} onClick={() => { if (baseUrl) void copy(baseUrl, "base-url"); }} className="inline-flex h-8 items-center gap-1.5 rounded-md px-2 text-[13px] text-[var(--sa-ink-2)] hover:text-board-text disabled:opacity-40 max-lg:h-11">
+              {copiedRecipe === "base-url" ? <Check className="h-3.5 w-3.5 text-[var(--sa-ok)]" /> : <Copy className="h-3.5 w-3.5" />}Copy
+            </button>
           </div>
-        ) : (
-          <div className="space-y-2 mt-3">
-            {tokens.map((row) => {
-              const isActive = row.id === selectedTokenId;
+          <p className="mt-2.5 text-xs leading-[1.5] text-[var(--sa-ink-2)]">
+            Every request authenticates with <code className="font-mono">Authorization: Bearer &lt;cmp_token&gt;</code>. The org (<span className="font-mono">{slug}</span>) is resolved from the token, so no org id goes in the URL.
+          </p>
+        </Panel>
+
+        <Panel title="Tokens" description="Shown once. Revoke any time.">
+          <div className="flex flex-col gap-3">
+            {error && <p role="alert" className="text-[13px] text-[var(--sa-danger)]">{plainFailure(error)}</p>}
+            <div className="flex flex-wrap items-center gap-2">
+              <input value={label} onChange={(e) => setLabel(e.target.value)} onKeyDown={(e) => e.key === "Enter" && generate()}
+                aria-label="Token label" placeholder="Token label (e.g. Booth Stream Deck)" className={`${inputA} flex-1 basis-[14rem]`} />
+              <label className="sr-only" htmlFor="companion-expiry">Token expiry</label>
+              <select id="companion-expiry" aria-label="Token expiry" value={expiresInDays ?? "never"} disabled={busy || issuedToken !== null}
+                onChange={(event) => setExpiresInDays(event.target.value === "never" ? null : Number(event.target.value))}
+                className={`${inputA.replace("w-full ", "")} w-[140px]`}>
+                <option value="30">30 days</option>
+                <option value="90">90 days</option>
+                <option value="365">365 days</option>
+                <option value="never">Never expires</option>
+              </select>
+              <button onClick={generate} disabled={busy || !label.trim() || issuedToken !== null} className={`${primaryA} h-10`}>
+                <KeyRound className="h-3.5 w-3.5" /> Generate token
+              </button>
+            </div>
+            {expiresInDays === null && <p role="alert" className="text-[13px] text-[var(--sa-warn)]">This link never expires. Anyone who has it can use this companion link until you revoke the link.</p>}
+            {issuedToken && <CreatedTokenNotice key={issuedToken.id} label={issuedToken.label} token={issuedToken.token} onDismiss={() => setIssuedToken(null)} />}
+            <ReadFailureNotice error={tokenRead.error} refreshing={tokenRead.refreshing} retry={tokenRead.retry} label="Retry Companion tokens" />
+            {loading ? (
+              <QuietActivity label="Loading…" />
+            ) : tokenRead.value === null ? null : tokens.length === 0 ? (
+              <p className="py-3 text-center text-[13px] text-[var(--sa-ink-2)]">No tokens yet — generate one above for your Stream Deck.</p>
+            ) : (
+              <ul className="flex flex-col border-t border-[var(--sa-border)]">
+                {tokens.map((row) => {
+                  const isActive = row.id === selectedTokenId;
+                  return (
+                    <li key={row.id} className="flex items-center gap-3 border-b border-[var(--sa-border)] py-3">
+                      <button onClick={() => setActiveTokenId(row.id)} title="Use this token in the examples below" aria-pressed={isActive}
+                        className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg max-lg:h-11 max-lg:w-11 ${isActive ? "text-fire-400" : "text-[var(--sa-ink-3)] hover:text-board-text"}`}>
+                        <KeyRound className="h-4 w-4" />
+                      </button>
+                      <div className="min-w-0 flex-1">
+                        <p className="truncate text-[13px] font-semibold text-board-text">{row.label}</p>
+                        <p className="text-xs text-[var(--sa-ink-3)]">Token saved. Its value cannot be shown again.</p>
+                      </div>
+                      <button onClick={() => setRemoval(row)} disabled={busy} title="Revoke token" aria-label={`Revoke ${row.label}`}
+                        className="inline-flex h-8 items-center rounded-lg px-2.5 text-[13px] font-medium text-[var(--sa-ink-2)] hover:bg-[var(--sa-danger)]/10 hover:text-[var(--sa-danger)] disabled:opacity-40 max-lg:h-11">Revoke</button>
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+          </div>
+        </Panel>
+
+        <Panel title="Button recipes" description={<>In Companion: add a button, choose Generic HTTP, then paste the method, URL, header and body.{activeToken ? <> Using <span className="font-mono text-board-text">{activeToken.label}</span>{issuedToken?.id !== activeToken.id ? " (paste your saved token into the recipe)" : ""}.</> : null}</>}>
+          <div className="flex flex-col border-t border-[var(--sa-border)]">
+            {ACTION_GROUPS.map((g, groupIndex) => {
+              const numbers = g.actions.map((a) => a.n).filter((n) => n > 0);
+              const range = numbers.length ? (numbers.length > 1 ? `${Math.min(...numbers)}–${Math.max(...numbers)}` : String(numbers[0])) : g.actions[0]?.method ?? "";
               return (
-                <div
-                  key={row.id}
-                  className={`flex items-center gap-2 rounded-xl border bg-board-bg p-3 ${
-                    isActive ? "border-fire-500/40" : "border-board-border"
-                  }`}
-                >
-                  <button
-                    onClick={() => setActiveTokenId(row.id)}
-                    title="Use this token in the examples below"
-                    className={`min-h-11 min-w-11 flex items-center justify-center shrink-0 ${isActive ? "text-fire-500" : "text-board-muted hover:text-board-text"}`}
-                  >
-                    <KeyRound className="w-4 h-4" />
-                  </button>
-                  <div className="min-w-0 flex-1">
-                    <div className="text-sm font-medium text-board-text truncate">{row.label}</div>
-                    <code className="text-[11px] text-board-muted font-mono break-all">
-                      Token saved. Its value cannot be shown again.
-                    </code>
-                  </div>
-                  <button
-                    onClick={() => setRemoval(row)}
-                    disabled={busy}
-                    title="Revoke token"
-                    className="min-h-11 min-w-11 flex items-center justify-center p-2 rounded-lg text-board-muted hover:text-red-400 hover:bg-red-500/10 transition-colors shrink-0"
-                  >
-                    <Trash2 className="w-4 h-4" />
-                  </button>
-                </div>
+                <details key={g.group} open={groupIndex === 0} className="group border-b border-[var(--sa-border)]">
+                  <summary className="flex min-h-12 cursor-pointer list-none items-center gap-2 text-[13px] font-medium text-board-text">
+                    <ChevronRight aria-hidden="true" className="h-3.5 w-3.5 text-[var(--sa-ink-3)] transition-transform group-open:rotate-90" />{g.group}<span className="ml-auto text-xs tabular-nums text-[var(--sa-ink-3)]">{range}</span>
+                  </summary>
+                  <ul className="mb-2">
+                    {g.actions.map((a, i) => {
+                      const url = `${baseUrl ?? ""}${a.path}`;
+                      const recipeKey = `${g.group}-${i}`;
+                      const curl = [
+                        `curl -X ${a.method} '${url}'`,
+                        `  -H 'Authorization: Bearer ${tokenForExamples}'`,
+                        ...(a.body ? [`  -H 'Content-Type: application/json'`, `  -d '${a.body}'`] : []),
+                      ].join(" \\\n");
+                      return (
+                        <li key={recipeKey} className="flex items-center gap-3 border-t border-[var(--sa-border)] py-3 pl-1">
+                          <span className="w-5 shrink-0 text-center text-xs tabular-nums text-[var(--sa-ink-3)]">{a.n > 0 ? a.n : "·"}</span>
+                          <div className="min-w-0 flex-1">
+                            <p className="text-[13px] font-semibold text-board-text">{a.label}</p>
+                            <code className="block break-all font-mono text-xs text-[var(--sa-ink-2)]">{a.path}{a.body && a.body !== "{}" ? <span className="text-[var(--sa-ink-3)]"> · {a.body}</span> : null}</code>
+                          </div>
+                          <span className={`shrink-0 rounded px-1.5 py-0.5 font-mono text-[11px] font-semibold ${a.method === "GET" ? "bg-[var(--sa-surface-3)] text-[var(--sa-ink-2)]" : "bg-[var(--sa-ok)]/10 text-[var(--sa-ok)]"}`}>{a.method}</span>
+                          <button disabled={baseUrl === null} onClick={() => { if (baseUrl) void copy(curl, recipeKey); }} title="Copy as curl" aria-label={`Copy ${a.label} as curl`}
+                            className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-[var(--sa-ink-3)] hover:bg-[var(--sa-surface-2)] hover:text-board-text disabled:opacity-40 max-lg:h-11 max-lg:w-11">
+                            {copiedRecipe === recipeKey ? <Check className="h-3.5 w-3.5 text-[var(--sa-ok)]" /> : <Copy className="h-3.5 w-3.5" />}
+                          </button>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                </details>
               );
             })}
           </div>
-        )}
+          <p className="mt-3 text-xs text-[var(--sa-ink-3)]">Lower thirds require Cloud Graphics enabled for this org.</p>
+        </Panel>
       </div>
-
-      {/* Button recipes */}
-      <div className="flex items-center gap-2 mb-3">
-        <Gamepad2 className="w-4 h-4 text-board-muted" />
-        <h2 className="text-[11px] font-semibold uppercase tracking-widest text-board-muted">
-          Stream Deck button recipes
-        </h2>
-        {activeToken && (
-          <span className="text-[10px] text-board-muted/60">
-            using <span className="font-mono text-board-muted">{activeToken.label}</span>
-            {issuedToken?.id !== activeToken.id && " (paste your saved token into the recipe)"}
-          </span>
-        )}
-      </div>
-
-      <div className="space-y-5">
-        {ACTION_GROUPS.map((g) => (
-          <div key={g.group}>
-            <div className="text-[10px] font-semibold uppercase tracking-widest text-fire-500/80 mb-2">
-              {g.group}
-            </div>
-            <div className="space-y-2">
-              {g.actions.map((a, i) => {
-                const url = `${baseUrl ?? ""}${a.path}`;
-                const recipeKey = `${g.group}-${i}`;
-                const curl = [
-                  `curl -X ${a.method} '${url}'`,
-                  `  -H 'Authorization: Bearer ${tokenForExamples}'`,
-                  ...(a.body ? [`  -H 'Content-Type: application/json'`, `  -d '${a.body}'`] : []),
-                ].join(" \\\n");
-                return (
-                  <div key={recipeKey} className="rounded-xl border border-board-border bg-board-card p-3">
-                    <div className="flex items-center gap-2 mb-1.5">
-                      <span className="shrink-0 w-6 text-center text-[10px] font-bold text-board-muted/70 tabular-nums">
-                        {a.n > 0 ? a.n : "·"}
-                      </span>
-                      <span className="text-sm font-medium text-board-text flex-1">{a.label}</span>
-                      <span
-                        className={`shrink-0 px-1.5 py-0.5 rounded text-[9px] font-bold uppercase tracking-wider ${
-                          a.method === "GET" ? "bg-blue-500/15 text-blue-400" : "bg-green-500/15 text-green-400"
-                        }`}
-                      >
-                        {a.method}
-                      </span>
-                      <button
-                        disabled={baseUrl === null}
-                        onClick={() => { if (baseUrl) void copy(curl, recipeKey); }}
-                        title="Copy as curl"
-                        className="p-1.5 rounded-lg text-board-muted hover:text-board-text hover:bg-board-border/50 transition-colors shrink-0"
-                      >
-                        {copiedRecipe === recipeKey ? (
-                          <Check className="w-3.5 h-3.5 text-green-500" />
-                        ) : (
-                          <Copy className="w-3.5 h-3.5" />
-                        )}
-                      </button>
-                    </div>
-                    <code className="block text-[11px] text-board-muted font-mono break-all pl-8">
-                      {a.method} {a.path}
-                      {a.body && a.body !== "{}" && (
-                        <span className="text-board-muted/60"> · {a.body}</span>
-                      )}
-                    </code>
-                  </div>
-                );
-              })}
-            </div>
-          </div>
-        ))}
-      </div>
-
-      <p className="mt-8 text-[10px] text-board-muted/50">
-        In Companion, add a button → Generic HTTP → paste the method, URL, header and body above.
-        Lower thirds require Cloud Graphics enabled for this org.
-      </p>
     </div>
   );
 }

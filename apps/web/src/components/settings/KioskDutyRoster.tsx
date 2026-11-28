@@ -16,7 +16,7 @@ function sunday(value: string) {
   return d.toISOString().slice(0, 10);
 }
 const inputClass =
-  "min-h-11 w-full min-w-0 rounded-lg border border-board-border bg-board-bg px-3 text-sm text-board-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-fire-500";
+  "h-10 w-full min-w-0 rounded-lg border border-[var(--sa-border-strong)] bg-board-bg px-3 text-[13px] font-normal text-board-text outline-none placeholder:text-[var(--sa-ink-3)] focus:border-board-text/60 max-lg:h-11";
 export function KioskDutyRoster({
   orgId,
   userId,
@@ -121,7 +121,7 @@ export function KioskDutyRoster({
     onChange: (value: string) => void,
     saved: string | null | undefined,
   ) => (
-    <label className="block min-w-0 space-y-1 text-sm text-board-text">
+    <label className="block min-w-0 space-y-1.5 text-[13px] font-medium text-board-text">
       <span>{label}</span>
       <select
         aria-label={`${label} assignment`}
@@ -141,7 +141,7 @@ export function KioskDutyRoster({
         ))}
       </select>
       {(saved ?? "") !== value ? (
-        <span className="block text-xs text-board-muted">
+        <span className="block text-xs text-[var(--sa-ink-3)]">
           Currently saved: {memberName(saved)}
         </span>
       ) : null}
@@ -149,10 +149,10 @@ export function KioskDutyRoster({
   );
   const roleDraft = drafts.state.role;
   return (
-    <section aria-label="On-duty roster" className="space-y-4">
+    <section aria-label="On-duty roster" className="schedule-a space-y-4 rounded-xl border border-[var(--sa-border)] bg-[var(--sa-surface)] px-5 py-5">
       {ConfirmDialogEl}
-      <div className="flex flex-col gap-3 rounded-xl border border-board-border bg-board-card p-4 sm:flex-row sm:items-end">
-        <label className="min-w-0 flex-1 space-y-1 text-sm text-board-text">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-end">
+        <label className="min-w-0 flex-1 space-y-1.5 text-[13px] font-medium text-board-text">
           <span>Week starting Sunday</span>
           <input
             type="date"
@@ -183,7 +183,7 @@ export function KioskDutyRoster({
       {snapshot && draft ? (
         <>
           {stale ? (
-            <div role="alert" className="space-y-2 text-sm text-amber-200">
+            <div role="alert" className="space-y-2 text-[13px] text-[var(--sa-warn)]">
               <p>
                 The saved roster changed. Your selections are kept; current
                 saved names are shown under changed selections.
@@ -226,7 +226,7 @@ export function KioskDutyRoster({
               </Button>
             </div>
           ) : null}
-          <div className="space-y-4 rounded-xl border border-board-border bg-board-card p-4">
+          <div className="space-y-4 border-t border-[var(--sa-border)] pt-4">
             {snapshot.roles.map((role) => (
               <div key={role.id}>
                 {assignment(
@@ -253,7 +253,7 @@ export function KioskDutyRoster({
             )}
           </div>
           {!snapshot.roles.length ? (
-            <div className="space-y-2 text-sm text-board-muted">
+            <div className="space-y-2 text-[13px] text-[var(--sa-ink-2)]">
               <p>
                 No technical roster roles are defined yet. The Production
                 Manager assignment is available above.
@@ -269,7 +269,7 @@ export function KioskDutyRoster({
               </Button>
             </div>
           ) : null}
-          <div className="space-y-3 rounded-xl border border-board-border bg-board-card p-4">
+          <div className="space-y-3 border-t border-[var(--sa-border)] pt-4">
             <Button
               variant="outline"
               className="min-h-11"
@@ -286,7 +286,7 @@ export function KioskDutyRoster({
                       key={role.id}
                       className="flex flex-wrap items-center justify-between gap-2"
                     >
-                      <span className="min-w-0 break-words text-sm text-board-text">
+                      <span className="min-w-0 break-words text-[13px] font-semibold text-board-text">
                         {role.name} ({role.short})
                       </span>
                       <Button
@@ -339,7 +339,7 @@ export function KioskDutyRoster({
                   {(["code", "name", "short"] as const).map((field) => (
                     <label
                       key={field}
-                      className="block space-y-1 text-sm text-board-text"
+                      className="block space-y-1.5 text-[13px] font-medium text-board-text"
                     >
                       <span>
                         {field === "code"

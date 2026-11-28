@@ -29,8 +29,8 @@ export function WorkspaceSettings({
   return (
     <section className="space-y-6 text-board-text">
       <header>
-        <h1 className="text-2xl font-semibold">Workspace</h1>
-        <p className="mt-2 text-sm text-board-muted">
+        <h1 className="text-[26px] font-semibold leading-[1.15] tracking-[-0.02em]">Workspace</h1>
+        <p className="mt-1.5 text-[13px] text-[var(--sa-ink-2)]">
           {workspace.label || WORKSPACE_DEFINITIONS[workspace.type].label} ·
           Names and features for your team.
         </p>
@@ -40,7 +40,7 @@ export function WorkspaceSettings({
       {canManage && !changing && (
         <button
           disabled={busy}
-          className="rounded-lg border border-board-border px-4 py-3"
+          className="rounded-xl border border-[var(--sa-border)] bg-[var(--sa-surface)] px-5 py-4 text-[13px]"
           onClick={() => {
             edit({ type: workspace.type, reset: false, changing: true });
           }}
@@ -49,11 +49,11 @@ export function WorkspaceSettings({
         </button>
       )}
       {changing && (
-        <div className="space-y-4 rounded-xl border border-board-border p-5">
+        <div className="space-y-4 rounded-xl border border-[var(--sa-border)] bg-[var(--sa-surface)] px-5 py-5">
           <label className="block">
             Workspace type
             <select
-              className="mt-2 block w-full rounded-lg bg-board-card p-3"
+              className="mt-1.5 block h-10 w-full rounded-lg border border-[var(--sa-border-strong)] bg-board-bg px-3 text-[13px] outline-none focus:border-board-text/60 max-lg:h-11"
               disabled={busy}
               value={type}
               onChange={(e) => {
@@ -80,20 +80,20 @@ export function WorkspaceSettings({
           <div className="flex gap-3">
             <button
               disabled={busy}
-              className="rounded-lg bg-fire-500 px-4 py-3 text-black"
+              className="inline-flex h-9 items-center rounded-lg bg-fire-500 px-3.5 text-[13px] font-semibold text-[#1a1300] hover:bg-fire-400 disabled:opacity-40 max-lg:h-11"
               onClick={() => work.submit({ kind: "type", type, resetModules: reset })}
             >
               Save type
             </button>
-            <button className="min-h-11 px-4" disabled={busy} onClick={() => edit({ changing: false })}>
+            <button className="inline-flex h-9 items-center rounded-lg px-3 text-[13px] font-medium text-[var(--sa-ink-2)] hover:text-board-text max-lg:h-11" disabled={busy} onClick={() => edit({ changing: false })}>
               Cancel
             </button>
           </div>
         </div>
       )}
       <div>
-        <h2 className="font-semibold">Features</h2>
-        <p className="mb-3 text-sm text-board-muted">
+        <h2 className="text-[15px] font-semibold">Features</h2>
+        <p className="mb-3 mt-1 text-[13px] text-[var(--sa-ink-2)]">
           Show, Rundown, and Team are always available. Turning a feature off
           hides it without deleting its content.
         </p>
@@ -101,7 +101,7 @@ export function WorkspaceSettings({
           {MODULE_IDS.map((id) => (
             <label
               key={id}
-              className="flex min-h-12 items-center gap-3 rounded-lg border border-board-border px-3"
+              className="flex min-h-12 items-center gap-3 rounded-lg border border-[var(--sa-border)] bg-[var(--sa-surface)] px-3 text-[13px]"
             >
               <input
                 type="checkbox"
@@ -111,7 +111,7 @@ export function WorkspaceSettings({
               />
               {WORKSPACE_MODULES[id]}
               {CORE_MODULES.includes(id) && (
-                <span className="text-xs text-board-muted">Required</span>
+                <span className="text-xs text-[var(--sa-ink-3)]">Required</span>
               )}
             </label>
           ))}
@@ -125,23 +125,23 @@ export function WorkspaceSettings({
             work.submit({ kind: "custom", custom });
           }}
         >
-          <h2 className="font-semibold">Your names</h2>
+          <h2 className="text-[15px] font-semibold">Your names</h2>
           {(["label", "event", "events", "item", "items"] as const).map((key) => (
-            <label key={key} className="block text-sm">
+            <label key={key} className="block text-[13px] font-medium">
               {{ label: "Workspace label", event: "Event", events: "Events", item: "Item", items: "Items" }[key]}
               <input
                 disabled={busy}
                 maxLength={key === "label" ? 80 : 24}
                 value={key === "label" ? custom.label : custom.terms[key]}
                 onChange={(e) => edit({ custom: key === "label" ? { ...custom, label: e.target.value } : { ...custom, terms: { ...custom.terms, [key]: e.target.value } } })}
-                className="mt-1 block min-h-11 w-full rounded-lg border border-board-border bg-board-card p-3"
+                className="mt-1.5 block h-10 w-full rounded-lg border border-[var(--sa-border-strong)] bg-board-bg px-3 text-[13px] font-normal outline-none focus:border-board-text/60 max-lg:h-11"
               />
             </label>
           ))}
           {canManage && (
             <button
               disabled={busy}
-              className="rounded-lg bg-fire-500 px-4 py-3 text-black"
+              className="inline-flex h-9 items-center rounded-lg bg-fire-500 px-3.5 text-[13px] font-semibold text-[#1a1300] hover:bg-fire-400 disabled:opacity-40 max-lg:h-11"
             >
               Save names
             </button>

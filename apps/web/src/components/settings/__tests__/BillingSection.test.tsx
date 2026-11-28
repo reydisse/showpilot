@@ -38,7 +38,7 @@ it("marks only Founding current, including when the acquisition offer has closed
       }}
     />,
   );
-  const current = screen.getAllByText("Current plan");
+  const current = screen.getAllByRole("button", { name: "Current plan" });
   expect(current).toHaveLength(1);
   expect(
     within(screen.getByRole("group", { name: "Founding plan" })).getByText(
@@ -54,7 +54,7 @@ it.each(["starter", "pro"])("marks only the saved %s plan current", (plan) => {
       billing={{ ...billing, plan, trialEndsAt: null }}
     />,
   );
-  expect(screen.getAllByText("Current plan")).toHaveLength(1);
+  expect(screen.getAllByRole("button", { name: "Current plan" })).toHaveLength(1);
   expect(
     screen.getByText(`Current plan: ${plan === "pro" ? "Pro" : "Starter"}`),
   ).toBeTruthy();
@@ -78,7 +78,7 @@ it("does not present an unpaid subscription as current paid access", () => {
     screen.getByText(/saved Pro subscription is not providing paid access/),
   ).toBeTruthy();
   expect(screen.getByRole("button", { name: "Manage billing" })).toBeTruthy();
-  expect(screen.queryByText("Current plan")).toBeNull();
+  expect(screen.queryByRole("button", { name: "Current plan" })).toBeNull();
 });
 it("keeps beta feature access separate from the plan and does not offer a second founding purchase", () => {
   render(
