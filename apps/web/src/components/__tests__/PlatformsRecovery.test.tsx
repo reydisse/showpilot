@@ -11,12 +11,17 @@ vi.mock("@/lib/stream-destinations", () => ({
 vi.mock("@/lib/stream", () => ({ getLiveInputs: api.inputs }));
 vi.mock("@tanstack/react-router", () => ({
   createFileRoute: () => () => ({}), useRouter: () => ({ invalidate: vi.fn() }), useBlocker: () => ({ status: "idle" }),
+  Link: ({ children, className }: { children: React.ReactNode; className?: string }) => <a className={className}>{children}</a>,
 }));
 const row = { id: "fixture-destination", orgId: "fixture", name: "Fixture stream", platform: "custom", rtmpUrl: "rtmp://fixture.invalid/live", outputVersion: "", hasStreamKey: true, enabled: false, cfOutputId: "", liveInputId: "", createdAt: new Date() };
 const initial = { orgId: "fixture", destinations: [row], inputs: [] };
 beforeEach(() => { api.read.mockResolvedValue([row]); api.inputs.mockResolvedValue([]); api.statuses.mockResolvedValue({}); });
 afterEach(() => { cleanup(); vi.resetAllMocks(); vi.useRealTimers(); });
 const settle = () => act(async () => {});
+function rowAction(name: string) {
+  fireEvent.pointerDown(screen.getByRole("button", { name: "Actions for Fixture stream" }), { button: 0, ctrlKey: false, pointerType: "mouse" });
+  fireEvent.click(screen.getByRole("menuitem", { name }));
+}
 function change(label: string, value: string) { fireEvent.change(screen.getByLabelText(label), { target: { value } }); }
 
 it("retains the exact create request and credential draft across a lost reply and editor reopening", async () => {
@@ -45,7 +50,7 @@ it("retries only the list read after a save is acknowledged and retains a blank 
   vi.useFakeTimers();
   api.update.mockResolvedValue(row);
   render(<PlatformsWorkspace initial={initial} />); await settle();
-  fireEvent.click(screen.getByRole("button", { name: "Edit Fixture stream" }));
+  rowAction("Edit Fixture stream");
   change("Display Name", "Edited stream");
   api.read.mockReturnValueOnce(new Promise(() => {})).mockResolvedValueOnce([{ ...row, name: "Edited stream" }]);
   fireEvent.click(screen.getByRole("button", { name: "Update destination" })); await settle();
@@ -64,7 +69,7 @@ it("bounds configuration reads without hiding confirmed destinations or flashing
   expect(screen.getByText("Fixture stream")).toBeTruthy();
   expect(screen.queryByText("No streaming destinations")).toBeNull();
   await act(() => vi.advanceTimersByTimeAsync(8_000));
-  expect(screen.getByRole("button", { name: "Edit Fixture stream" }).hasAttribute("disabled")).toBe(true);
+  expect(screen.getByRole("button", { name: "Actions for Fixture stream" }).hasAttribute("disabled")).toBe(true);
   fireEvent.click(screen.getByRole("button", { name: "Retry destinations" })); await settle();
   expect(screen.getByText("No streaming destinations")).toBeTruthy();
 });
@@ -141,9 +146,9 @@ it("retries only refresh after acknowledged output changes", async () => {
 
 it("requires confirmation before deleting and retains the deletion request through a lost reply", async () => {
   vi.useFakeTimers();api.remove.mockReturnValueOnce(new Promise(()=>{})).mockResolvedValueOnce(undefined);await renderOutputs();
-  fireEvent.click(screen.getByRole("button",{name:"Delete Fixture stream"}));await settle();expect(api.remove).not.toHaveBeenCalled();
+  rowAction("Delete Fixture stream");await settle();expect(api.remove).not.toHaveBeenCalled();
   await confirmOutput("Cancel");await act(()=>vi.advanceTimersByTimeAsync(300));expect(api.remove).not.toHaveBeenCalled();
-  fireEvent.click(screen.getByRole("button",{name:"Delete Fixture stream"}));await confirmOutput("Delete destination");
+  rowAction("Delete Fixture stream");await confirmOutput("Delete destination");
   await act(()=>vi.advanceTimersByTimeAsync(10_000));const sent=api.remove.mock.calls[0][0].data;
   api.read.mockResolvedValue([]);fireEvent.click(screen.getByRole("button",{name:"Retry change"}));await settle();
   expect(api.remove.mock.calls[1][0].data).toEqual(sent);expect(screen.getByText("No streaming destinations")).toBeTruthy();
@@ -152,8 +157,8 @@ it("requires confirmation before deleting and retains the deletion request throu
 it("confirms disabling a configured output but selection alone never calls Go Live", async () => {
   api.toggle.mockResolvedValue(row);api.read.mockResolvedValue([{...selected,cfOutputId:"provider-output",liveInputId:input.id}]);api.inputs.mockResolvedValue([input]);
   render(<PlatformsWorkspace initial={{...initial,destinations:[{...selected,cfOutputId:"provider-output",liveInputId:input.id}],inputs:[input]}} />);await settle();
-  fireEvent.click(screen.getByRole("button",{name:"Disable Fixture stream"}));await settle();expect(api.toggle).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole("switch",{name:"Disable Fixture stream"}));await settle();expect(api.toggle).not.toHaveBeenCalled();
   api.read.mockResolvedValue([row]);await confirmOutput("Disable destination");expect(api.toggle.mock.calls[0][0].data.enabled).toBe(false);
-  fireEvent.click(screen.getByRole("button",{name:"Enable Fixture stream"}));await settle();expect(api.toggle.mock.calls[1][0].data.enabled).toBe(true);
+  fireEvent.click(screen.getByRole("switch",{name:"Enable Fixture stream"}));await settle();expect(api.toggle.mock.calls[1][0].data.enabled).toBe(true);
   expect(api.live).not.toHaveBeenCalled();
 });
