@@ -81,7 +81,7 @@ it('bounds the org-chart read without showing a partial result and leaves token 
   expect(screen.getByRole('button',{name:'Retry kiosk organization'})).toBeTruthy();
   teams.unmount();
   render(<KioskSection userId="fixture-user" orgId="one" slug="one" members={[]} />);
-  fireEvent.click(screen.getByRole('button',{name:'Access Tokens'})); await tick();
+  await tick();
   expect(screen.getByText(/No tokens yet/)).toBeTruthy();
 });
 

@@ -21,7 +21,7 @@ import {
 } from "@/lib/kiosk-display-contract";
 import { withOperationTimeout } from "@/lib/operation-timeout";
 import { useConfirmDialog } from "@/components/ui/confirm-dialog";
-import { CircleCheck, Monitor, RefreshCw, TriangleAlert } from "lucide-react";
+import { CircleCheck, EyeOff, Monitor, RefreshCw, TriangleAlert } from "lucide-react";
 import { Callout, Spinner, StatusWord, tmSecondary } from "@/components/dashboard/tm-a";
 
 type Props = {
@@ -166,16 +166,18 @@ function ScopedKioskDisplayControl({
     });
   };
   const sendingBlank = pending && latest?.command?.blanked === true;
+  // On Settings a blanked lobby is loud on purpose: it is easy to forget.
+  const loud = surface === "settings" && state.data?.blanked === true && !pending;
   return (
     <section
       aria-label="Kiosk display control"
-      className={`schedule-a min-w-0 rounded-xl border border-[var(--sa-border)] bg-[var(--sa-surface)] p-4 ${surface === "settings" ? "mb-5" : ""}`}
+      className={`schedule-a min-w-0 rounded-xl border p-4 ${loud ? "border-[var(--sa-danger)]/40 bg-[var(--sa-danger)]/[0.06]" : "border-[var(--sa-border)] bg-[var(--sa-surface)]"}`}
     >
       {ConfirmDialogEl}
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div className="min-w-0">
           <h2 className="flex items-center gap-2.5 text-[15px] font-semibold text-board-text">
-            <Monitor aria-hidden="true" className="h-4 w-4 text-[var(--sa-ink-3)]" strokeWidth={1.75} />Kiosk displays
+            {loud ? <span aria-hidden="true" className="flex h-9 w-9 items-center justify-center rounded-lg bg-black text-board-text"><EyeOff className="h-4 w-4" /></span> : <Monitor aria-hidden="true" className="h-4 w-4 text-[var(--sa-ink-3)]" strokeWidth={1.75} />}{loud ? "Displays are blanked" : "Kiosk displays"}
           </h2>
           <div role="status" className="mt-2 text-[13px] text-[var(--sa-ink-2)]">
             {pending ? (
@@ -195,7 +197,7 @@ function ScopedKioskDisplayControl({
         </div>
         <button
           type="button"
-          className={`${tmSecondary} shrink-0 self-start sm:self-center`}
+          className={`${loud ? "inline-flex h-9 items-center justify-center rounded-lg bg-fire-500 px-3.5 text-[13px] font-semibold text-[#1a1300] hover:bg-fire-400 disabled:opacity-40 max-lg:h-11" : tmSecondary} shrink-0 self-start sm:self-center`}
           disabled={!state.data || state.isError || Boolean(unfinished) || confirming}
           onClick={() => void change()}
         >

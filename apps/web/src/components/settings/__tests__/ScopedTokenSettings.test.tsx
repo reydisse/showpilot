@@ -64,10 +64,6 @@ async function open(kind: "kiosk" | "companion", orgId = "org-1") {
       <CompanionSection orgId={orgId} slug={orgId} />
     ),
   );
-  if (kind === "kiosk")
-    fireEvent.click(
-      await screen.findByRole("button", { name: "Access Tokens" }),
-    );
   await screen.findAllByText("Existing device");
   return view;
 }
@@ -81,13 +77,13 @@ it.each(["kiosk", "companion"] as const)(
       target: { value: "New device" },
     });
     api.list.mockResolvedValue([row, { ...created, token: undefined }]);
-    fireEvent.click(screen.getByRole("button", { name: "Generate" }));
+    fireEvent.click(screen.getByRole("button", { name: /^Generate/ }));
     expect(
       ((await screen.findByLabelText("New token")) as HTMLTextAreaElement)
         .value,
     ).toBe(created.token);
     expect(
-      (screen.getByRole("button", { name: "Generate" }) as HTMLButtonElement)
+      (screen.getByRole("button", { name: /^Generate/ }) as HTMLButtonElement)
         .disabled,
     ).toBe(true);
     fireEvent.click(screen.getByRole("button", { name: "Dismiss token" }));
@@ -130,11 +126,11 @@ it.each(["kiosk", "companion"] as const)(
     });
     await vi.waitFor(() =>
       expect(
-        (screen.getByRole("button", { name: "Generate" }) as HTMLButtonElement)
+        (screen.getByRole("button", { name: /^Generate/ }) as HTMLButtonElement)
           .disabled,
       ).toBe(false),
     );
-    fireEvent.click(screen.getByRole("button", { name: "Generate" }));
+    fireEvent.click(screen.getByRole("button", { name: /^Generate/ }));
     expect((await screen.findByRole("alert")).textContent).toBe(
       "Could not store token.",
     );
@@ -155,7 +151,7 @@ it.each(["timer", "overlay"] as const)(
     fireEvent.change(screen.getByPlaceholderText(/Token label/), {
       target: { value: "New display" },
     });
-    fireEvent.click(screen.getByRole("button", { name: "Generate" }));
+    fireEvent.click(screen.getByRole("button", { name: /^Generate/ }));
     const link = await screen.findByRole("link", {
       name: "Open display to check",
     });
@@ -188,7 +184,7 @@ it("keeps lobby API tokens distinct from browser display links", async () => {
   fireEvent.change(screen.getByPlaceholderText(/Token label/), {
     target: { value: "Lobby integration" },
   });
-  fireEvent.click(screen.getByRole("button", { name: "Generate" }));
+  fireEvent.click(screen.getByRole("button", { name: /^Generate/ }));
   await screen.findByLabelText("New token");
   expect(screen.queryByLabelText("New display link")).toBeNull();
   expect(api.create).toHaveBeenCalledExactlyOnceWith({

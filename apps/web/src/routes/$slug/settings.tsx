@@ -1260,90 +1260,67 @@ function NativeOption({ selected, icon, name, description, onSelect, inUse = fal
 // ─── PRODUCTION DEFAULTS ────────────────────────────────────
 
 function ProductionSection({ orgId, slug, getSetting, editSetting, saveSetting, confidenceLayoutValue, onConfidenceLayoutApplied, onConfidenceDirtyChange }: SectionProps & { confidenceLayoutValue: string | undefined; onConfidenceLayoutApplied: (value: string | undefined) => void; onConfidenceDirtyChange: (dirty: boolean) => void }) {
+  const sections = [
+    { id: "timing", label: "Timing" },
+    { id: "clock", label: "Clock" },
+    { id: "confidence-screen", label: "Confidence screen" },
+    { id: "confidence-output", label: "Confidence output" },
+  ];
   return (
     <div>
-      <SectionHeader
-        title="Production Defaults"
-        description="Default settings for rundowns, timers, and displays"
-      />
-      <div className="space-y-5">
-        <FieldGroup
-          label="Default crew call lead (minutes)"
-          description="Used only when a show does not have its own crew call time."
-        >
-          <SettingInput
-            settingKey="default-call-lead-minutes"
-            placeholder="90"
-            getSetting={getSetting}
-            saveSetting={saveSetting}
-            type="number"
-                  editSetting={editSetting}
-                />
-        </FieldGroup>
-
-        <FieldGroup label="Default Countdown Duration (minutes)">
-          <SettingInput
-            settingKey="default-countdown-minutes"
-            placeholder="5"
-            getSetting={getSetting}
-            saveSetting={saveSetting}
-            type="number"
-                  editSetting={editSetting}
-                />
-        </FieldGroup>
-
-        <FieldGroup label="Default Timer Mode">
-          <SettingSelect
-            settingKey="default-timer-mode"
-            getSetting={getSetting}
-            saveSetting={saveSetting}
-            options={[
-              { value: "countdown", label: "Countdown" },
-              { value: "countup", label: "Count Up" },
-              { value: "clock", label: "Time of Day" },
-            ]}
-          />
-        </FieldGroup>
-
-        <FieldGroup label="Clock Display Format">
-          <SettingSelect
-            settingKey="clock-format"
-            getSetting={getSetting}
-            saveSetting={saveSetting}
-            options={[
-              { value: "12hr", label: "12-hour (2:30 PM)" },
-              { value: "24hr", label: "24-hour (14:30)" },
-            ]}
-          />
-        </FieldGroup>
-
-        <FieldGroup label="Timezone Display">
-          <SettingSelect
-            settingKey="timezone-display"
-            getSetting={getSetting}
-            saveSetting={saveSetting}
-            options={[
-              { value: "local", label: "Local timezone" },
-              { value: "org", label: "Organization timezone" },
-              { value: "utc", label: "UTC" },
-            ]}
-          />
-        </FieldGroup>
-
-        <FieldGroup label="Overtime Behavior">
-          <SettingSelect
-            settingKey="overtime-behavior"
-            getSetting={getSetting}
-            saveSetting={saveSetting}
-            options={[
-              { value: "flash", label: "Flash red on overtime" },
-              { value: "countup", label: "Continue counting up (red)" },
-              { value: "stop", label: "Stop at zero" },
-            ]}
-          />
-        </FieldGroup>
+      <SectionHeader autosave title="Production Defaults" description="Defaults for new shows and the confidence screen your team reads on stage." />
+      <nav aria-label="Jump to" className="sticky top-0 z-10 -mx-1 mb-5 bg-board-bg/90 px-1 py-2 backdrop-blur">
+        <div className="inline-flex flex-wrap rounded-lg border border-[var(--sa-border-strong)] p-0.5">
+          {sections.map((section) => (
+            <a key={section.id} href={`#${section.id}`} onClick={(event) => { const target = document.getElementById(section.id); if (target) { event.preventDefault(); target.scrollIntoView({ behavior: "smooth", block: "start" }); } }}
+              className="inline-flex h-8 items-center rounded-md px-3 text-[13px] text-[var(--sa-ink-2)] hover:bg-[var(--sa-surface-2)] hover:text-board-text max-lg:h-11">{section.label}</a>
+          ))}
+        </div>
+      </nav>
+      <div className="flex flex-col gap-5">
+        <section id="timing" className="scroll-mt-20"><Panel title="Timing">
+          <div className="grid gap-4 sm:grid-cols-2">
+            <FieldGroup label="Default crew call lead (minutes)" description="Used only when a show does not have its own crew call time.">
+              <SettingInput settingKey="default-call-lead-minutes" placeholder="90" getSetting={getSetting} saveSetting={saveSetting} type="number" editSetting={editSetting} />
+            </FieldGroup>
+            <FieldGroup label="Default countdown duration (minutes)">
+              <SettingInput settingKey="default-countdown-minutes" placeholder="5" getSetting={getSetting} saveSetting={saveSetting} type="number" editSetting={editSetting} />
+            </FieldGroup>
+            <FieldGroup label="Default timer mode">
+              <SettingSelect settingKey="default-timer-mode" getSetting={getSetting} saveSetting={saveSetting} options={[
+                { value: "countdown", label: "Countdown" },
+                { value: "countup", label: "Count Up" },
+                { value: "clock", label: "Time of Day" },
+              ]} />
+            </FieldGroup>
+            <FieldGroup label="Overtime behavior">
+              <SettingSelect settingKey="overtime-behavior" getSetting={getSetting} saveSetting={saveSetting} options={[
+                { value: "flash", label: "Flash red on overtime" },
+                { value: "countup", label: "Continue counting up (red)" },
+                { value: "stop", label: "Stop at zero" },
+              ]} />
+            </FieldGroup>
+          </div>
+        </Panel></section>
+        <section id="clock" className="scroll-mt-20"><Panel title="Clock">
+          <div className="grid gap-4 sm:grid-cols-2">
+            <FieldGroup label="Clock display format">
+              <SettingSelect settingKey="clock-format" getSetting={getSetting} saveSetting={saveSetting} options={[
+                { value: "12hr", label: "12-hour (2:30 PM)" },
+                { value: "24hr", label: "24-hour (14:30)" },
+              ]} />
+            </FieldGroup>
+            <FieldGroup label="Timezone display">
+              <SettingSelect settingKey="timezone-display" getSetting={getSetting} saveSetting={saveSetting} options={[
+                { value: "local", label: "Local timezone" },
+                { value: "org", label: "Organization timezone" },
+                { value: "utc", label: "UTC" },
+              ]} />
+            </FieldGroup>
+          </div>
+        </Panel></section>
+        <ConfidenceSection orgId={orgId} slug={slug} initialValue={confidenceLayoutValue} onApplied={onConfidenceLayoutApplied} onDirtyChange={onConfidenceDirtyChange} />
       </div>
-      <ConfidenceSection orgId={orgId} slug={slug} initialValue={confidenceLayoutValue} onApplied={onConfidenceLayoutApplied} onDirtyChange={onConfidenceDirtyChange} />
     </div>
   );
 }
@@ -1388,38 +1365,17 @@ function CloudLowerThirdsToggle({
   };
 
   return (
-    <div className="rounded-xl border border-board-border bg-board-card/50 p-4">
-      <div className="flex items-start gap-3">
-        <button
-          type="button"
-          disabled={!canManage || saving}
-          onClick={toggle}
-          aria-pressed={enabled}
-          aria-label="Cloud lower thirds"
-          className={`relative mt-0.5 shrink-0 w-9 h-5 rounded-full transition-colors ${
-            enabled ? "bg-fire-500" : "bg-board-border"
-          } ${canManage ? "cursor-pointer" : "opacity-50 cursor-not-allowed"}`}
-        >
-          <span
-            className={`absolute top-0.5 left-0.5 w-4 h-4 rounded-full bg-white transition-transform ${
-              enabled ? "translate-x-4" : ""
-            }`}
-          />
-        </button>
-        <div className="min-w-0">
-          <p className="text-sm font-medium text-board-text">Cloud lower thirds</p>
-          <p className="mt-0.5 text-xs text-board-muted">
-            Enables browser-triggered lower thirds and the Template Studio.
-          </p>
-          {!canManage && (
-            <p className="mt-1 text-[10px] text-board-muted/60">
-              Only an owner or admin can change this.
-            </p>
-          )}
-          {error && <p className="mt-1 text-[10px] text-red-400">{plainFailure(error)}</p>}
-        </div>
-      </div>
-    </div>
+    <Panel title="Cloud lower thirds">
+      <SettingRow
+        title="Cloud lower thirds"
+        description={<>Enables browser-triggered lower thirds and the Template Studio.{!canManage ? <span className="mt-0.5 block text-[var(--sa-ink-3)]">Only an owner or admin can change this.</span> : null}{error ? <span className="mt-0.5 block text-[var(--sa-danger)]">{plainFailure(error)}</span> : null}</>}
+        control={<button type="button" disabled={!canManage || saving} onClick={toggle} aria-pressed={enabled} aria-label="Cloud lower thirds"
+          className="relative inline-flex h-8 w-11 shrink-0 items-center justify-center rounded-lg disabled:opacity-40 max-lg:h-11">
+          <span aria-hidden="true" className={`h-5 w-9 rounded-full transition-colors ${enabled ? "bg-[var(--sa-ok)]" : "bg-[var(--sa-surface-3)] shadow-[inset_0_0_0_1px_var(--sa-border-strong)]"}`} />
+          <span aria-hidden="true" className={`absolute left-[5px] top-1/2 h-4 w-4 -translate-y-1/2 rounded-full bg-white shadow-sm transition-transform ${enabled ? "translate-x-4" : ""}`} />
+        </button>}
+      />
+    </Panel>
   );
 }
 
@@ -1429,133 +1385,76 @@ function LowerThirdsSection({ orgId, slug, role, org, getSetting, editSetting, s
 
   return (
     <div>
-      <SectionHeader
-        title="Lower Thirds"
-        description="Default styles, animation, and overlay configuration"
-      />
-      <div className="space-y-5">
-        <CloudLowerThirdsToggle
-          orgId={orgId}
-          role={role}
-          initialEnabled={org.cloud_enabled}
-        />
+      <SectionHeader autosave title="Lower Thirds" description="Browser-triggered lower thirds for OBS and vMix." />
+      <div className="flex flex-col gap-5">
+        <CloudLowerThirdsToggle orgId={orgId} role={role} initialEnabled={org.cloud_enabled} />
 
-        <FieldGroup label="Default Style">
-          <SettingSelect
-            settingKey="l3-default-style"
-            getSetting={getSetting}
-            saveSetting={saveSetting}
-            options={[
-              { value: "default", label: "Default - Dark bar, lower-left" },
-              { value: "minimal", label: "Minimal - Name only, thin accent" },
-              {
-                value: "scripture",
-                label: "Scripture - Centered, larger text",
-              },
-            ]}
-          />
-        </FieldGroup>
+        <Panel title="Defaults">
+          <div className="grid gap-4 sm:grid-cols-2">
+            <FieldGroup label="Default style">
+              <SettingSelect settingKey="l3-default-style" getSetting={getSetting} saveSetting={saveSetting} options={[
+                { value: "default", label: "Default - Dark bar, lower-left" },
+                { value: "minimal", label: "Minimal - Name only, thin accent" },
+                { value: "scripture", label: "Scripture - Centered, larger text" },
+              ]} />
+            </FieldGroup>
+            <FieldGroup label="Animation speed">
+              <SettingSelect settingKey="l3-animation-speed" getSetting={getSetting} saveSetting={saveSetting} options={[
+                { value: "fast", label: "Fast (150ms)" },
+                { value: "normal", label: "Normal (250ms)" },
+                { value: "slow", label: "Slow (400ms)" },
+              ]} />
+            </FieldGroup>
+          </div>
+          <div className="mt-4 border-t border-[var(--sa-border)] pt-1">
+            <SettingToggle settingKey="l3-auto-clear" label="Auto-clear lower thirds" description="When on, choose how long a lower third stays up." getSetting={getSetting} saveSetting={saveSetting} />
+            {getSetting("l3-auto-clear") === "true" ? (
+              <div className="mt-2 max-w-[220px]">
+                <FieldGroup label="Auto-clear duration (seconds)">
+                  <SettingInput settingKey="l3-auto-clear-duration" placeholder="10" getSetting={getSetting} saveSetting={saveSetting} type="number" editSetting={editSetting} />
+                </FieldGroup>
+              </div>
+            ) : null}
+          </div>
+        </Panel>
 
-        <FieldGroup label="Animation Speed">
-          <SettingSelect
-            settingKey="l3-animation-speed"
-            getSetting={getSetting}
-            saveSetting={saveSetting}
-            options={[
-              { value: "fast", label: "Fast (150ms)" },
-              { value: "normal", label: "Normal (250ms)" },
-              { value: "slow", label: "Slow (400ms)" },
-            ]}
-          />
-        </FieldGroup>
-
-        <SettingToggle
-          settingKey="l3-auto-clear"
-          label="Auto-clear lower thirds"
-          getSetting={getSetting}
-          saveSetting={saveSetting}
-        />
-
-        {getSetting("l3-auto-clear") === "true" && (
-          <FieldGroup label="Auto-clear Duration (seconds)">
-            <SettingInput
-              settingKey="l3-auto-clear-duration"
-              placeholder="10"
-              getSetting={getSetting}
-              saveSetting={saveSetting}
-              type="number"
-                  editSetting={editSetting}
-                />
-          </FieldGroup>
-        )}
-
-        {/* Overlay URL */}
-        <div className="rounded-xl border border-board-border bg-board-card/50 p-4">
-          <p className="text-[10px] font-medium uppercase tracking-widest text-board-muted/50 mb-3">
-            Overlay URL for OBS / vMix
-          </p>
-          <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 mb-4">
-            <code className="flex-1 text-xs text-board-muted bg-board-bg px-3 py-2 rounded-lg break-all sm:truncate overflow-x-auto">
+        <Panel title="Overlay for OBS / vMix" description="The link carries a display pass, so it is masked here and expires on its own.">
+          <div className="flex min-w-0 items-center gap-2 rounded-lg border border-[var(--sa-border-strong)] bg-board-bg py-1.5 pl-3 pr-1.5">
+            <code className="min-w-0 flex-1 truncate font-mono text-[13px] text-board-text">
               {overlayLink.url || (overlayLink.pending ? <QuietActivity label="Creating display link…" /> : "Display link unavailable")}
             </code>
-            <button
-              type="button"
-              disabled={!overlayLink.url}
-              onClick={() => {
-                void overlayLink.copy().then((copied) => {
-                  if (copied) { setCopiedUrl(true); setTimeout(() => setCopiedUrl(false), 2000); }
-                });
-              }}
-              aria-label={copiedUrl ? "Overlay URL copied" : "Copy overlay URL"}
-              title={copiedUrl ? "Overlay URL copied" : "Copy overlay URL"}
-              className="min-h-11 min-w-11 p-2 rounded-lg text-board-muted hover:text-board-text hover:bg-board-border/50 transition-colors"
-            >
-              {copiedUrl ? (
-                <Check className="w-4 h-4 text-green-400" />
-              ) : (
-                <Copy className="w-4 h-4" />
-              )}
+            <button type="button" disabled={!overlayLink.url}
+              onClick={() => { void overlayLink.copy().then((copied) => { if (copied) { setCopiedUrl(true); setTimeout(() => setCopiedUrl(false), 2000); } }); }}
+              aria-label={copiedUrl ? "Overlay URL copied" : "Copy overlay URL"} title={copiedUrl ? "Overlay URL copied" : "Copy overlay URL"}
+              className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md border border-[var(--sa-border-strong)] text-[var(--sa-ink-2)] hover:text-board-text disabled:opacity-40 max-lg:h-11 max-lg:w-11">
+              {copiedUrl ? <Check className="h-3.5 w-3.5 text-[var(--sa-ok)]" /> : <Copy className="h-3.5 w-3.5" />}
             </button>
           </div>
-
-          {/* QR Code */}
-          <div className="flex flex-col sm:flex-row items-start gap-4">
-            <div className="p-2 bg-white rounded-lg">
-              {overlayLink.url && <QRCodeSVG value={overlayLink.url} size={96} />}
-            </div>
-            <div className="text-xs text-board-muted space-y-2">
-              <p>Paste this link into OBS/vMix for clean output, or scan the QR code to open that display on another device. The monitor view adds connection status and Retry. This link expires in 8 hours.</p>
-              {overlayLink.error && <p role="alert" className="text-red-300">{plainFailure((overlayLink.error) ?? "")}</p>}
-              <button type="button" disabled={overlayLink.pending} onClick={overlayLink.refresh} className="min-h-11 underline">Create a fresh link</button>
-              {overlayLink.errorAt !== null && null}
-              {overlayLink.monitorUrl && <a href={overlayLink.monitorUrl} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-11 items-center px-3 text-sm text-fire-500 underline outline-none focus-visible:ring-2 focus-visible:ring-fire-500">Open overlay monitor</a>}
-              <p className="font-medium text-board-text">Setup Instructions</p>
-              <details className="group">
-                <summary className="cursor-pointer hover:text-board-text flex items-center gap-1">
-                  <ChevronRight className="w-3 h-3 group-open:rotate-90 transition-transform" />
-                  OBS Browser Source
-                </summary>
-                <ol className="mt-1 ml-4 space-y-0.5 text-[10px] list-decimal">
-                  <li>In OBS, add a new Browser Source</li>
-                  <li>Paste the overlay URL above</li>
-                  <li>Set width to 1920, height to 1080</li>
-                  <li>Check "Shutdown source when not visible"</li>
-                </ol>
-              </details>
-              <details className="group">
-                <summary className="cursor-pointer hover:text-board-text flex items-center gap-1">
-                  <ChevronRight className="w-3 h-3 group-open:rotate-90 transition-transform" />
-                  vMix Browser Input
-                </summary>
-                <ol className="mt-1 ml-4 space-y-0.5 text-[10px] list-decimal">
-                  <li>In vMix, add a Web Browser input</li>
-                  <li>Paste the overlay URL above</li>
-                  <li>Set resolution to 1920x1080</li>
-                </ol>
-              </details>
+          <div className="mt-4 flex flex-col items-start gap-4 sm:flex-row">
+            <div className="shrink-0 rounded-lg bg-white p-2">{overlayLink.url ? <QRCodeSVG value={overlayLink.url} size={80} /> : <span className="block h-20 w-20" />}</div>
+            <div className="flex min-w-0 flex-col gap-2 text-[13px] text-[var(--sa-ink-2)]">
+              <p>Paste this link into OBS/vMix for clean output, or scan the QR code to open that display on another device. The monitor view adds connection status and Retry.</p>
+              <p><ChipA tone="warn"><Clock aria-hidden="true" className="h-3 w-3" />Expires in 8 hours</ChipA></p>
+              {overlayLink.error && <p role="alert" className="text-[var(--sa-danger)]">{plainFailure((overlayLink.error) ?? "")}</p>}
+              <div className="flex flex-wrap items-center gap-2">
+                <button type="button" disabled={overlayLink.pending} onClick={overlayLink.refresh} className={buttonA}><RefreshCw className="h-3.5 w-3.5" />Create a fresh link</button>
+                {overlayLink.monitorUrl && <a href={overlayLink.monitorUrl} target="_blank" rel="noopener noreferrer" className={linkA}>Open overlay monitor</a>}
+              </div>
             </div>
           </div>
-        </div>
+          <div className="mt-4 flex flex-col border-t border-[var(--sa-border)]">
+            {[
+              { title: "OBS Browser Source setup", steps: ["In OBS, add a new Browser Source", "Paste the overlay URL above", "Set width to 1920, height to 1080", 'Check "Shutdown source when not visible"'] },
+              { title: "vMix Browser Input setup", steps: ["In vMix, add a Web Browser input", "Paste the overlay URL above", "Set resolution to 1920x1080"] },
+            ].map((guide) => (
+              <details key={guide.title} className="group border-b border-[var(--sa-border)] last:border-b-0">
+                <summary className="flex min-h-11 cursor-pointer list-none items-center gap-2 text-[13px] text-board-text"><ChevronRight aria-hidden="true" className="h-3.5 w-3.5 text-[var(--sa-ink-3)] transition-transform group-open:rotate-90" />{guide.title}</summary>
+                <ol className="mb-3 ml-9 list-decimal space-y-1 text-[13px] text-[var(--sa-ink-2)]">{guide.steps.map((step) => <li key={step}>{step}</li>)}</ol>
+              </details>
+            ))}
+          </div>
+        </Panel>
+        <p className="text-[13px] text-[var(--sa-ink-3)]">Need to wipe saved graphics? That is in Danger Zone › Reset saved graphics.</p>
       </div>
     </div>
   );
@@ -1602,89 +1501,41 @@ function ApiSection({ orgId, getSetting, saveCredential }: SectionProps) {
 
   return (
     <div>
-      <SectionHeader
-        title="API & Webhooks"
-        description="Manage API keys and webhook endpoints for external integrations"
-      />
-      <div className="space-y-5">
-        <MovedNote section="bridge" label="Open Venue Bridge">
-          <span className="font-semibold text-board-text">Bridge installations and approved destinations moved to Venue Bridge.</span> Active/standby is a venue concern, so it has its own page.
-        </MovedNote>
+      <SectionHeader title="API & Webhooks" description="Webhook endpoint for outside triggers and a log of recent events." />
+      <MovedNote section="bridge" label="Open Venue Bridge">
+        <span className="font-semibold text-board-text">Bridge keys and destinations moved to Venue Bridge.</span>
+      </MovedNote>
+      <div className="flex flex-col gap-5">
+        <Panel title="Webhook URL">
+          <CredentialSettingInput label="Webhook URL" configured={Boolean(getSetting("webhook-url"))} save={change => saveCredential("webhook-url", change)} placeholder="https://your-server.com/webhook" />
+          <p className="mt-2 text-xs leading-[1.5] text-[var(--sa-ink-3)]">Incoming webhook endpoint for external triggers. Write-only: once saved it shows as "Credential saved", never the URL.</p>
+        </Panel>
 
-        {/* Webhook URL */}
-        <FieldGroup
-          label="Webhook URL"
-          description="Incoming webhook endpoint for external triggers"
-        >
-          <CredentialSettingInput
-                  label="Webhook URL"
-                  configured={Boolean(getSetting("webhook-url"))}
-                  save={change => saveCredential("webhook-url", change)}
-                  placeholder="https://your-server.com/webhook"
-                />
-        </FieldGroup>
-
-        {/* Recent webhook delivery history */}
-        <div className="rounded-xl border border-board-border bg-board-card/50 p-4">
-          <p className="text-[10px] font-medium uppercase tracking-widest text-board-muted/50 mb-3">
-            Recent Webhook Events
-          </p>
+        <Panel title="Recent webhook events"
+          action={<button type="button" onClick={eventsRead.retry} disabled={eventsRead.refreshing} className={`${linkA} no-underline`}><RefreshCw aria-hidden="true" className={`h-3.5 w-3.5 ${eventsRead.refreshing ? "animate-spin motion-reduce:animate-none" : ""}`} />Refresh</button>}>
           <ReadFailureNotice error={eventsRead.error} refreshing={eventsRead.refreshing} retry={eventsRead.retry} label="Retry webhook events" />
           {isLoadingEvents ? (
-            <div className="flex items-center justify-center gap-2 text-xs text-board-muted py-6">
-              <RefreshCw className="w-3 h-3 animate-spin" />
-              <QuietActivity label="Loading events..." />
-            </div>
+            <p className="py-4 text-[13px] text-[var(--sa-ink-2)]"><QuietActivity label="Loading events..." /></p>
           ) : eventsRead.value === null ? null : webhookEvents.length === 0 ? (
-            <div className="text-center py-6">
-              <Webhook className="w-8 h-8 text-board-muted/30 mx-auto mb-2" />
-              <p className="text-xs text-board-muted">No recent events</p>
-            </div>
+            <p className="py-4 text-[13px] text-[var(--sa-ink-2)]">No recent events.</p>
           ) : (
-            <div className="space-y-2 max-h-72 overflow-y-auto pr-1">
+            <ul className="flex max-h-[28rem] flex-col overflow-y-auto">
               {webhookEvents.map((event) => {
-                const statusClass =
-                  event.status === "success"
-                    ? "bg-emerald-500/15 text-emerald-400 border-emerald-500/25"
-                    : event.status === "error"
-                      ? "bg-red-500/15 text-red-400 border-red-500/25"
-                      : event.status === "warning"
-                        ? "bg-amber-500/15 text-amber-400 border-amber-500/25"
-                        : "bg-blue-500/15 text-blue-400 border-blue-500/25";
-
+                const tone = event.status === "success" ? "ok" : event.status === "error" ? "danger" : event.status === "warning" ? "warn" : "muted";
                 return (
-                  <div
-                    key={event.id}
-                    className="rounded-lg border border-board-border bg-board-bg p-3 text-xs"
-                  >
-                    <div className="flex items-start justify-between gap-2 mb-1.5">
-                      <p className="font-medium text-board-text break-words">
-                        {event.source} • {event.type}
-                      </p>
-                      <span
-                        className={`px-2 py-0.5 rounded border text-[10px] font-medium uppercase tracking-wider ${statusClass}`}
-                      >
-                        {event.status}
-                      </span>
+                  <li key={event.id} className="flex flex-col gap-1 border-t border-[var(--sa-border)] py-3.5 first:border-t-0">
+                    <div className="flex flex-wrap items-start justify-between gap-2">
+                      <p className="break-words font-mono text-[13px] font-semibold text-board-text">{event.source} • {event.type}</p>
+                      <ChipA tone={tone}>{event.status === "success" ? <><Check aria-hidden="true" className="h-3 w-3" />Success</> : event.status.charAt(0).toUpperCase() + event.status.slice(1)}</ChipA>
                     </div>
-
-                    <p className="text-[10px] text-board-muted">
-                      {event.direction} · {new Date(event.timestamp).toLocaleString()}
-                    </p>
-
-                    <p className="text-board-text mt-1 break-words">{event.details}</p>
-
-                    {event.payloadSummary && (
-                      <p className="text-[10px] text-board-muted mt-1 font-mono break-all">
-                        {event.payloadSummary}
-                      </p>
-                    )}
-                  </div>
+                    <p className="text-xs text-[var(--sa-ink-2)]"><span className="capitalize">{event.direction}</span> · {new Date(event.timestamp).toLocaleString()} · {event.details}</p>
+                    {event.payloadSummary ? <p className="truncate font-mono text-xs text-[var(--sa-ink-3)]">{event.payloadSummary}</p> : null}
+                  </li>
                 );
               })}
-            </div>
+            </ul>
           )}
-        </div>
+        </Panel>
       </div>
     </div>
   );
