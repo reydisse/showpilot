@@ -971,60 +971,122 @@ function MembersTab({ orgId, viewerId, membersRead, members, teams }: {
 
 function IntegrationsSection({ orgId, getSetting, editSetting, saveSetting, saveCredential }: SectionProps) {
   const { user } = Route.useRouteContext();
+  const navigate = Route.useNavigate();
   const chatAdapter = getSetting("chat-adapter", "native");
   const rundownAdapter = getSetting("rundown-adapter", "native");
+  const rundownName = rundownAdapter === "native" ? "ShowPilot" : rundownAdapter === "ontime" ? "OnTime" : rundownAdapter === "propresenter" ? "ProPresenter" : rundownAdapter;
 
   return (
     <div>
-      <SectionHeader
-        title="Integrations"
-        description={"Connect external tools to ShowPilot's shared services"}
-      />
+      <SectionHeader autosave title="Integrations" description={"Connect outside tools to ShowPilot's shared services."} />
       <MovedNote section="bridge" label="Open Venue Bridge">
         <span className="font-semibold text-board-text">Approved Bridge destinations moved to Venue Bridge.</span> Venue devices (OBS, ATEM, ProPresenter ports…) are approved in one place now.
       </MovedNote>
 
-      {/* Invite form */}
-      <div className="mb-8">
-        <p className="text-[10px] font-medium uppercase tracking-widest text-board-muted/50 mb-3">
-          Chat gateway
-        </p>
-        <p className="text-xs text-board-muted mb-4">
-          ShowPilot Chat is always available. External gateway:{" "}
-          <span className="text-board-text font-medium capitalize">
-            {chatAdapter === "native" ? "None" : chatAdapter}
-          </span>
-        </p>
-        <div className="space-y-3">
-          {/* Canonical ShowPilot chat with no external mirror */}
-          <div
-            className={`rounded-xl border p-4 transition-all cursor-pointer ${
-              chatAdapter === "native"
-                ? "bg-board-card border-fire-500/25 ring-1 ring-fire-500/20"
-                : "bg-board-card border-board-border hover:border-board-muted/30"
-            }`}
-            onClick={() => saveSetting("chat-adapter", "native")}
+      <IntegrationGroup title="Rundown & timers" meta={`One source at a time · Current: ${rundownName}`}>
+          <NativeOption selected={rundownAdapter === "native"} icon={<Clock className="h-4 w-4" />} name="ShowPilot Native Rundown"
+            description="Built-in runsheet builder with timers, drag-and-drop, and multi-operator sync" onSelect={() => void saveSetting("rundown-adapter", "native")} />
+          <IntegrationCard
+            name="ProPresenter"
+            icon={<SlidersHorizontal className="w-4 h-4" />}
+            description="Use the venue Bridge to connect ProPresenter and share its live slide feed."
+            testLabel="Apply & test"
+            connected={rundownAdapter === "propresenter"}
+            onConnect={() => saveSetting("rundown-adapter", "propresenter")}
+            onDisconnect={() => saveSetting("rundown-adapter", "native")}
+            onTest={async () => {
+              const host = getSetting("propresenter-host").trim();
+              if (!host) throw new Error("Set ProPresenter host first");
+              const saved = await Promise.all([
+                saveSetting("propresenter-host", host),
+                saveSetting("propresenter-port", getSetting("propresenter-port") || "50001"),
+                saveSetting("propresenter-api-port", getSetting("propresenter-api-port") || "1025"),
+              ]);
+              if (saved.some(confirmed => !confirmed)) throw new Error("Settings were not confirmed. Resolve the save notice before testing ProPresenter.");
+              const result = await testProPresenterConnection({ data: { orgId } });
+              if (!result.ok) throw new Error(result.error || "Connection failed");
+            }}
           >
-            <div className="flex items-center gap-3">
-              <div className="w-10 h-10 rounded-lg bg-fire-500/15 border border-fire-500/25 flex items-center justify-center">
-                <MessageSquare className="w-4 h-4 text-fire-500" />
+            <div className="flex flex-col gap-4">
+              <div className="grid gap-3 sm:grid-cols-3">
+                <FieldGroup label="ProPresenter host">
+                  <SettingInput settingKey="propresenter-host" placeholder="192.168.1.100" getSetting={getSetting} saveSetting={saveSetting} editSetting={editSetting} />
+                </FieldGroup>
+                <FieldGroup label="Port">
+                  <SettingInput settingKey="propresenter-port" placeholder="50001" getSetting={getSetting} saveSetting={saveSetting} editSetting={editSetting} />
+                </FieldGroup>
+                <FieldGroup label="API port (Remote Control)" description={'PP Preferences → Network → "Network Port".'}>
+                  <SettingInput settingKey="propresenter-api-port" placeholder="1025" getSetting={getSetting} saveSetting={saveSetting} editSetting={editSetting} />
+                </FieldGroup>
               </div>
-              <div className="flex-1">
-                <h3 className="text-sm font-semibold text-board-text">
-                  No external gateway
-                </h3>
-                <p className="text-xs text-board-muted">
-                  Keep the shared ShowPilot conversation on mobile, web, and Desktop
-                  without mirroring it to another platform.
-                </p>
+              <FieldGroup label="Stage Display password" description="Changing the password or ports reconnects ProPresenter.">
+                <CredentialSettingInput label="ProPresenter password" configured={Boolean(getSetting("propresenter-password"))} save={change => saveCredential("propresenter-password", change)} placeholder="(leave blank if none)" />
+              </FieldGroup>
+              <div className="flex flex-col">
+                <SettingToggle settingKey="propresenter-pull-order" label="Pull service order from ProPresenter" getSetting={getSetting} saveSetting={saveSetting} />
+                <SettingToggle settingKey="propresenter-send-cues" label="Allow ShowPilot to send cues to ProPresenter" getSetting={getSetting} saveSetting={saveSetting}
+                  warning="This gives ShowPilot control over your ProPresenter. Only enable if your TD is aware." />
+                <div className="border-t border-[var(--sa-border)] py-3.5">
+                  <ProPresenterOutputControl orgId={orgId} userId={user.id} surface="settings" enabled />
+                </div>
+                <SettingRow title="Default lyrics output" description="Used when loading a song cue (e.g. into Timecode)."
+                  control={<div className="w-[240px] max-w-full"><SettingSelect settingKey="lyrics-output" options={[
+                    { value: "both", label: "Native display + ProPresenter" },
+                    { value: "native", label: "Native display only" },
+                    { value: "propresenter", label: "ProPresenter only" },
+                  ]} getSetting={getSetting} saveSetting={saveSetting} /></div>} />
+                <SettingRow title="Venue Bridge" description="ShowPilot connects to ProPresenter through the Desktop app or Bridge on the venue network. Approve its Stage Display and API ports there."
+                  control={<button type="button" onClick={() => void navigate({ search: { section: "bridge" } })} className={linkA}>Open Venue Bridge <ChevronRight aria-hidden="true" className="h-3.5 w-3.5" /></button>} />
               </div>
-              {chatAdapter === "native" && (
-                <Check className="w-4 h-4 text-fire-500" />
-              )}
             </div>
-          </div>
+          </IntegrationCard>
+          <IntegrationCard
+            name="OnTime"
+            icon={<Clock className="w-4 h-4" />}
+            description="Connect to OnTime for professional broadcast rundowns and timers"
+            connected={rundownAdapter === "ontime"}
+            onConnect={() => saveSetting("rundown-adapter", "ontime")}
+            onDisconnect={() => saveSetting("rundown-adapter", "native")}
+            onTest={async () => {
+              const result = await testOntimeConnection({ data: { orgId } });
+              if (!result.ok) throw new Error(result.error || "Connection failed");
+            }}
+          >
+            <div className="space-y-3">
+              <FieldGroup label="OnTime Server URL">
+                <SettingInput
+                  settingKey="ontime-url"
+                  placeholder="http://localhost:4001"
+                  getSetting={getSetting}
+                  saveSetting={saveSetting}
+                  editSetting={editSetting}
+                />
+              </FieldGroup>
+              <SettingToggle
+                settingKey="ontime-sync-rundown"
+                label="Sync rundown from OnTime"
+                getSetting={getSetting}
+                saveSetting={saveSetting}
+              />
+              <SettingToggle
+                settingKey="ontime-send-commands"
+                label="Allow SP to send commands to OnTime"
+                getSetting={getSetting}
+                saveSetting={saveSetting}
+              />
+            </div>
+          </IntegrationCard>
+          {rundownAdapter === "planning-center" ? (
+            <div className="flex flex-wrap items-center gap-3 px-4 py-3.5">
+              <p className="min-w-0 flex-1 text-[13px] text-board-text">Planning Center is unavailable. Switch to ShowPilot to manage your rundown here.</p>
+              <button type="button" onClick={() => void saveSetting("rundown-adapter", "native")} className={primaryA}>Use ShowPilot rundown</button>
+            </div>
+          ) : null}
+      </IntegrationGroup>
 
-          {/* Slack */}
+      <IntegrationGroup title="Chat gateway" meta="ShowPilot Chat is always available · One gateway at a time">
+          <NativeOption selected={chatAdapter === "native"} icon={<MessageSquare className="h-4 w-4" />} name="No external gateway" inUse
+            description="Keep the shared ShowPilot conversation on mobile, web, and Desktop without mirroring it to another platform." onSelect={() => void saveSetting("chat-adapter", "native")} />
           <IntegrationCard
             name="Slack"
             icon={<MessageSquare className="w-4 h-4" />}
@@ -1070,8 +1132,6 @@ function IntegrationsSection({ orgId, getSetting, editSetting, saveSetting, save
               </div>
             </div>
           </IntegrationCard>
-
-          {/* Mattermost */}
           <IntegrationCard
             name="Mattermost"
             icon={<MessageSquare className="w-4 h-4" />}
@@ -1110,8 +1170,6 @@ function IntegrationsSection({ orgId, getSetting, editSetting, saveSetting, save
               </FieldGroup>
             </div>
           </IntegrationCard>
-
-          {/* Microsoft Teams */}
           <IntegrationCard
             name="Microsoft Teams"
             icon={<MessageSquare className="w-4 h-4" />}
@@ -1136,8 +1194,6 @@ function IntegrationsSection({ orgId, getSetting, editSetting, saveSetting, save
               </p>
             </div>
           </IntegrationCard>
-
-          {/* Discord */}
           <IntegrationCard
             name="Discord"
             icon={<MessageSquare className="w-4 h-4" />}
@@ -1167,207 +1223,36 @@ function IntegrationsSection({ orgId, getSetting, editSetting, saveSetting, save
               </FieldGroup>
             </div>
           </IntegrationCard>
-        </div>
+      </IntegrationGroup>
+    </div>
+  );
+}
+
+function IntegrationGroup({ title, meta, children }: { title: string; meta: string; children: React.ReactNode }) {
+  return (
+    <section aria-label={title} className="mt-7 first:mt-0">
+      <div className="mb-2.5 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+        <h2 className="text-[15px] font-semibold text-board-text">{title}</h2>
+        <p className="text-xs text-[var(--sa-ink-3)]">{meta}</p>
       </div>
+      <div role="radiogroup" aria-label={title} className="overflow-hidden rounded-xl border border-[var(--sa-border)] bg-[var(--sa-surface)]">{children}</div>
+    </section>
+  );
+}
 
-      {/* Invite form */}
-      <div className="mb-8">
-        <p className="text-[10px] font-medium uppercase tracking-widest text-board-muted/50 mb-3">
-          Rundown & Timer Integration
-        </p>
-        <p className="text-xs text-board-muted mb-4">
-          Current:{" "}
-          <span className="text-board-text font-medium capitalize">
-            {rundownAdapter === "native" ? "ShowPilot Native" : rundownAdapter}
-          </span>
-        </p>
-        <div className="space-y-3">
-          {/* Native option */}
-          <div
-            className={`rounded-xl border p-4 transition-all cursor-pointer ${
-              rundownAdapter === "native"
-                ? "bg-board-card border-fire-500/25 ring-1 ring-fire-500/20"
-                : "bg-board-card border-board-border hover:border-board-muted/30"
-            }`}
-            onClick={() => saveSetting("rundown-adapter", "native")}
-          >
-            <div className="flex items-center gap-3">
-              <div className="w-10 h-10 rounded-lg bg-fire-500/15 border border-fire-500/25 flex items-center justify-center">
-                <Clock className="w-4 h-4 text-fire-500" />
-              </div>
-              <div className="flex-1">
-                <h3 className="text-sm font-semibold text-board-text">
-                  ShowPilot Native Rundown
-                </h3>
-                <p className="text-xs text-board-muted">
-                  Built-in runsheet builder with timers, drag-and-drop, and
-                  multi-operator sync
-                </p>
-              </div>
-              {rundownAdapter === "native" && (
-                <Check className="w-4 h-4 text-fire-500" />
-              )}
-            </div>
-          </div>
-
-          {/* OnTime */}
-          <IntegrationCard
-            name="OnTime"
-            icon={<Clock className="w-4 h-4" />}
-            description="Connect to OnTime for professional broadcast rundowns and timers"
-            connected={rundownAdapter === "ontime"}
-            onConnect={() => saveSetting("rundown-adapter", "ontime")}
-            onDisconnect={() => saveSetting("rundown-adapter", "native")}
-            onTest={async () => {
-              const result = await testOntimeConnection({ data: { orgId } });
-              if (!result.ok) throw new Error(result.error || "Connection failed");
-            }}
-          >
-            <div className="space-y-3">
-              <FieldGroup label="OnTime Server URL">
-                <SettingInput
-                  settingKey="ontime-url"
-                  placeholder="http://localhost:4001"
-                  getSetting={getSetting}
-                  saveSetting={saveSetting}
-                  editSetting={editSetting}
-                />
-              </FieldGroup>
-              <SettingToggle
-                settingKey="ontime-sync-rundown"
-                label="Sync rundown from OnTime"
-                getSetting={getSetting}
-                saveSetting={saveSetting}
-              />
-              <SettingToggle
-                settingKey="ontime-send-commands"
-                label="Allow SP to send commands to OnTime"
-                getSetting={getSetting}
-                saveSetting={saveSetting}
-              />
-            </div>
-          </IntegrationCard>
-
-          {/* ProPresenter */}
-          <IntegrationCard
-            name="ProPresenter"
-            icon={<SlidersHorizontal className="w-4 h-4" />}
-            description="Use the venue Bridge to connect ProPresenter and share its live slide feed."
-            testLabel="Apply & test"
-            connected={rundownAdapter === "propresenter"}
-            onConnect={() => saveSetting("rundown-adapter", "propresenter")}
-            onDisconnect={() => saveSetting("rundown-adapter", "native")}
-            onTest={async () => {
-              const host = getSetting("propresenter-host").trim();
-              if (!host) throw new Error("Set ProPresenter host first");
-              const saved = await Promise.all([
-                saveSetting("propresenter-host", host),
-                saveSetting("propresenter-port", getSetting("propresenter-port") || "50001"),
-                saveSetting("propresenter-api-port", getSetting("propresenter-api-port") || "1025"),
-              ]);
-              if (saved.some(confirmed => !confirmed)) throw new Error("Settings were not confirmed. Resolve the save notice before testing ProPresenter.");
-              const result = await testProPresenterConnection({ data: { orgId } });
-              if (!result.ok) throw new Error(result.error || "Connection failed");
-            }}
-          >
-            <div className="space-y-3">
-              <FieldGroup label="ProPresenter Host">
-                <SettingInput
-                  settingKey="propresenter-host"
-                  placeholder="192.168.1.100"
-                  getSetting={getSetting}
-                  saveSetting={saveSetting}
-                  editSetting={editSetting}
-                />
-              </FieldGroup>
-              <FieldGroup label="Port">
-                <SettingInput
-                  settingKey="propresenter-port"
-                  placeholder="50001"
-                  getSetting={getSetting}
-                  saveSetting={saveSetting}
-                  editSetting={editSetting}
-                />
-              </FieldGroup>
-              <FieldGroup label="API Port (Remote Control)">
-                <SettingInput
-                  settingKey="propresenter-api-port"
-                  placeholder="1025"
-                  getSetting={getSetting}
-                  saveSetting={saveSetting}
-                  editSetting={editSetting}
-                />
-                <p className="text-[9px] text-board-muted/40 mt-1">
-                  Found in PP Preferences → Network → "Network Port". Different from Stage Display port.
-                </p>
-              </FieldGroup>
-              <FieldGroup label="Stage Display Password">
-                <CredentialSettingInput
-                  label="ProPresenter password"
-                  configured={Boolean(getSetting("propresenter-password"))}
-                  save={change => saveCredential("propresenter-password", change)}
-                  placeholder="(leave blank if none)"
-                />
-                <p className="text-xs text-board-muted mt-2">Save your changes, then choose Apply &amp; test to update the venue connection. Changing the password or ports reconnects ProPresenter.</p>
-              </FieldGroup>
-              <SettingToggle
-                settingKey="propresenter-pull-order"
-                label="Pull service order from ProPresenter"
-                getSetting={getSetting}
-                saveSetting={saveSetting}
-              />
-              <SettingToggle
-                settingKey="propresenter-send-cues"
-                label="Allow SP to send cues to ProPresenter"
-                getSetting={getSetting}
-                saveSetting={saveSetting}
-                warning="This gives ShowPilot control over your ProPresenter. Only enable if your TD is aware."
-              />
-              <div className="mt-3 pt-3 border-t border-board-border">
-                <p className="text-[10px] font-medium text-board-muted/60 uppercase tracking-widest mb-2">Venue Bridge</p>
-                <div className="px-3 py-2.5 rounded-lg bg-amber-500/5 border border-amber-500/10 mb-3">
-                  <p className="text-[10px] font-semibold uppercase tracking-wider text-amber-400 mb-1">Connect from the venue computer</p>
-                  <p className="text-xs text-board-muted">
-                    Run <strong className="text-board-text">ShowPilot Desktop or Bridge</strong> on the same network as ProPresenter and approve its Stage Display and API ports in Settings → API. The venue computer authenticates privately and shares the slide feed with your operators.
-                  </p>
-                </div>
-                <p className="text-[10px] font-medium text-board-muted/60 uppercase tracking-widest mb-2">Stage Display</p>
-                <p className="text-xs text-board-muted/50 mb-2">
-                  Stream live lyrics and scripture from ProPresenter to stage kiosk displays.
-                  Show or hide the shared output here or from Rundown.
-                </p>
-                <ProPresenterOutputControl orgId={orgId} userId={user.id} surface="settings" enabled />
-                <div className="mt-3">
-                  <FieldGroup label="Default lyrics output" description="Used when loading a song cue map into Timecode.">
-                    <SettingSelect
-                      settingKey="lyrics-output"
-                      options={[
-                        { value: "both", label: "Native display + ProPresenter" },
-                        { value: "native", label: "Native display only" },
-                        { value: "propresenter", label: "ProPresenter only" },
-                      ]}
-                      getSetting={getSetting}
-                      saveSetting={saveSetting}
-                    />
-                  </FieldGroup>
-                </div>
-              </div>
-            </div>
-          </IntegrationCard>
-
-          {rundownAdapter === "planning-center" ? (
-            <div className="rounded-xl border border-board-border bg-board-card p-4">
-              <p className="text-sm text-board-text">Planning Center is unavailable. Switch to ShowPilot to manage your rundown here.</p>
-              <button
-                onClick={() => saveSetting("rundown-adapter", "native")}
-                className="mt-3 rounded-lg bg-fire-500 px-3 py-1.5 text-xs font-medium text-white hover:bg-fire-600"
-              >
-                Use ShowPilot rundown
-              </button>
-            </div>
-          ) : null}
-        </div>
+/** The built-in option in an integration group: a radio row with no settings. */
+function NativeOption({ selected, icon, name, description, onSelect, inUse = false }: { selected: boolean; icon: React.ReactNode; name: string; description: string; onSelect: () => void; inUse?: boolean }) {
+  return (
+    <div className={`flex items-center gap-3 border-b border-[var(--sa-border)] px-4 py-3.5 last:border-b-0 ${selected ? "bg-[var(--sa-surface-2)]/50" : ""}`}>
+      <button type="button" role="radio" aria-checked={selected} aria-label={`Use ${name}`} onClick={onSelect} className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full max-lg:h-11 max-lg:w-11">
+        <span aria-hidden="true" className={`flex h-4 w-4 items-center justify-center rounded-full ${selected ? "bg-board-text" : "shadow-[inset_0_0_0_1.5px_var(--sa-border-strong)]"}`}>{selected ? <span className="h-1.5 w-1.5 rounded-full bg-board-bg" /> : null}</span>
+      </button>
+      <span aria-hidden="true" className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-[var(--sa-border-strong)] text-[var(--sa-ink-2)]">{icon}</span>
+      <div className="min-w-0 flex-1">
+        <h3 className="text-[13px] font-semibold text-board-text">{name}</h3>
+        <p className="text-xs leading-[1.5] text-[var(--sa-ink-2)]">{description}</p>
       </div>
+      {selected && inUse ? <ChipA>In use</ChipA> : selected ? <ChipA tone="ok">Selected</ChipA> : <ChipA>Not connected</ChipA>}
     </div>
   );
 }

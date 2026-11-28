@@ -22,19 +22,19 @@ export function CredentialSettingInput({ label, configured, placeholder, save }:
     catch (cause) { setError(cause instanceof Error ? cause.message : "The credential could not be saved."); }
     finally { setBusy(false); }
   }
-  return <div role="group" aria-label={`${label} credential`} className="min-w-0 space-y-2">
-    <p id={`${id}-status`} className="text-xs text-board-muted">{configured ? "Credential saved. Leave this blank to keep it." : "No credential saved."}</p>
+  return <div role="group" aria-label={`${label} credential`} className="flex min-w-0 flex-col gap-1.5">
     <div className="flex flex-wrap gap-2">
       <input aria-label={label} aria-describedby={`${id}-status`} type="password" autoComplete="new-password" spellCheck={false}
         value={draft} onChange={event => setDraft(event.target.value)} disabled={busy}
-        placeholder={configured ? "Enter a replacement" : placeholder}
-        className="min-h-11 min-w-0 flex-1 rounded-xl border border-board-border bg-board-bg px-3 text-sm text-board-text placeholder:text-board-muted/50 focus:outline-none focus:border-fire-500" />
+        placeholder={configured ? "•••••••••••• (saved)" : placeholder}
+        className="h-10 min-w-0 flex-1 basis-[12rem] rounded-lg border border-[var(--sa-border-strong)] bg-board-bg px-3 font-mono text-[13px] text-board-text outline-none placeholder:text-[var(--sa-ink-3)] focus:border-board-text/60 max-lg:h-11" />
       <button type="button" disabled={busy || !draft} onClick={() => { void submit({ action: "replace", value: draft }); }}
-        className="min-h-11 rounded-xl border border-board-border px-3 text-sm text-board-text disabled:opacity-50" aria-label={busy ? "Saving…" : configured ? "Save replacement" : "Save credential"}>{busy ? <QuietActivity label="Saving…" /> : configured ? "Save replacement" : "Save credential"}</button>
+        className="inline-flex h-10 items-center rounded-lg border border-[var(--sa-border-strong)] bg-[var(--sa-surface-2)] px-3 text-[13px] font-medium text-board-text hover:bg-[var(--sa-surface-3)] disabled:opacity-40 max-lg:h-11" aria-label={busy ? "Saving…" : configured ? "Save replacement" : "Save credential"}>{busy ? <QuietActivity label="Saving…" /> : configured ? "Replace" : "Save credential"}</button>
       {configured && <button type="button" disabled={busy} onClick={() => setConfirmClear(true)}
-        className="min-h-11 rounded-xl border border-board-border px-3 text-sm text-red-300 disabled:opacity-50">Clear credential</button>}
+        className="inline-flex h-10 items-center rounded-lg px-3 text-[13px] font-medium text-[var(--sa-ink-2)] hover:bg-[var(--sa-danger)]/10 hover:text-[var(--sa-danger)] disabled:opacity-40 max-lg:h-11">Clear credential</button>}
     </div>
-    {error && <p role="alert" className="text-sm text-red-300">{plainFailure(error)}</p>}
+    <p id={`${id}-status`} className="text-xs leading-[1.5] text-[var(--sa-ink-3)]">{configured ? "Credential saved. Leave this blank to keep it." : "No credential saved."}</p>
+    {error && <p role="alert" className="text-[13px] text-[var(--sa-danger)]">{plainFailure(error)}</p>}
     <ConfirmDialog open={confirmClear} onOpenChange={open => { if (!busy) setConfirmClear(open); }}
       title={`Clear ${label}?`} description="This connection may stop working until a new credential is saved."
       confirmLabel="Clear credential" loading={busy} onConfirm={() => { void submit({ action: "clear" }); }} />
