@@ -1,3 +1,4 @@
+import { Lock, X } from "lucide-react";
 import { plainFailure } from "@showpilot/shared/ui-feedback";
 import { QuietActivity } from "@/components/ui/QuietActivity";
 import { useState } from "react";
@@ -101,7 +102,7 @@ export function DeleteOrganization({
   return (
     <section
       aria-label="Delete organization"
-      className="space-y-3 rounded-xl border border-red-500/20 bg-red-500/5 p-4"
+      className="schedule-a flex flex-col gap-3 rounded-xl border border-[var(--sa-danger)]/35 bg-[var(--sa-danger)]/[0.04] px-5 py-5"
     >
       <Dialog
         open={open}
@@ -110,20 +111,27 @@ export function DeleteOrganization({
           if (!next) setName("");
         }}
       >
-        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-          <div>
-            <p className="text-sm font-medium text-board-text">
-              Delete organization
+        <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2">
+          <div className="min-w-0 flex-1 basis-[18rem]">
+            <p className="flex items-center gap-2 text-[15px] font-semibold text-board-text">Delete organization
+              <span className="inline-flex h-6 items-center gap-1 rounded-full border border-[var(--sa-danger)]/40 px-2 text-xs font-medium text-[var(--sa-danger)]"><Lock aria-hidden="true" className="h-3 w-3" />Owner only</span>
             </p>
-            <p className="text-xs text-board-muted">
-              Permanently remove this organization and its shared data.
+            <p className="mt-1 text-[13px] leading-[1.5] text-[var(--sa-ink-2)]">
+              Permanently remove {orgName} and its shared data.
             </p>
+            <ul className="mt-3 flex flex-col gap-1.5 text-[13px] text-[var(--sa-ink-2)]">
+              {[
+                <>Deletes all of {orgName}'s data: shows, rundowns, people and settings. <strong className="text-board-text">This can't be undone.</strong></>,
+                "Everyone loses access, including all members and Bridge, kiosk and Companion keys.",
+                "Cancels the Pro subscription in Stripe.",
+              ].map((line, index) => <li key={index} className="flex items-start gap-2"><X aria-hidden="true" className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[var(--sa-danger)]" /><span>{line}</span></li>)}
+            </ul>
           </div>
           <DialogTrigger asChild>
             <Button
               type="button"
-              variant="outline"
-              className="min-h-11 text-red-300"
+              variant="ghost"
+              className="h-8 rounded-lg border border-[var(--sa-danger)]/30 bg-[var(--sa-danger)]/10 px-3 text-[13px] font-semibold text-[var(--sa-danger)] hover:bg-[var(--sa-danger)]/15 hover:text-[var(--sa-danger)] max-lg:h-11"
               disabled={disabled || Boolean(unfinished)}
             >
               Delete organization
@@ -132,7 +140,7 @@ export function DeleteOrganization({
         </div>
         <DialogContent
           showCloseButton={false}
-          className="max-h-[90dvh] grid-cols-[minmax(0,1fr)] overflow-y-auto bg-board-card text-board-text"
+          className="schedule-a max-h-[90dvh] grid-cols-[minmax(0,1fr)] overflow-y-auto rounded-[14px] border-[var(--sa-border-strong)] bg-[var(--sa-surface)] text-board-text sm:max-w-[480px]"
         >
           <DialogHeader>
             <DialogTitle>Delete this organization?</DialogTitle>
@@ -143,15 +151,15 @@ export function DeleteOrganization({
               can delete an organization, with a sign-in from the last 30 minutes.
             </DialogDescription>
           </DialogHeader>
-          <label className="min-w-0 space-y-2 text-sm">
+          <label className="min-w-0 space-y-2 text-[13px] text-[var(--sa-ink-2)]">
             Type the organization name:{" "}
-            <strong className="break-words">{orgName}</strong>
+            <strong className="break-words font-mono font-semibold text-[var(--sa-danger)]">{orgName}</strong>
             <input
               aria-label="Organization name to delete organization"
               value={name}
               onChange={(event) => setName(event.target.value)}
               autoComplete="off"
-              className="mt-2 min-h-11 w-full rounded-lg border border-board-border bg-board-bg px-3 focus-visible:outline-2 focus-visible:outline-fire-500"
+              className="mt-2 h-10 w-full rounded-lg border border-[var(--sa-border-strong)] bg-board-bg px-3 font-mono text-[13px] outline-none focus:border-fire-500 max-lg:h-11"
             />
           </label>
           <div className="flex flex-col gap-3 sm:flex-row sm:justify-end">
@@ -190,7 +198,7 @@ export function DeleteOrganization({
         <QuietActivity />
       ) : null}
       {unfinished && !pending ? (
-        <div role="alert" className="space-y-2 text-sm text-amber-200">
+        <div role="alert" className="space-y-2 text-[13px] text-[var(--sa-warn)]">
           <p>
             {plainFailure((latest?.error instanceof Error
               ? latest.error.message

@@ -18,7 +18,8 @@ import { WorkspaceSettings } from "@/components/workspace/WorkspaceSettings";
 import { createFileRoute, useRouter, useBlocker } from "@tanstack/react-router";
 import { PageSkeleton } from "@/components/ui/Skeleton";
 import { ShowReportExport } from "@/components/settings/ShowReportExport";
-import { useState, useCallback } from "react";
+import { createContext, useContext, useState, useCallback } from "react";
+import { AutosaveStatus, ChipA, Field, Panel, SettingRow, SettingsHeader, ToggleA, inputA, linkA, readOnlyA } from "@/components/settings/settings-a";
 import {
   Building2,
   Users,
@@ -33,15 +34,16 @@ import {
   RefreshCw,
   MessageSquare,
   Clock,
-  Shield,
   UserPlus,
   ChevronRight,
   ArrowLeft,
   Tv,
   CreditCard,
   Gamepad2,
-  Mail,
-  MonitorSmartphone,
+
+
+  Network,
+  Info,
 } from "lucide-react";
 import { QRCodeSVG } from "qrcode.react";
 import { IntegrationCard } from "@/components/settings/IntegrationCard";
@@ -85,7 +87,6 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { ContextHelp } from "@/components/ui/context-help";
 // ─── Route ──────────────────────────────────────────────────
 
 export const Route = createFileRoute("/$slug/settings")({
@@ -136,6 +137,7 @@ type SectionId =
   | "companion"
   | "notifications"
   | "api"
+  | "bridge"
   | "danger";
 
 function parseSectionId(value: unknown): SectionId | undefined {
@@ -152,6 +154,7 @@ function parseSectionId(value: unknown): SectionId | undefined {
     case "companion":
     case "notifications":
     case "api":
+    case "bridge":
     case "danger":
       return value;
     default:
@@ -159,27 +162,37 @@ function parseSectionId(value: unknown): SectionId | undefined {
   }
 }
 
+type NavGroup = "Organization" | "Production" | "Connections" | "Personal" | "Danger";
 interface NavItem {
   id: SectionId;
   label: string;
   icon: React.ElementType;
+  group: NavGroup;
+  /** Reachable by link but not listed (Import People lives in the invite flow). */
+  hidden?: boolean;
 }
 
+/** Four groups, Danger Zone last behind a divider (Doop "Settings — IA & nav"). */
 const NAV_ITEMS: NavItem[] = [
-  { id: "workspace", label: "Workspace", icon: Building2 },
-  { id: "organization", label: "Organization", icon: Building2 },
-  { id: "team", label: "Team & Roles", icon: Users },
-  { id: "people", label: "Import People", icon: UserPlus },
-  { id: "billing", label: "Billing", icon: CreditCard },
-  { id: "integrations", label: "Integrations", icon: Puzzle },
-  { id: "production", label: "Production Defaults", icon: SlidersHorizontal },
-  { id: "lowerthirds", label: "Lower Thirds", icon: Type },
-  { id: "kiosk", label: "Kiosk Displays", icon: Tv },
-  { id: "companion", label: "Companion / Stream Deck", icon: Gamepad2 },
-  { id: "notifications", label: "Notifications", icon: Bell },
-  { id: "api", label: "API & Webhooks", icon: Webhook },
-  { id: "danger", label: "Danger Zone", icon: AlertTriangle },
+  { id: "workspace", label: "Workspace", icon: Building2, group: "Organization" },
+  { id: "organization", label: "Organization", icon: Building2, group: "Organization" },
+  { id: "team", label: "Team & Roles", icon: Users, group: "Organization" },
+  { id: "people", label: "Import People", icon: UserPlus, group: "Organization", hidden: true },
+  { id: "billing", label: "Billing", icon: CreditCard, group: "Organization" },
+  { id: "production", label: "Production Defaults", icon: SlidersHorizontal, group: "Production" },
+  { id: "lowerthirds", label: "Lower Thirds", icon: Type, group: "Production" },
+  { id: "kiosk", label: "Kiosk Displays", icon: Tv, group: "Production" },
+  { id: "integrations", label: "Integrations", icon: Puzzle, group: "Connections" },
+  { id: "bridge", label: "Venue Bridge", icon: Network, group: "Connections" },
+  { id: "companion", label: "Companion / Stream Deck", icon: Gamepad2, group: "Connections" },
+  { id: "api", label: "API & Webhooks", icon: Webhook, group: "Connections" },
+  { id: "notifications", label: "Notifications", icon: Bell, group: "Personal" },
+  { id: "danger", label: "Danger Zone", icon: AlertTriangle, group: "Danger" },
 ];
+const NAV_GROUPS: NavGroup[] = ["Organization", "Production", "Connections", "Personal", "Danger"];
+
+/** Lets each section header show the shared autosave status. */
+const SaveStatusContext = createContext<{ saving: boolean }>({ saving: false });
 
 // ─── Main Component ─────────────────────────────────────────
 
@@ -250,13 +263,15 @@ function OrganizationSettingsPage({
     if (item.id === "companion") return hasPermission(role, "settings:api_keys");
     if (item.id === "notifications") return canViewNotifications;
     if (item.id === "api") return canViewApi;
+    if (item.id === "bridge") return canViewApi || canViewIntegrations;
     if (item.id === "danger") return canViewDanger;
     return false;
   });
 
   const resolvedSection = section && visibleNavItems.some((item) => item.id === section)
     ? section
-    : (visibleNavItems[0]?.id ?? "organization");
+    : (visibleNavItems.find((item) => !item.hidden)?.id ?? "organization");
+  const listedNavItems = visibleNavItems.filter((item) => !item.hidden);
   const activeNavItem = visibleNavItems.find((item) => item.id === resolvedSection);
 
   const openBilling = useCallback(() => {
@@ -277,53 +292,57 @@ function OrganizationSettingsPage({
     rundownPinEnabled,
   };
 
+  const navButton = (item: NavItem) => {
+    const Icon = item.icon;
+    const isActive = resolvedSection === item.id;
+    const danger = item.group === "Danger";
+    return (
+      <button
+        type="button"
+        key={item.id}
+        onClick={() => void navigate({ search: { section: item.id } })}
+        aria-current={isActive ? "page" : undefined}
+        className={`flex min-h-8 w-full items-center gap-2.5 rounded-lg px-2.5 text-left text-[13px] transition-colors max-lg:min-h-11 ${
+          isActive
+            ? danger ? "bg-[var(--sa-danger)]/10 font-medium text-[var(--sa-danger)]" : "bg-fire-500/10 font-medium text-fire-400"
+            : danger ? "text-[var(--sa-danger)] hover:bg-[var(--sa-danger)]/10" : "text-[var(--sa-ink-2)] hover:bg-[var(--sa-surface-2)] hover:text-board-text"
+        }`}
+      >
+        <Icon aria-hidden="true" className="size-4 shrink-0" strokeWidth={1.75} />
+        <span>{item.label}</span>
+      </button>
+    );
+  };
+
   return (
-    <div className="flex h-full min-h-0 flex-col overflow-hidden lg:flex-row">
-      <aside className="hidden w-72 shrink-0 border-r border-board-border bg-board-bg/75 lg:flex lg:min-h-0 lg:flex-col">
-        <div className="shrink-0 border-b border-board-border px-5 py-5">
-          <button
-            type="button"
-            onClick={goBack}
-            className="flex min-h-11 items-center gap-2 rounded-lg px-2 text-sm text-board-muted transition-colors hover:bg-board-border/40 hover:text-board-text"
-          >
-            <ArrowLeft className="size-4" />
+    <div className="schedule-a flex h-full min-h-0 flex-col overflow-hidden bg-board-bg lg:flex-row">
+      <aside className="hidden w-[248px] shrink-0 border-r border-[var(--sa-border)] lg:flex lg:min-h-0 lg:flex-col">
+        <div className="shrink-0 px-4 pb-3 pt-5">
+          <button type="button" onClick={goBack} className="flex min-h-8 items-center gap-2 rounded-lg px-1 text-[13px] text-[var(--sa-ink-2)] transition-colors hover:text-board-text">
+            <ArrowLeft className="size-3.5" />
             <span>{backLabel}</span>
           </button>
-          <div className="mt-4 px-2">
-            <h1 className="text-lg font-semibold text-board-text">Settings</h1>
-            <p className="mt-1 text-xs leading-5 text-board-muted">Organization, production, and integrations</p>
+          <div className="mt-5 px-1">
+            <h1 className="text-[17px] font-semibold text-board-text">Settings</h1>
+            <p className="mt-0.5 truncate text-xs text-[var(--sa-ink-3)]">{org.name}</p>
           </div>
         </div>
-        <nav aria-label="Settings sections" className="modern-scrollbar min-h-0 flex-1 overflow-y-auto p-3">
-          <div className="flex flex-col gap-1">
-            {visibleNavItems.map((item) => {
-              const Icon = item.icon;
-              const isActive = resolvedSection === item.id;
-              return (
-                <button
-                  type="button"
-                  key={item.id}
-                  onClick={() => void navigate({ search: { section: item.id } })}
-                  aria-current={isActive ? "page" : undefined}
-                  className={`flex min-h-11 w-full items-center gap-3 rounded-lg border-l-2 px-3 py-2.5 text-left text-sm transition-colors ${
-                    isActive
-                      ? "border-fire-500 bg-fire-500/10 text-fire-500"
-                      : item.id === "danger"
-                        ? "border-transparent text-red-400/80 hover:bg-red-500/10 hover:text-red-400"
-                        : "border-transparent text-board-muted hover:bg-board-border/40 hover:text-board-text"
-                  }`}
-                >
-                  <Icon className="size-[18px] shrink-0" />
-                  <span>{item.label}</span>
-                </button>
-              );
-            })}
-          </div>
+        <nav aria-label="Settings sections" className="modern-scrollbar min-h-0 flex-1 overflow-y-auto border-t border-[var(--sa-border)] px-3 pb-4 pt-2">
+          {NAV_GROUPS.map((group) => {
+            const items = listedNavItems.filter((item) => item.group === group);
+            if (!items.length) return null;
+            return group === "Danger"
+              ? <div key={group} className="mt-3 border-t border-[var(--sa-border)] pt-3">{items.map(navButton)}</div>
+              : <div key={group} className="mt-3 first:mt-1">
+                  <p className="px-2.5 pb-1.5 pt-1 text-xs font-medium uppercase tracking-[0.08em] text-[var(--sa-ink-3)]">{group}</p>
+                  <div className="flex flex-col gap-0.5">{items.map(navButton)}</div>
+                </div>;
+          })}
         </nav>
       </aside>
 
-      <div className="shrink-0 border-b border-board-border bg-board-bg/90 px-4 py-3 lg:hidden">
-        <button type="button" onClick={goBack} className="flex min-h-11 items-center gap-2 text-sm text-board-muted transition-colors hover:text-board-text">
+      <div className="shrink-0 border-b border-[var(--sa-border)] px-4 py-3 lg:hidden">
+        <button type="button" onClick={goBack} className="flex min-h-11 items-center gap-2 text-[13px] text-[var(--sa-ink-2)] transition-colors hover:text-board-text">
           <ArrowLeft className="size-4" />
           {backLabel}
         </button>
@@ -334,28 +353,31 @@ function OrganizationSettingsPage({
             if (item) void navigate({ search: { section: item.id } });
           }}
         >
-          <SelectTrigger aria-label="Settings section" className="mt-2 h-12 w-full border-board-border bg-board-card px-4 text-board-text">
+          <SelectTrigger aria-label="Settings section" className="mt-2 h-12 w-full border-[var(--sa-border-strong)] bg-[var(--sa-surface)] px-4 text-board-text">
             <SelectValue placeholder="Choose a settings section">{activeNavItem?.label}</SelectValue>
           </SelectTrigger>
-          <SelectContent className="border-board-border bg-board-card text-board-text">
-            <SelectGroup>
-              {visibleNavItems.map((item) => {
-                const Icon = item.icon;
-                return (
-                  <SelectItem key={item.id} value={item.id}><Icon />{item.label}</SelectItem>
-                );
-              })}
-            </SelectGroup>
+          <SelectContent className="schedule-a border-[var(--sa-border-strong)] bg-[var(--sa-surface)] text-board-text">
+            {NAV_GROUPS.map((group) => {
+              const items = listedNavItems.filter((item) => item.group === group);
+              if (!items.length) return null;
+              return (
+                <SelectGroup key={group}>
+                  {group !== "Danger" ? <p className="px-2 pb-1 pt-2 text-xs font-medium uppercase tracking-[0.08em] text-[var(--sa-ink-3)]">{group}</p> : <div className="my-1 border-t border-[var(--sa-border)]" />}
+                  {items.map((item) => {
+                    const Icon = item.icon;
+                    return <SelectItem key={item.id} value={item.id}><Icon />{item.label}</SelectItem>;
+                  })}
+                </SelectGroup>
+              );
+            })}
           </SelectContent>
         </Select>
       </div>
 
       <div className="modern-scrollbar min-h-0 flex-1 overflow-y-auto">
-        <div className="safe-area-bottom mx-auto max-w-5xl px-4 py-5 sm:px-6 sm:py-7 lg:px-10 lg:py-9">
-          <div className="mb-4 min-h-6">
-            <SettingSaveNotice state={saveState} retry={retrySetting} resolveConflict={resolveConflict} />
-          </div>
-          <div className="max-w-4xl">
+        <div className="safe-area-bottom w-full max-w-[760px] px-4 py-6 sm:px-6 lg:px-10 lg:py-9">
+          {saveState.kind === "error" ? <div className="mb-5"><SettingSaveNotice state={saveState} retry={retrySetting} resolveConflict={resolveConflict} /></div> : null}
+          <SaveStatusContext.Provider value={{ saving: saveState.kind === "saving" }}>
             {resolvedSection === "workspace" && (
               <WorkspaceSettings
                 userId={user.id}
@@ -364,43 +386,28 @@ function OrganizationSettingsPage({
                 canManage={canViewOrganization && (role === "owner" || role === "admin")}
               />
             )}
-            {resolvedSection === "organization" && (
-            <OrganizationSection {...sectionProps} />
-          )}
+            {resolvedSection === "organization" && <OrganizationSection {...sectionProps} />}
             {resolvedSection === "team" && <TeamSection {...sectionProps} onInvitationDirty={setInvitationDirty} />}
-            {resolvedSection === "people" && (
-            <CsvImportSection orgId={orgId} openBilling={openBilling} />
-          )}
+            {resolvedSection === "people" && <CsvImportSection orgId={orgId} openBilling={openBilling} />}
             {resolvedSection === "billing" && (
-            <div><SectionHeader title="Billing" description="Plans and payment for this organization" /><BillingSection orgId={orgId} billing={billing} /></div>
-          )}
-            {resolvedSection === "integrations" && (
-            <IntegrationsSection {...sectionProps} />
-          )}
+              <div><SectionHeader title="Billing" description="Plan and payment for this organization." /><BillingSection orgId={orgId} billing={billing} /></div>
+            )}
+            {resolvedSection === "integrations" && <IntegrationsSection {...sectionProps} />}
             {resolvedSection === "production" && (
-            <ProductionSection {...sectionProps} confidenceLayoutValue={confidenceLayoutValue} onConfidenceLayoutApplied={value => { setConfidenceLayoutValue(value); if (value !== undefined) acceptSavedSetting(CONFIDENCE_LAYOUT_KEY, value); }} onConfidenceDirtyChange={setConfidenceDirty} />
-          )}
-            {resolvedSection === "lowerthirds" && (
-            <LowerThirdsSection {...sectionProps} />
-          )}
-            {resolvedSection === "kiosk" && (
-            <KioskSection orgId={orgId} slug={slug} userId={user.id} members={members} />
-          )}
-            {resolvedSection === "companion" && (
-            <CompanionSection orgId={orgId} slug={slug} />
-          )}
-            {resolvedSection === "notifications" && (
-            <NotificationsSection {...sectionProps} />
-          )}
+              <ProductionSection {...sectionProps} confidenceLayoutValue={confidenceLayoutValue} onConfidenceLayoutApplied={value => { setConfidenceLayoutValue(value); if (value !== undefined) acceptSavedSetting(CONFIDENCE_LAYOUT_KEY, value); }} onConfidenceDirtyChange={setConfidenceDirty} />
+            )}
+            {resolvedSection === "lowerthirds" && <LowerThirdsSection {...sectionProps} />}
+            {resolvedSection === "kiosk" && <KioskSection orgId={orgId} slug={slug} userId={user.id} members={members} />}
+            {resolvedSection === "companion" && <CompanionSection orgId={orgId} slug={slug} />}
+            {resolvedSection === "notifications" && <NotificationsSection {...sectionProps} />}
             {resolvedSection === "api" && <ApiSection {...sectionProps} />}
-            {resolvedSection === "danger" && (
-            <DangerSection {...sectionProps} router={router} />
-          )}
-          </div>
+            {resolvedSection === "bridge" && <BridgeSection {...sectionProps} />}
+            {resolvedSection === "danger" && <DangerSection {...sectionProps} router={router} />}
+          </SaveStatusContext.Provider>
         </div>
       </div>
       <Dialog open={blocker.status === "blocked"} onOpenChange={open => { if (!open) blocker.reset?.(); }}>
-        <DialogContent><DialogHeader><DialogTitle>Leave Settings?</DialogTitle><DialogDescription>Leaving discards your unsaved settings.</DialogDescription></DialogHeader><DialogFooter><Button className="min-h-11" variant="outline" onClick={() => blocker.reset?.()}>Stay</Button><Button className="min-h-11" onClick={() => blocker.proceed?.()}>Leave Settings</Button></DialogFooter></DialogContent>
+        <DialogContent className="schedule-a rounded-[14px] border-[var(--sa-border-strong)] bg-[var(--sa-surface)] text-board-text"><DialogHeader><DialogTitle>Leave Settings?</DialogTitle><DialogDescription>Leaving discards your unsaved settings.</DialogDescription></DialogHeader><DialogFooter><Button className="min-h-11" variant="outline" onClick={() => blocker.reset?.()}>Stay</Button><Button className="min-h-11" onClick={() => blocker.proceed?.()}>Leave Settings</Button></DialogFooter></DialogContent>
       </Dialog>
     </div>
   );
@@ -438,44 +445,36 @@ interface SectionProps {
 function SectionHeader({
   title,
   description,
+  autosave = false,
+  action,
 }: {
   title: string;
   description: string;
+  /** Show the shared "Saved automatically" status on the right. */
+  autosave?: boolean;
+  action?: React.ReactNode;
 }) {
-  return (
-    <div className="mb-7 flex items-center gap-3">
-      <h1 className="font-[family-name:var(--font-display)] text-2xl font-semibold tracking-tight text-board-text">
-        {title}
-      </h1>
-      <ContextHelp title={title} description={description} />
-    </div>
-  );
+  const { saving } = useContext(SaveStatusContext);
+  return <SettingsHeader title={title} description={description} status={autosave ? <AutosaveStatus saving={saving} /> : undefined} action={action} />;
 }
 
+/** A design-A panel whose children are setting rows. */
 function SettingsGroup({
   title,
   description,
-  icon: Icon,
   children,
+  badge,
 }: {
   title: string;
-  description: string;
-  icon: React.ElementType;
+  description?: string;
+  icon?: React.ElementType;
   children: React.ReactNode;
+  badge?: React.ReactNode;
 }) {
   return (
-    <section aria-label={title} className="overflow-hidden rounded-xl border border-board-border bg-board-card/45">
-      <header className="flex items-start gap-3 border-b border-board-border px-4 py-4 sm:px-5">
-        <span className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-fire-500/10 text-fire-500">
-          <Icon className="size-4" />
-        </span>
-        <div className="min-w-0">
-          <h2 className="text-sm font-semibold text-board-text">{title}</h2>
-          <p className="mt-0.5 text-xs leading-5 text-board-muted">{description}</p>
-        </div>
-      </header>
-      <div className="divide-y divide-board-border/70">{children}</div>
-    </section>
+    <Panel title={title} description={description} badge={badge}>
+      <div className="flex flex-col">{children}</div>
+    </Panel>
   );
 }
 
@@ -488,15 +487,7 @@ function FieldGroup({
   description?: string;
   children: React.ReactNode;
 }) {
-  return (
-    <div className="space-y-1.5">
-      <label className="block text-sm text-board-muted">{label}</label>
-      {description && (
-        <p className="text-[10px] text-board-muted/50">{description}</p>
-      )}
-      {children}
-    </div>
-  );
+  return <Field label={label} hint={description}>{children}</Field>;
 }
 
 function SettingInput({
@@ -523,7 +514,7 @@ function SettingInput({
       onChange={(e) => editSetting(settingKey, e.target.value)}
       onBlur={() => saveSetting(settingKey, value)}
       placeholder={placeholder}
-      className="min-h-11 w-full px-4 py-2.5 rounded-xl bg-board-bg border border-board-border text-board-text placeholder:text-board-muted/50 focus:outline-none focus:border-fire-500 transition-colors text-sm"
+      className={inputA}
     />
   );
 }
@@ -536,7 +527,6 @@ function SettingToggle({
   warning,
   defaultEnabled = false,
   description,
-  row = false,
 }: {
   settingKey: SettingChange["key"];
   label: string;
@@ -550,37 +540,17 @@ function SettingToggle({
   const savedValue = getSetting(settingKey);
   const enabled = savedValue === "true" || (savedValue === "" && defaultEnabled);
   return (
-    <div className={row ? "px-4 py-3.5 sm:px-5" : undefined}>
-      <div className="flex min-h-8 items-center justify-between gap-4">
-        <div className="min-w-0">
-          <p className="text-sm font-medium text-board-text">{label}</p>
-          {description ? (
-            <p className="mt-0.5 text-xs leading-5 text-board-muted">{description}</p>
-          ) : null}
-        </div>
-        <button
-          type="button"
-          onClick={() => saveSetting(settingKey, enabled ? "false" : "true")}
-          role="switch"
-          aria-checked={enabled}
-          aria-label={label}
-          className="relative h-11 w-11 shrink-0 rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-fire-500"
-        >
-          <span aria-hidden="true" className={`absolute inset-x-0 top-2.5 h-6 rounded-full ${enabled ? "bg-fire-500" : "bg-board-border"}`} />
-          <span
-            className={`absolute left-0.5 top-3 size-5 rounded-full bg-white shadow-sm transition-transform ${
-              enabled ? "translate-x-5" : ""
-            }`}
-          />
-        </button>
-      </div>
-      {warning && enabled && (
-        <p className="mt-2 flex items-start gap-1.5 text-xs leading-5 text-amber-400">
-          <AlertTriangle className="mt-0.5 size-3.5 shrink-0" />
+    <SettingRow
+      title={label}
+      description={description}
+      warning={warning && enabled ? (
+        <p className="mt-1 flex items-start gap-1.5 text-xs leading-[1.5] text-[var(--sa-warn)]">
+          <AlertTriangle aria-hidden="true" className="mt-0.5 size-3.5 shrink-0" />
           {warning}
         </p>
-      )}
-    </div>
+      ) : null}
+      control={<ToggleA checked={enabled} label={label} tone={warning ? "warn" : "ok"} onChange={(next) => void saveSetting(settingKey, next ? "true" : "false")} />}
+    />
   );
 }
 
@@ -601,7 +571,7 @@ function SettingSelect({
       value={value}
       aria-label={settingLabel(settingKey)}
       onChange={(e) => void saveSetting(settingKey, e.target.value)}
-      className="min-h-11 w-full px-4 py-2.5 rounded-xl bg-board-bg border border-board-border text-board-text focus:outline-none focus:border-fire-500 transition-colors text-sm appearance-none"
+      className={inputA}
     >
       {options.map((opt) => (
         <option key={opt.value} value={opt.value}>
@@ -625,43 +595,30 @@ function OrganizationSection({
   const canManageRundownPin = hasPermission(role, "settings:members");
   return (
     <div>
-      <SectionHeader
-        title="Organization"
-        description="General organization settings"
-      />
-      <div className="space-y-5">
-        <FieldGroup label="Organization Name">
-          <div className="px-4 py-2.5 rounded-xl bg-board-bg border border-board-border text-board-text text-sm">
-            {org.name}
+      <SectionHeader autosave title="Organization" description={`Name, address and protections for ${org.name}.`} />
+      <div className="flex flex-col gap-5">
+        <Panel title="General">
+          <div className="grid gap-x-4 gap-y-4 sm:grid-cols-2">
+            <Field label="Organization name" hint={<>Contact <a href="mailto:support@showpilot.tech" className="text-board-text underline decoration-[var(--sa-border-strong)] underline-offset-2">support@showpilot.tech</a> to change your organization name.</>}>
+              <div className={readOnlyA}>{org.name}</div>
+            </Field>
+            <Field label="Slug">
+              <div className={`${readOnlyA} font-mono`}>/{org.slug}</div>
+            </Field>
+            <Field label="Timezone">
+              <TimezoneSetting value={getSetting("org-timezone")} onChange={value => void saveSetting("org-timezone", value)} />
+            </Field>
+            <Field label="Created" hint="Date in UTC.">
+              <div className={readOnlyA}>{new Date(org.createdAt).toLocaleDateString("en-CA", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" })}</div>
+            </Field>
           </div>
-          <p className="text-[10px] text-board-muted/50">
-            Contact{" "}
-            <a href="mailto:support@showpilot.tech" className="text-fire-500/70 hover:text-fire-500">
-              support@showpilot.tech
-            </a>{" "}
-            to change your organization name.
-          </p>
-        </FieldGroup>
+        </Panel>
 
-        <FieldGroup label="Slug">
-          <div className="px-4 py-2.5 rounded-xl bg-board-bg border border-board-border text-board-muted text-sm font-mono">
-            /{org.slug}
-          </div>
-        </FieldGroup>
+        {canManageRundownPin ? <RundownPinSettings orgId={orgId} initiallyEnabled={rundownPinEnabled} /> : null}
 
-        <FieldGroup label="Timezone">
-          <TimezoneSetting value={getSetting("org-timezone")} onChange={value => void saveSetting("org-timezone", value)} />
-        </FieldGroup>
-
-        <FieldGroup label="Created" description="Date in UTC.">
-          <div className="px-4 py-2.5 rounded-xl bg-board-bg border border-board-border text-board-muted text-sm">
-            {new Date(org.createdAt).toLocaleDateString("en-CA", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" })}
-          </div>
-        </FieldGroup>
-
-        {canManageRundownPin ? (
-          <RundownPinSettings orgId={orgId} initiallyEnabled={rundownPinEnabled} />
-        ) : null}
+        <Panel title="Data export" description="Safe to run any time.">
+          <ShowReportExport key={org.id} orgId={org.id} slug={org.slug} />
+        </Panel>
       </div>
     </div>
   );
@@ -738,26 +695,16 @@ function RundownPinSettings({
   };
 
   return (
-    <SettingsGroup
-      title="Rundown protection"
-      description="Technical Managers can view shows and rundowns freely. The organization PIN unlocks rundown editing and live controls. Owners, administrators, and directors are not prompted."
-      icon={Shield}
-    >
-      <div className="space-y-4 px-4 py-4 sm:px-5">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div>
-            <p className="text-sm font-medium text-board-text">Technical Manager PIN</p>
-            <p className="mt-1 text-xs leading-5 text-board-muted">
-              The existing PIN is never displayed. Enter a new one to {enabled ? "replace it" : "turn protection on"}.
+    <Panel title="Rundown protection">
+      <div className="flex flex-col gap-4">
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div className="min-w-0 flex-1 basis-[16rem]">
+            <p className="text-[13px] font-semibold text-board-text">Technical Manager PIN</p>
+            <p className="mt-0.5 text-xs leading-[1.5] text-[var(--sa-ink-2)]">
+              The organization PIN unlocks rundown editing and live controls for Technical Managers. Owners, administrators, and directors are not prompted. The existing PIN is never displayed; enter a new one to {enabled ? "replace it" : "turn protection on"}.
             </p>
           </div>
-          <span className={`rounded-full border px-2.5 py-1 text-xs font-medium ${
-            enabled
-              ? "border-emerald-500/25 bg-emerald-500/10 text-emerald-400"
-              : "border-board-border bg-board-bg text-board-muted"
-          }`}>
-            {enabled ? "Enabled" : "Disabled"}
-          </span>
+          <ChipA tone={enabled ? "ok" : "muted"}>{enabled ? "Enabled" : "Disabled"}</ChipA>
         </div>
 
         <div className="grid gap-3 sm:grid-cols-2">
@@ -770,7 +717,7 @@ function RundownPinSettings({
               onChange={(event) => setPin(event.target.value.replace(/\D/gu, "").slice(0, 8))}
               aria-label={enabled ? "New PIN" : "PIN"}
               placeholder="4 to 8 digits"
-              className="w-full rounded-xl border border-board-border bg-board-bg px-4 py-2.5 text-board-text outline-none transition-colors placeholder:text-board-muted/50 focus:border-fire-500"
+              className={inputA}
             />
           </FieldGroup>
           <FieldGroup label="Confirm PIN">
@@ -782,7 +729,7 @@ function RundownPinSettings({
               onChange={(event) => setConfirmation(event.target.value.replace(/\D/gu, "").slice(0, 8))}
               aria-label="Confirm PIN"
               placeholder="Repeat PIN"
-              className="w-full rounded-xl border border-board-border bg-board-bg px-4 py-2.5 text-board-text outline-none transition-colors placeholder:text-board-muted/50 focus:border-fire-500"
+              className={inputA}
             />
           </FieldGroup>
         </div>
@@ -790,7 +737,7 @@ function RundownPinSettings({
         {message ? (
           <p
             role={message.kind === "error" ? "alert" : "status"}
-            className={`text-xs ${message.kind === "error" ? "text-red-400" : "text-emerald-400"}`}
+            className={`text-xs ${message.kind === "error" ? "text-[var(--sa-danger)]" : "text-[var(--sa-ok)]"}`}
           >
             {message.text}
           </p>
@@ -801,7 +748,7 @@ function RundownPinSettings({
             type="button"
             onClick={() => void savePin()}
             disabled={saving || !pin || !confirmation}
-            className="rounded-lg bg-fire-500 px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-fire-600 disabled:cursor-not-allowed disabled:opacity-50"
+            className="inline-flex h-8 items-center justify-center rounded-lg bg-fire-500 px-3 text-[13px] font-semibold text-[#1a1300] hover:bg-fire-400 disabled:opacity-40 max-lg:h-11"
            aria-label={saving ? "Saving..." : enabled ? "Change PIN" : "Enable PIN"}>
             {saving ? <QuietActivity label="Saving..." /> : enabled ? "Change PIN" : "Enable PIN"}
           </button>
@@ -814,7 +761,7 @@ function RundownPinSettings({
                 setConfirmingDisable(true);
               }}
               disabled={saving}
-              className="rounded-lg border border-board-border px-4 py-2 text-sm text-board-muted transition-colors hover:border-red-500/30 hover:bg-red-500/10 hover:text-red-400"
+              className="inline-flex h-8 items-center rounded-lg px-3 text-[13px] font-medium text-[var(--sa-ink-2)] hover:bg-[var(--sa-danger)]/10 hover:text-[var(--sa-danger)] max-lg:h-11"
             >
               Disable PIN
             </button>
@@ -822,14 +769,14 @@ function RundownPinSettings({
         </div>
 
         {enabled && confirmingDisable ? (
-          <div className="rounded-xl border border-red-500/20 bg-red-500/10 p-3">
-            <p className="text-sm text-red-300">Technical Managers will return to their assigned permissions. The PIN will no longer grant editing or live controls.</p>
+          <div className="rounded-lg border border-[var(--sa-danger)]/30 bg-[var(--sa-danger)]/[0.06] p-3.5">
+            <p className="text-[13px] text-board-text">Technical Managers will return to their assigned permissions. The PIN will no longer grant editing or live controls.</p>
             <div className="mt-3 flex gap-2">
               <button
                 type="button"
                 onClick={() => void disablePin()}
                 disabled={saving}
-                className="rounded-lg bg-red-500 px-3 py-2 text-xs font-semibold text-white disabled:opacity-50"
+                className="inline-flex h-8 items-center rounded-lg border border-[var(--sa-danger)]/30 bg-[var(--sa-danger)]/10 px-3 text-[13px] font-semibold text-[var(--sa-danger)] disabled:opacity-40 max-lg:h-11"
               >
                 {saving ? "Disabling..." : "Confirm disable"}
               </button>
@@ -837,7 +784,7 @@ function RundownPinSettings({
                 type="button"
                 onClick={() => setConfirmingDisable(false)}
                 disabled={saving}
-                className="rounded-lg px-3 py-2 text-xs text-board-muted hover:bg-board-border/50"
+                className="inline-flex h-8 items-center rounded-lg px-3 text-[13px] font-medium text-[var(--sa-ink-2)] hover:bg-[var(--sa-surface-2)] hover:text-board-text max-lg:h-11"
               >
                 Cancel
               </button>
@@ -845,7 +792,7 @@ function RundownPinSettings({
           </div>
         ) : null}
       </div>
-    </SettingsGroup>
+    </Panel>
   );
 }
 
@@ -924,7 +871,9 @@ function IntegrationsSection({ orgId, getSetting, editSetting, saveSetting, save
         title="Integrations"
         description={"Connect external tools to ShowPilot's shared services"}
       />
-      <div className="mb-8"><BridgeTargetSettings orgId={orgId} /></div>
+      <MovedNote section="bridge" label="Open Venue Bridge">
+        <span className="font-semibold text-board-text">Approved Bridge destinations moved to Venue Bridge.</span> Venue devices (OBS, ATEM, ProPresenter ports…) are approved in one place now.
+      </MovedNote>
 
       {/* Invite form */}
       <div className="mb-8">
@@ -1620,64 +1569,35 @@ function LowerThirdsSection({ orgId, slug, role, org, getSetting, editSetting, s
 
 // ─── NOTIFICATIONS ──────────────────────────────────────────
 
-function NotificationsSection({ orgId, getSetting, saveSetting }: SectionProps) {
+function NotificationsSection({ orgId, slug, getSetting, saveSetting }: SectionProps) {
   const { user } = Route.useRouteContext();
   return (
     <div>
-      <SectionHeader
-        title="Notifications"
-        description="Set organization guardrails while each member controls which categories can interrupt them."
-      />
-      <div className="space-y-4">
-        <SettingsGroup title="Organization policy" description="Workspace owners can disable chat alerts for everyone. Personal choices still apply to every enabled category." icon={Bell}>
-          <SettingToggle row settingKey="notify-app-chat" label="Allow chat notifications" description="Permit personal alerts for direct messages, mentions, invitations, and reactions." defaultEnabled getSetting={getSetting} saveSetting={saveSetting} />
+      <SectionHeader autosave title="Notifications" description="Choose which device alerts can interrupt you. Everything still lands in your inbox." />
+      <div className="flex flex-col gap-5">
+        <Panel title="Your notification categories">
+          <NotificationPreferences orgId={orgId} userId={user.id} />
+        </Panel>
 
+        <SettingsGroup title="Delivery">
+          <SettingRow title="Personal inbox" description="All categories always appear in the ShowPilot inbox." control={<ChipA>Always on</ChipA>} />
+          <SettingRow title="Device notifications" description="Each category can send a push or Desktop alert when device permission is enabled." control={<ChipA>Member choice</ChipA>} />
+          <SettingRow title="Assignment email" description="Send or resend a crew member's assignment email from Schedule when the roster is ready."
+            control={<a href={`/${slug}/schedule`} className={linkA}>From Schedule <ChevronRight aria-hidden="true" className="h-3.5 w-3.5" /></a>} />
         </SettingsGroup>
 
-        <SettingsGroup title="Your notification categories" description="Choose which alerts can interrupt you." icon={Bell}>
-          <div className="p-4"><NotificationPreferences orgId={orgId} userId={user.id} /></div>
-        </SettingsGroup>
-
-        <SettingsGroup title="Delivery" description="Every notification remains available in ShowPilot. Members choose which categories may also interrupt them on a device." icon={MonitorSmartphone}>
-          <NotificationPolicyRow label="Personal inbox" description="All categories always appear in the ShowPilot inbox." status="Always on" />
-          <NotificationPolicyRow label="Device notifications" description="Each category can send a push or Desktop alert when device permission is enabled." status="Member choice" />
-          <NotificationPolicyRow label="Assignment email" description="Send or resend a crew member’s assignment email from Schedule when the roster is ready." status="From Schedule" icon={Mail} />
+        <SettingsGroup title="Organization policy" description="Applies to everyone in this workspace. Personal choices still apply to every enabled category."
+          badge={<span className="inline-flex items-center gap-1.5 text-xs text-[var(--sa-ink-2)]"><Users aria-hidden="true" className="h-3.5 w-3.5" />Admins only</span>}>
+          <SettingToggle settingKey="notify-app-chat" label="Allow chat notifications" description="Permit personal alerts for direct messages, mentions, invitations, and reactions." defaultEnabled getSetting={getSetting} saveSetting={saveSetting} />
         </SettingsGroup>
       </div>
-    </div>
-  );
-}
-
-function NotificationPolicyRow({
-  label,
-  description,
-  status,
-  icon: Icon,
-}: {
-  label: string;
-  description: string;
-  status: string;
-  icon?: React.ElementType;
-}) {
-  return (
-    <div className="flex min-h-16 items-start gap-3 px-4 py-3.5 sm:px-5">
-      {Icon ? (
-        <Icon className="mt-0.5 size-4 shrink-0 text-board-muted" />
-      ) : null}
-      <div className="min-w-0 flex-1">
-        <p className="text-sm font-medium text-board-text">{label}</p>
-        <p className="mt-0.5 text-xs leading-5 text-board-muted">{description}</p>
-      </div>
-      <span className="shrink-0 rounded-full border border-board-border bg-board-bg/55 px-2.5 py-1 text-[10px] font-semibold text-board-muted">
-        {status}
-      </span>
     </div>
   );
 }
 
 // ─── API & WEBHOOKS ─────────────────────────────────────────
 
-function ApiSection({ orgId, slug, role, getSetting, saveCredential }: SectionProps) {
+function ApiSection({ orgId, getSetting, saveCredential }: SectionProps) {
   const readEvents = useCallback((signal: AbortSignal) => getRecentWebhookEvents({ data: { orgId }, signal }), [orgId]);
   const eventsRead = useOperatorRead<WebhookEventLogItem[] | null>({
     key: orgId, initialValue: null, read: readEvents,
@@ -1693,9 +1613,9 @@ function ApiSection({ orgId, slug, role, getSetting, saveCredential }: SectionPr
         description="Manage API keys and webhook endpoints for external integrations"
       />
       <div className="space-y-5">
-        <DesktopShowSetup orgId={orgId} slug={slug} />
-        <BridgeInstallationSettings orgId={orgId} />
-        {hasAnyPermission(role, ["settings:api_keys", "settings:integrations"]) && <BridgeTargetSettings orgId={orgId} />}
+        <MovedNote section="bridge" label="Open Venue Bridge">
+          <span className="font-semibold text-board-text">Bridge installations and approved destinations moved to Venue Bridge.</span> Active/standby is a venue concern, so it has its own page.
+        </MovedNote>
 
         {/* Webhook URL */}
         <FieldGroup
@@ -1780,23 +1700,54 @@ function ApiSection({ orgId, slug, role, getSetting, saveCredential }: SectionPr
 
 function DangerSection({
   org,
+  role,
 }: SectionProps & { router: ReturnType<typeof useRouter> }) {
   const { user } = Route.useRouteContext();
+  const canClear = hasPermission(role, "settings:danger_zone");
   return (
     <div>
-      <SectionHeader
-        title="Danger Zone"
-        description="Irreversible and destructive actions"
-      />
-      <div className="space-y-4">
-        <ResetSavedGraphics orgId={org.id} orgName={org.name} userId={user.id} />
-
-        <ClearChatHistory orgId={org.id} orgName={org.name} userId={user.id} />
-
-        <ShowReportExport key={org.id} orgId={org.id} slug={org.slug} />
-
+      <SectionHeader title="Danger Zone" description="Actions here can't be undone. Each one asks you to confirm first." />
+      <div className="flex flex-col gap-5">
+        {canClear ? (
+          <Panel title="Clear content" description="Admins and directors. Each asks before it runs.">
+            <div className="flex flex-col gap-3">
+              <ResetSavedGraphics orgId={org.id} orgName={org.name} userId={user.id} />
+              <ClearChatHistory orgId={org.id} orgName={org.name} userId={user.id} />
+            </div>
+          </Panel>
+        ) : null}
+        <MovedNote section="organization" label="Data export" icon={Info}>
+          Looking for <span className="font-semibold text-board-text">Export show data</span>? Exporting is safe, so it moved to Organization.
+        </MovedNote>
         <DeleteOrganization orgId={org.id} orgName={org.name} userId={user.id}
           onDeleted={() => { window.location.href = "/org-deleted"; }} />
+      </div>
+    </div>
+  );
+}
+
+/** A one-line pointer to where something now lives. */
+function MovedNote({ section, label, icon: Icon = Network, children }: { section: SectionId; label: string; icon?: React.ElementType; children: React.ReactNode }) {
+  const navigate = Route.useNavigate();
+  return (
+    <div className="flex flex-wrap items-center gap-x-4 gap-y-2 rounded-xl border border-[var(--sa-border)] bg-[var(--sa-surface)] px-4 py-3 [&:not(:last-child)]:mb-5">
+      <Icon aria-hidden="true" className="h-4 w-4 shrink-0 text-[var(--sa-ink-3)]" strokeWidth={1.75} />
+      <p className="min-w-0 flex-1 basis-[16rem] text-[13px] leading-[1.55] text-[var(--sa-ink-2)]">{children}</p>
+      <button type="button" onClick={() => void navigate({ search: { section } })} className={linkA}>{label} <ChevronRight aria-hidden="true" className="h-3.5 w-3.5" /></button>
+    </div>
+  );
+}
+
+// ─── VENUE BRIDGE ───────────────────────────────────────────
+
+function BridgeSection({ orgId, slug, role }: SectionProps) {
+  return (
+    <div>
+      <SectionHeader title="Venue Bridge" description="The computer at your venue that talks to your equipment. Only the active Bridge controls venue devices." />
+      <div className="flex flex-col gap-5">
+        <DesktopShowSetup orgId={orgId} slug={slug} />
+        {hasPermission(role, "settings:api_keys") ? <BridgeInstallationSettings orgId={orgId} /> : null}
+        {hasAnyPermission(role, ["settings:api_keys", "settings:integrations"]) ? <BridgeTargetSettings orgId={orgId} /> : null}
       </div>
     </div>
   );
