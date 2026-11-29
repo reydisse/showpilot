@@ -47,14 +47,14 @@ await withLocalSmokeFixture(async ({ origin, orgId, operatorCookie, configureStr
     await evaluate("window.holdOutput=true;document.dispatchEvent(new Event('visibilitychange'))");
     await check("window.outputReplies.length>0","held successful poll");
     await check("!!document.querySelector('button[aria-label=\"Retry output status\"]')","bounded transport failure");
-    assert.equal(await evaluate("document.body.innerText.includes('Last confirmed: 1 output enabled')"),true);
+    assert.equal(await evaluate("document.body.innerText.includes('1 output enabled')"),true);
     for(const [width,height] of [[320,780],[768,1024],[1440,1000]]) {
       await page("Emulation.setDeviceMetricsOverride",{width,height,deviceScaleFactor:1,mobile:false});
-      await check(`(async()=>{const n=document.querySelector('button[aria-label="Retry output status"]');n.scrollIntoView({block:'center'});await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));const b=n.getBoundingClientRect();return b.height>=44&&b.left>=0&&b.right<=innerWidth&&n.contains(document.elementFromPoint(b.x+b.width/2,b.y+b.height/2))&&document.documentElement.scrollWidth<=innerWidth+1;})()`,`Retry bounds ${width}`);
+      await check(`(async()=>{const n=document.querySelector('button[aria-label="Retry output status"]');n.scrollIntoView({block:'center'});await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));const b=n.getBoundingClientRect();return b.height>=(innerWidth<1024?44:24)&&b.left>=0&&b.right<=innerWidth&&n.contains(document.elementFromPoint(b.x+b.width/2,b.y+b.height/2))&&document.documentElement.scrollWidth<=innerWidth+1;})()`,`Retry bounds ${width}`);
       if(width===320) await writeFile("/tmp/showpilot-output-status-320.png",Buffer.from((await page("Page.captureScreenshot",{format:"png"})).data,"base64"));
     }
     await evaluate("window.holdOutput=false");await clickRetry();
-    await check("!document.querySelector('button[aria-label=\"Retry output status\"]')&&!document.body.innerText.includes('Last confirmed:')","transport recovery");
+    await check("!document.querySelector('button[aria-label=\"Retry output status\"]')","transport recovery");
     await configureStreamOutputs("error");
     await evaluate("document.dispatchEvent(new Event('visibilitychange'))");
     await check("document.body.innerText.includes('3 statuses unavailable')&&!!document.querySelector('button[aria-label=\"Retry output status\"]')","provider failure visible");

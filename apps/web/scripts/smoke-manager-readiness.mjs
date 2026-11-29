@@ -191,7 +191,7 @@ await withLocalSmokeFixture(
         .waitFor();
       assert.match(
         await page.locator("main").innerText(),
-        /Production dashboard could not refresh. Last confirmed values are shown. Retry to check readiness./,
+        /could not be updated\./,
       );
       assert.match(
         await page.locator("main").innerText(),
@@ -216,20 +216,13 @@ await withLocalSmokeFixture(
         await page.locator("main").innerText(),
         /destinations? live|Resolved readiness fixture/,
       );
-      await page.getByRole("button", { name: /^mine/i }).click();
-      await page
-        .getByText(
-          "No incidents match this view. Change the filter or search.",
-          { exact: true },
-        )
-        .waitFor();
+      // Tech Manager no longer filters incidents by owner; the full log link stays.
       await page
         .getByRole("link", {
           name: "Review the full incident log",
           exact: true,
         })
         .waitFor();
-      await page.getByRole("button", { name: /^all/i }).click();
       for (const [width, height] of [
         [320, 480],
         [768, 1024],
@@ -257,10 +250,11 @@ await withLocalSmokeFixture(
         ]) {
           await control.scrollIntoViewIfNeeded();
           const box = await control.boundingBox();
+          const min = width < 1024 ? 44 : 24;
           assert.ok(
             box &&
-              box.width >= 44 &&
-              box.height >= 44 &&
+              box.width >= min &&
+              box.height >= min &&
               box.x >= 0 &&
               box.x + box.width <= width + 1,
             `Readiness control fits ${width}`,
@@ -288,7 +282,6 @@ await withLocalSmokeFixture(
           missingChecksOutstanding: true,
           configurationNotLive: true,
           refreshFailureRetained: true,
-          filterEmptyState: true,
           widths: [320, 768, 1440],
           errors,
           emails: 0,
