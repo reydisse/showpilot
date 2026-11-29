@@ -56,7 +56,7 @@ await withLocalSmokeFixture(async ({ origin, orgId, operatorCookie, stopServer, 
       await key("Tab", "Tab", 9); await check("!!document.activeElement.closest('[role=dialog]')", "editor focus trap");
       await key("Escape", "Escape", 27); await ready();
       await check("document.activeElement?.textContent.trim()==='Add crew member'", "editor returns focus");
-      await tab("Workspace members"); await tab("Crew roster"); await click("Resume draft"); await form();
+      await tab("Content reports"); await tab("Crew roster"); await click("Resume draft"); await form();
       assert.equal(await value("Full Name"), "Retained fixture crew");
       await click("Close editor"); await ready();
       if(width!==1440) { await click("Discard draft"); await click("Discard draft"); await ready(); }
@@ -64,7 +64,7 @@ await withLocalSmokeFixture(async ({ origin, orgId, operatorCookie, stopServer, 
     await click("Songs"); await check("document.body.innerText.includes('Leave Team?')", "crew draft blocks navigation"); await click("Stay"); await ready();
     await click("Resume draft"); await form(); await hold("addCrewMember"); await click("Add crew member");
     await check("window.teamReplies.some(r=>r.kind==='addCrewMember'&&r.status===200)", "crew insert committed with lost reply");
-    await tab("Workspace members"); await retry("addCrewMember"); await tab("Crew roster");
+    await tab("Content reports"); await retry("addCrewMember"); await tab("Crew roster");
     await check("document.body.innerText.includes('Retained fixture crew')&&!document.body.innerText.includes('Crew draft:')", "creation confirmed once");
     await hold("updateCrewMember"); await click("Actions for Retained fixture crew"); await click("Edit Retained fixture crew"); await form(); await fill("Full Name", "First fixture edit"); await click("Save crew member");
     await check("window.teamReplies.some(r=>r.kind==='updateCrewMember'&&r.status===200)", "edit committed with lost reply");

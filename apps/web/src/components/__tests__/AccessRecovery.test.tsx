@@ -72,19 +72,6 @@ const member = {
     image: null,
   },
 };
-const invitation: React.ComponentProps<
-  typeof TeamWorkspace
->["initial"]["invitations"][number] = {
-  id: "invitation-id",
-  organizationId: "org-id",
-  inviterId: "actor",
-  email: "invited@example.test",
-  role: "member",
-  status: "pending",
-  delivery: { id: null, state: "unknown", retryable: false, updatedAt: null },
-  createdAt: new Date(),
-  expiresAt: new Date(Date.now() + 3600_000),
-};
 const report = {
   id: "report-id",
   reporterName: "Casey Crew",
@@ -100,8 +87,6 @@ const initial = {
   orgId: "org-id",
   canManageMembers: true,
   canViewCrew: true,
-  orgMembers: [member],
-  invitations: [invitation],
   contentReports: [report],
   crewMembers: [
     {
@@ -172,8 +157,6 @@ beforeEach(() => {
     state: "active",
     notification: "created",
   }));
-  api.members.mockResolvedValue(initial.orgMembers);
-  api.invitations.mockResolvedValue(initial.invitations);
   api.reports.mockResolvedValue(initial.contentReports);
   api.access.mockResolvedValue(initial.accessManagement);
   api.crew.mockResolvedValue(initial.crewMembers);
@@ -196,8 +179,6 @@ beforeEach(() => {
   api.remove.mockResolvedValue({});
   api.cancel.mockResolvedValue({});
   api.close.mockResolvedValue({ ok: true });
-  api.invite.mockResolvedValue(invitation);
-  api.retryEmail.mockResolvedValue(invitation);
 });
 afterEach(() => {
   cleanup();
@@ -228,7 +209,7 @@ it("keeps a grant draft across closing and tabs and retries the exact reviewed w
   await open();
   await fillGrant();
   await click("Close grant form");
-  fireEvent.click(screen.getByRole("tab", { name: /Workspace members/ }));
+  fireEvent.click(screen.getByRole("tab", { name: /Content reports/ }));
   fireEvent.click(screen.getByRole("tab", { name: /Access/ }));
   await click("Resume access draft");
   expect(screen.getByLabelText(/Reason/)).toHaveProperty(
@@ -245,7 +226,7 @@ it("keeps a grant draft across closing and tabs and retries the exact reviewed w
   expect(
     screen.getByRole("alert", { name: "Team change" }).textContent,
   ).toContain("This change needs attention.");
-  fireEvent.click(screen.getByRole("tab", { name: /Workspace members/ }));
+  fireEvent.click(screen.getByRole("tab", { name: /Content reports/ }));
   await click("Retry change");
   expect(api.grant.mock.calls[1][0].data).toEqual(original);
   fireEvent.click(screen.getByRole("tab", { name: /Access/ }));

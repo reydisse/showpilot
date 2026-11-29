@@ -345,9 +345,9 @@ function ShowBoardPage() {
               </p>
               <div className="flex justify-center mb-12">
                 <Link
-                  to="/$slug/team"
+                  to="/$slug/settings"
                   params={{ slug }}
-                  search={{ tab: "members" }}
+                  search={{ section: "team" }}
                   className="group flex items-center gap-2.5 px-6 py-3 rounded-xl font-[family-name:var(--font-display)] font-semibold text-black transition-all duration-200 hover:shadow-lg hover:shadow-fire-500/20 active:scale-[0.98]"
                   style={{
                     background:

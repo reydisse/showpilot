@@ -55,33 +55,6 @@ vi.mock("@tanstack/react-router", () => ({
   useBlocker: () => ({ status: "idle" }),
 }));
 
-const member = {
-  id: "membership-id",
-  userId: "user-id",
-  organizationId: "org-id",
-  managementRevision: 3,
-  role: "member",
-  createdAt: new Date(),
-  user: {
-    id: "user-id",
-    name: "Casey Crew",
-    email: "casey@example.test",
-    image: null,
-  },
-};
-const invitation: React.ComponentProps<
-  typeof TeamWorkspace
->["initial"]["invitations"][number] = {
-  id: "invitation-id",
-  organizationId: "org-id",
-  inviterId: "actor",
-  email: "invited@example.test",
-  role: "member",
-  status: "pending",
-  delivery: { id: null, state: "unknown", retryable: false, updatedAt: null },
-  createdAt: new Date(),
-  expiresAt: new Date(Date.now() + 3600_000),
-};
 const report = {
   id: "report-id",
   reporterName: "Casey Crew",
@@ -97,8 +70,6 @@ const initial = {
   orgId: "org-id",
   canManageMembers: true,
   canViewCrew: true,
-  orgMembers: [member],
-  invitations: [invitation],
   contentReports: [report],
   crewMembers: [
     {
@@ -131,8 +102,6 @@ const initial = {
   },
 } satisfies React.ComponentProps<typeof TeamWorkspace>["initial"];
 beforeEach(() => {
-  api.members.mockResolvedValue(initial.orgMembers);
-  api.invitations.mockResolvedValue(initial.invitations);
   api.reports.mockResolvedValue(initial.contentReports);
   api.access.mockResolvedValue(initial.accessManagement);
   api.crew.mockResolvedValue(initial.crewMembers);
@@ -155,8 +124,6 @@ beforeEach(() => {
   api.remove.mockResolvedValue({});
   api.cancel.mockResolvedValue({});
   api.close.mockResolvedValue({ ok: true });
-  api.invite.mockResolvedValue(invitation);
-  api.retryEmail.mockResolvedValue(invitation);
 });
 afterEach(() => {
   cleanup();
@@ -199,7 +166,7 @@ it("retains a creation draft after closing and switching tabs, then retries the 
   await open();
   await fillNew();
   await submit("Close editor");
-  fireEvent.click(screen.getByRole("tab", { name: /Workspace members/ }));
+  fireEvent.click(screen.getByRole("tab", { name: /Content reports/ }));
   fireEvent.click(screen.getByRole("tab", { name: /Crew/ }));
   fireEvent.click(screen.getByRole("button", { name: "Resume draft" }));
   expect(screen.getByLabelText("Full Name")).toHaveProperty(
@@ -215,7 +182,7 @@ it("retains a creation draft after closing and switching tabs, then retries the 
     memberId: "CAM99",
     requestId: expect.any(String),
   });
-  fireEvent.click(screen.getByRole("tab", { name: /Workspace members/ }));
+  fireEvent.click(screen.getByRole("tab", { name: /Content reports/ }));
   fireEvent.click(screen.getByRole("button", { name: "Retry change" }));
   await act(async () => {});
   expect(api.createCrew.mock.calls[1][0].data).toEqual(original);

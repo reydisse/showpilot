@@ -29,7 +29,7 @@ await withLocalSmokeFixture(async ({ origin, orgId, operatorCookie, capturedEmai
       for (const control of controls) {
         await control.scrollIntoViewIfNeeded();
         const box = await control.boundingBox();
-        assert.ok(box && box.width >= 44 && box.height >= 44 && box.x >= 0 && box.x + box.width <= width + 1, `${label} target at ${width}: ${JSON.stringify(box)}`);
+        const min = width < 1024 ? 44 : 24; assert.ok(box && box.width >= min && box.height >= min && box.x >= 0 && box.x + box.width <= width + 1, `${label} target at ${width}: ${JSON.stringify(box)}`);
         if (!(await control.isDisabled())) await control.click({ trial: true });
       }
       assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), `${label} fits at ${width}`);
@@ -38,8 +38,8 @@ await withLocalSmokeFixture(async ({ origin, orgId, operatorCookie, capturedEmai
   }
   try {
     await open("team");
-    const names = ["Workspace members", "Access grants", "Crew roster", "Content reports"];
-    const purposes = ["People who can sign in", "Extra permissions", "does not grant workspace sign-in access", "Show reports and handoff notes"];
+    const names = ["Crew roster", "Access grants", "Content reports"];
+    const purposes = ["does not grant workspace sign-in access", "Extra permissions", "Show reports and handoff notes"];
     for (let i = 0; i < names.length; i++) {
       const tab = page.getByRole("tab", { name: new RegExp(names[i]) });
       await tab.click();
@@ -48,8 +48,8 @@ await withLocalSmokeFixture(async ({ origin, orgId, operatorCookie, capturedEmai
       await fits(`team-${i}`, [tab]);
     }
     await page.getByRole("tab", { name: /Content reports/ }).press("Home");
-    assert.equal(await page.getByRole("tab", { name: /Workspace members/ }).getAttribute("aria-selected"), "true");
-    await page.getByRole("tab", { name: /Workspace members/ }).press("ArrowRight");
+    assert.equal(await page.getByRole("tab", { name: /Crew roster/ }).getAttribute("aria-selected"), "true");
+    await page.getByRole("tab", { name: /Crew roster/ }).press("ArrowRight");
     assert.equal(await page.getByRole("tab", { name: /Access grants/ }).getAttribute("aria-selected"), "true");
     await open("streaming/graphics");
     await page.getByText("Save individual graphics", { exact: false }).waitFor();

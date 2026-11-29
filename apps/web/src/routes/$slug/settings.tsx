@@ -861,8 +861,14 @@ function MembersTab({ orgId, viewerId, membersRead, members, teams }: {
     const mine = teams.flatMap((team) => team.members.filter((member) => member.userId === userId).map((member) => member.role === "lead" ? `${team.name} · Lead` : team.name));
     return mine.length ? mine.join(", ") : "No team";
   };
-  const changeRole = (member: SectionProps["members"][number], role: string) => {
+  const changeRole = async (member: SectionProps["members"][number], role: string) => {
     if (locked || member.role === role) return;
+    if (!(await confirm({
+      title: "Change role?",
+      description: `Change ${member.user.name}'s role to ${roleLabel(role)}? This changes what they can access and control in this organization.`,
+      confirmLabel: "Change role",
+      cancelLabel: "Keep current role",
+    }))) return;
     void writes.start({
       label: `Change role for ${member.user.name}`,
       write: (requestId, signal) => updateMemberRole({ data: { orgId, memberId: member.id, role, expectedRevision: member.managementRevision, requestId }, signal }),
@@ -928,7 +934,7 @@ function MembersTab({ orgId, viewerId, membersRead, members, teams }: {
                       </DropdownMenuTrigger>
                       <DropdownMenuContent align="start" className="schedule-a w-[340px] max-w-[calc(100vw-2rem)] p-1.5">
                         {ASSIGNABLE_ROLES.map((role) => (
-                          <DropdownMenuItem key={role} onSelect={() => changeRole(member, role)} className="items-start gap-3 rounded-lg px-2.5 py-2">
+                          <DropdownMenuItem key={role} onSelect={() => void changeRole(member, role)} className="items-start gap-3 rounded-lg px-2.5 py-2">
                             <span className="min-w-0 flex-1">
                               <span className="block text-[13px] font-semibold text-board-text">{ROLE_META[role].label}</span>
                               <span className="block text-xs leading-[1.45] text-[var(--sa-ink-2)]">{ROLE_META[role].description}</span>
@@ -937,7 +943,7 @@ function MembersTab({ orgId, viewerId, membersRead, members, teams }: {
                           </DropdownMenuItem>
                         ))}
                         <DropdownMenuSeparator />
-                        <DropdownMenuLabel className="flex items-center gap-1.5 text-xs font-normal text-[var(--sa-ink-3)]"><Info aria-hidden="true" className="h-3.5 w-3.5" />Changes apply right away.</DropdownMenuLabel>
+                        <DropdownMenuLabel className="flex items-center gap-1.5 text-xs font-normal text-[var(--sa-ink-3)]"><Info aria-hidden="true" className="h-3.5 w-3.5" />You confirm each change.</DropdownMenuLabel>
                       </DropdownMenuContent>
                     </DropdownMenu>
                   )}

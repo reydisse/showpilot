@@ -4,6 +4,6 @@ import { PageSkeleton } from "@/components/ui/Skeleton";
 export const Route = createFileRoute("/$slug/admin")({
   pendingComponent: () => <PageSkeleton />,
   beforeLoad: async ({ params }) => {
-    throw redirect({ to: "/$slug/team", params: { slug: params.slug }, search: { tab: "members" } });
+    throw redirect({ to: "/$slug/settings", params: { slug: params.slug }, search: { section: "team" } });
   },
 });

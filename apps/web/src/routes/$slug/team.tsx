@@ -1,6 +1,5 @@
 import { QuietActivity } from "@/components/ui/QuietActivity";
-import { TeamInvitations, type InvitationChange } from "@/components/admin/TeamInvitations";
-import { Link, createFileRoute, useBlocker } from "@tanstack/react-router";
+import { Link, createFileRoute, redirect, useBlocker } from "@tanstack/react-router";
 import { RouteError } from "@/components/ui/RouteRecovery";
 import {
   Dialog,
@@ -16,25 +15,12 @@ import { PageSkeleton } from "@/components/ui/Skeleton";
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import {
   Users,
-  Shield,
-  Trash2,
   KeyRound,
   Flag,
-  Crown,
   ExternalLink,
-  MoreHorizontal,
 } from "lucide-react";
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
-import { tmEyebrow, tmSecondary } from "@/components/dashboard/tm-a";
+import { tmSecondary } from "@/components/dashboard/tm-a";
 import { getCrewMembers } from "@/lib/data";
-import {
-  getOrgMembers,
-  getOrgInvitations,
-  updateMemberRole,
-  removeMember,
-  cancelInvitation,
-} from "@/lib/session";
-import { ROLE_META, ASSIGNABLE_ROLES } from "@/lib/permissions";
 import { hasEffectivePermission, hasPermission } from "@/lib/app-permissions";
 import { getAccessManagementSnapshot } from "@/lib/access-grants";
 import { MemberTable } from "@/components/admin/MemberTable";
@@ -54,18 +40,10 @@ async function loadTeam(
   access?: Awaited<ReturnType<typeof getAccessManagementSnapshot>>,
 ) {
   const [
-    orgMembers,
-    invitations,
     crewMembers,
     contentReports,
     accessManagement,
   ] = await Promise.all([
-    canManageMembers
-      ? getOrgMembers({ data: { orgId }, signal })
-      : Promise.resolve([]),
-    canManageMembers
-      ? getOrgInvitations({ data: { orgId }, signal })
-      : Promise.resolve([]),
     canViewCrew
       ? getCrewMembers({ data: { orgId }, signal })
       : Promise.resolve([]),
@@ -77,8 +55,6 @@ async function loadTeam(
       : getAccessManagementSnapshot({ data: { orgId }, signal }),
   ]);
   return {
-    orgMembers,
-    invitations,
     crewMembers,
     contentReports,
     accessManagement,
@@ -88,14 +64,20 @@ async function loadTeam(
   };
 }
 
-const TABS = ["crew", "access", "moderation", "members"] as const;
+const TABS = ["crew", "access", "moderation"] as const;
 function parseTab(value: unknown): Tab | undefined {
   return TABS.find((tab) => tab === value);
 }
 
 export const Route = createFileRoute("/$slug/team")({
-  // Invite and ownership links open Workspace members directly.
-  validateSearch: (search: Record<string, unknown>): { tab?: Tab } => ({ tab: parseTab(search.tab) }),
+  validateSearch: (search: Record<string, unknown>): { tab?: Tab | "members" } => ({
+    tab: search.tab === "members" ? "members" : parseTab(search.tab),
+  }),
+  // Workspace members moved to Settings › Team & Roles; keep old links working.
+  beforeLoad: ({ search, params }) => {
+    if (search.tab === "members")
+      throw redirect({ to: "/$slug/settings", params: { slug: params.slug }, search: { section: "team" }, replace: true });
+  },
   pendingComponent: () => <PageSkeleton />,
   errorComponent: RouteError,
   loader: async ({ context, abortController }) => {
@@ -127,8 +109,6 @@ export const Route = createFileRoute("/$slug/team")({
 });
 
 type TeamInitial = Awaited<ReturnType<typeof loadTeam>>;
-type OrgMember = TeamInitial["orgMembers"][number];
-type PendingInvitation = TeamInitial["invitations"][number];
 type Tab = (typeof TABS)[number];
 type TeamChange<T> = {
   label: string;
@@ -136,7 +116,6 @@ type TeamChange<T> = {
   apply?: (result: T) => void;
 };
 const TAB_INTRO: Record<Tab, string> = {
-  members: "People who can sign in to this workspace. Invitations and roles control their access.",
   access: "Extra permissions for workspace members, limited by date or ongoing.",
   crew: "Production profiles for assignments, badges and check-in. A crew profile does not grant workspace sign-in access.",
   moderation: "Reports about chat messages and other member content. Show reports and handoff notes are in Reports & Notes.",
@@ -146,7 +125,7 @@ function TeamPage() {
   const initial = Route.useLoaderData();
   const { slug } = Route.useParams();
   const { tab } = Route.useSearch();
-  return <TeamWorkspace key={initial.orgId} initial={initial} slug={slug} initialTab={tab} />;
+  return <TeamWorkspace key={initial.orgId} initial={initial} slug={slug} initialTab={tab === "members" ? undefined : tab} />;
 }
 
 export function TeamWorkspace({ initial, slug, initialTab }: { initial: TeamInitial; slug?: string; initialTab?: Tab }) {
@@ -170,8 +149,6 @@ export function TeamWorkspace({ initial, slug, initialTab }: { initial: TeamInit
       "Could not refresh the team. Previously confirmed details are shown. Retry before making another change.",
   });
   const {
-    orgMembers,
-    invitations,
     crewMembers,
     orgId,
     canManageMembers,
@@ -181,20 +158,19 @@ export function TeamWorkspace({ initial, slug, initialTab }: { initial: TeamInit
   } = read.value;
   const writes = useConfirmedWrite(orgId);
   const locked = writes.state.status !== "idle";
-  const [invitationDirty, setInvitationDirty] = useState(false);
   const [crewDirty, setCrewDirty] = useState(false);
   const [accessDirty, setAccessDirty] = useState(false);
   const disabled = locked || read.refreshing || !!read.error;
   const [reviewing, setReviewing] = useState(false);
   const { confirm, ConfirmDialogEl } = useConfirmDialog();
   const blocker = useBlocker({
-    shouldBlockFn: () => locked || invitationDirty || crewDirty || accessDirty,
-    enableBeforeUnload: locked || invitationDirty || crewDirty || accessDirty,
+    shouldBlockFn: () => locked || crewDirty || accessDirty,
+    enableBeforeUnload: locked || crewDirty || accessDirty,
     withResolver: true,
   });
   useEffect(() => {
-    if (!locked && !invitationDirty && !crewDirty && !accessDirty && blocker.status === "blocked") blocker.proceed();
-  }, [locked, invitationDirty, crewDirty, accessDirty, blocker]);
+    if (!locked && !crewDirty && !accessDirty && blocker.status === "blocked") blocker.proceed();
+  }, [locked, crewDirty, accessDirty, blocker]);
   const startChange = <T,>(change: TeamChange<T>) =>
     writes.start({
       ...change,
@@ -231,7 +207,7 @@ export function TeamWorkspace({ initial, slug, initialTab }: { initial: TeamInit
       : canViewCrew
         ? "crew"
         : canManageMembers
-          ? "members"
+          ? "moderation"
           : "access"),
   );
   const tabs: {
@@ -246,81 +222,10 @@ export function TeamWorkspace({ initial, slug, initialTab }: { initial: TeamInit
     tabs.push({ id: "access", label: "Access grants", count: accessManagement.grants.length, icon: <KeyRound className="h-3.5 w-3.5" /> });
   if (canManageMembers)
     tabs.push({ id: "moderation", label: "Content reports", count: contentReports.length, icon: <Flag className="h-3.5 w-3.5" /> });
-  // Duplicates Settings › Team & Roles; kept until that page owns role changes.
-  if (canManageMembers)
-    tabs.push({ id: "members", label: "Workspace members", count: orgMembers.length, icon: <Shield className="h-3.5 w-3.5" /> });
   const visibleTab =
     tabs.find((tab) => tab.id === activeTab)?.id ?? tabs[0]?.id;
   const tabPrefix = useId();
   const tabList = useRef<HTMLDivElement>(null);
-  const changeRole = async (member: OrgMember, role: string) => {
-    if (disabled || member.role === role) return;
-    const label = ROLE_META[role as keyof typeof ROLE_META]?.label ?? role;
-    if (!(await confirm({
-      title: "Change role?",
-      description: `Change ${member.user.name}'s role to ${label}? This changes what they can access and control in this organization.`,
-      confirmLabel: "Change role",
-      cancelLabel: "Keep current role",
-    }))) return;
-    void startChange({
-      label: `Change role for ${member.user.name}`,
-      write: (requestId, signal) =>
-        updateMemberRole({
-          data: {
-            orgId,
-            memberId: member.id,
-            role,
-            expectedRevision: member.managementRevision,
-            requestId,
-          },
-          signal,
-        }),
-    });
-  };
-  const remove = async (member: OrgMember) => {
-    if (
-      disabled ||
-      !(await confirm({
-        title: "Remove member?",
-        description: `Remove ${member.user.name} (${member.user.email}) from this organization? They will lose access to its data.`,
-        confirmLabel: "Remove member",
-      }))
-    )
-      return;
-    await startChange({
-      label: `Remove ${member.user.name}`,
-      write: (requestId, signal) =>
-        removeMember({
-          data: {
-            orgId,
-            memberIdOrEmail: member.id,
-            expectedRevision: member.managementRevision,
-            requestId,
-          },
-          signal,
-        }),
-    });
-  };
-  const cancel = async (invitation: PendingInvitation) => {
-    if (
-      disabled ||
-      !(await confirm({
-        title: "Cancel invitation?",
-        description: `Cancel the invitation for ${invitation.email}? They will no longer be able to join with this invitation.`,
-        confirmLabel: "Cancel invitation",
-        cancelLabel: "Keep invitation",
-      }))
-    )
-      return;
-    await startChange({
-      label: `Cancel invitation for ${invitation.email}`,
-      write: (requestId, signal) =>
-        cancelInvitation({
-          data: { invitationId: invitation.id, requestId },
-          signal,
-        }),
-    });
-  };
   const closeReport = async (
     report: ContentReportItem,
     status: "resolved" | "dismissed",
@@ -436,21 +341,8 @@ export function TeamWorkspace({ initial, slug, initialTab }: { initial: TeamInit
           tabIndex={0}
           className="rounded-lg pt-1 outline-none focus-visible:ring-2 focus-visible:ring-fire-500"
         >
-          {tab.id === "members" || tab.id === "moderation" ? <p className="mb-4 text-[13px] leading-[1.55] text-[var(--sa-ink-2)]">{TAB_INTRO[tab.id]}</p> : null}
-          {tab.id === "members" ? (
-            <MembersTab
-              members={orgMembers}
-              invitations={invitations}
-              orgId={orgId}
-              disabled={disabled}
-              refresh={read.invalidate}
-              invitationChange={change => void startChange(change)}
-              invitationDirty={setInvitationDirty}
-              changeRole={changeRole}
-              remove={(member) => void remove(member)}
-              cancel={(invitation) => void cancel(invitation)}
-            />
-          ) : tab.id === "moderation" ? (
+          {tab.id === "moderation" ? <p className="mb-4 text-[13px] leading-[1.55] text-[var(--sa-ink-2)]">{TAB_INTRO[tab.id]}</p> : null}
+          {tab.id === "moderation" ? (
             <ModerationTab
               reports={contentReports}
               disabled={disabled}
@@ -567,105 +459,6 @@ function ModerationTab({
         </article>
       ))}
     </div>
-  );
-}
-
-function MembersTab({ members, invitations, orgId, disabled, refresh, invitationChange, invitationDirty, changeRole, remove, cancel }: {
-  members: OrgMember[]; invitations: PendingInvitation[]; orgId: string; disabled: boolean;
-  refresh: () => void; invitationChange: (change: InvitationChange) => void; invitationDirty: (dirty: boolean) => void;
-  changeRole: (member: OrgMember, role: string) => void; remove: (member: OrgMember) => void; cancel: (invitation: PendingInvitation) => void;
-}) {
-  return (<div className="flex flex-col gap-6">
-    <TeamInvitations orgId={orgId} invitations={invitations} disabled={disabled} refresh={refresh} change={invitationChange} onDirtyChange={invitationDirty} cancel={cancel} />
-      <section aria-label="Members" className="flex flex-col gap-2">
-        <h2 className={tmEyebrow}>
-          {members.length} Member{members.length === 1 ? "" : "s"}
-        </h2>
-        <div className="overflow-hidden rounded-xl border border-[var(--sa-border)] bg-[var(--sa-surface)]">
-          <div className="grid grid-cols-[minmax(0,1fr)_auto] gap-3 px-4 py-2.5 sm:grid-cols-[minmax(0,1fr)_240px_32px]">
-            <span className={tmEyebrow}>Person</span>
-            <span className={`${tmEyebrow} max-sm:hidden`}>Role</span>
-          </div>
-          <ul>
-            {members.map((member) => (
-              <OrgMemberRow
-                key={member.id}
-                member={member}
-                disabled={disabled}
-                onRoleChange={(role) => changeRole(member, role)}
-                onRemove={() => remove(member)}
-              />
-            ))}
-          </ul>
-        </div>
-      </section>
-    </div>
-  );
-}
-
-function OrgMemberRow({
-  member,
-  disabled,
-  onRoleChange,
-  onRemove,
-}: {
-  member: OrgMember;
-  disabled: boolean;
-  onRoleChange: (role: string) => void;
-  onRemove: () => void;
-}) {
-  const owner = member.role
-    .split(",")
-    .map((role) => role.trim())
-    .includes("owner");
-  const roleLabel =
-    Object.entries(ROLE_META).find(([role]) => role === member.role)?.[1]
-      .label ?? member.role;
-  const initials = member.user.name.split(/\s+/).filter(Boolean).slice(0, 2).map((part) => part[0]?.toUpperCase()).join("") || "?";
-  return (
-    <li className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-2 border-t border-[var(--sa-border)] px-4 py-2.5 sm:grid-cols-[minmax(0,1fr)_240px_32px]">
-      <div className="flex min-w-0 items-center gap-3">
-        <span className="flex h-8 w-8 shrink-0 items-center justify-center overflow-hidden rounded-full bg-[var(--sa-surface-3)] text-[11px] font-semibold text-[var(--sa-ink-2)]">
-          {member.user.image ? <img src={member.user.image} alt="" className="h-full w-full object-cover" /> : initials}
-        </span>
-        <div className="min-w-0">
-          <p className="break-words text-[13px] font-semibold text-board-text">{member.user.name}</p>
-          <p className="break-words text-xs text-[var(--sa-ink-2)]">{member.user.email}</p>
-        </div>
-      </div>
-      {owner ? (
-        <span className="col-start-1 inline-flex items-center gap-1.5 text-[13px] text-[var(--sa-ink-2)] sm:col-start-2"><Crown aria-hidden="true" className="h-3.5 w-3.5" />{roleLabel}</span>
-      ) : (
-        <>
-          <select
-            aria-label={`Role for ${member.user.name}`}
-            value={member.role}
-            disabled={disabled}
-            onChange={(event) => onRoleChange(event.target.value)}
-            className="col-start-1 h-9 w-full min-w-0 rounded-lg border border-[var(--sa-border-strong)] bg-board-bg px-2.5 text-[13px] text-board-text outline-none focus-visible:ring-2 focus-visible:ring-fire-500 disabled:opacity-40 max-lg:h-11 sm:col-start-2"
-          >
-            {!ASSIGNABLE_ROLES.some((role) => role === member.role) && (
-              <option value={member.role}>{roleLabel}</option>
-            )}
-            {ASSIGNABLE_ROLES.map((role) => (
-              <option key={role} value={role}>
-                {ROLE_META[role].label}
-              </option>
-            ))}
-          </select>
-          <DropdownMenu>
-            <DropdownMenuTrigger asChild>
-              <button type="button" disabled={disabled} aria-label={`Actions for ${member.user.name}`} className="col-start-2 row-start-1 flex h-8 w-8 items-center justify-center rounded-lg text-[var(--sa-ink-3)] hover:bg-[var(--sa-surface-2)] hover:text-board-text disabled:opacity-40 max-lg:h-11 max-lg:w-11 sm:col-start-3">
-                <MoreHorizontal className="h-4 w-4" />
-              </button>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="end" className="schedule-a w-[220px]">
-              <DropdownMenuItem variant="destructive" aria-label={`Remove ${member.user.name}`} onSelect={onRemove}><Trash2 className="h-3.5 w-3.5" />Remove member</DropdownMenuItem>
-            </DropdownMenuContent>
-          </DropdownMenu>
-        </>
-      )}
-    </li>
   );
 }
 
