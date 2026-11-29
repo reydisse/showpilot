@@ -93,7 +93,7 @@ function WorkspaceDeletion({ workspace, userId, onDeleted }: {
 }) {
   return <div className="space-y-3 rounded-xl border border-board-border bg-board-bg/50 p-4">
     <h2 className="font-semibold">{workspace.name}</h2>
-    <Link to="/$slug/team" params={{ slug: workspace.slug }} search={{ tab: "members" }} className="inline-flex min-h-11 items-center text-sm text-fire-400">Transfer ownership to a team member</Link>
+    <Link to="/$slug/settings" params={{ slug: workspace.slug }} search={{ section: "team" }} className="inline-flex min-h-11 items-center text-sm text-fire-400">Transfer ownership to a team member</Link>
     <DeleteOrganization orgId={workspace.id} orgName={workspace.name} userId={userId} onDeleted={onDeleted} />
   </div>;
 }

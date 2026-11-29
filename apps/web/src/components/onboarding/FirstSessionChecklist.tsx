@@ -32,7 +32,7 @@ const ITEMS = [
     label: "Connect a device",
     to: "/$slug/dashboard/devices",
   },
-  { id: "invite-teammate", label: "Invite a teammate", to: "/$slug/team" },
+  { id: "invite-teammate", label: "Invite a teammate", to: "/$slug/settings" },
   {
     id: "open-board",
     label: "Open the kiosk / board view",
@@ -268,7 +268,7 @@ export function FirstSessionChecklist({
                 <Link
                   to={item.to}
                   params={{ slug }}
-                  search={item.to === "/$slug/team" ? { tab: "members" } : undefined}
+                  search={item.to === "/$slug/settings" ? { section: "team" } : undefined}
                   className={`flex min-h-11 min-w-0 flex-1 items-center justify-between gap-1 rounded px-1 py-2 text-sm focus-visible:outline-2 focus-visible:outline-fire-500 ${done ? "text-board-muted line-through" : "text-board-text hover:text-fire-400"}`}
                 >
                   {item.label}
