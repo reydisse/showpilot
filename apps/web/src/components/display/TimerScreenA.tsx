@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import type { CSSProperties, ReactNode } from "react";
 import { Maximize2, Minimize2, WifiOff, Zap } from "lucide-react";
 import { CalmDots } from "@/components/display/DisplayAccessGate";
 import { finalMinuteFraction, formatCountdown, formatLate, type IdlePhase } from "@/lib/display-countdown";
@@ -64,11 +64,13 @@ export const TIMER_SCREEN_CSS = `
   .tda-foot-title { font-size: ${uf(44, 22)}; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
   .tda-foot-value { font-size: ${uf(44, 22)}; color: ${DISPLAY_TOKENS.ink2}; flex-shrink: 0; }
   .tda-foot-strong { font-size: ${uf(44, 22)}; font-weight: 500; flex-shrink: 0; }
-  .tda-fs { position: absolute; right: ${uf(24, 12)}; bottom: ${uf(24, 12)}; display: inline-flex; align-items: center; justify-content: center;
-    min-width: 44px; min-height: 44px; border-radius: 10px; border: 1px solid rgba(255,255,255,0.14); background: rgba(11,11,12,0.85);
-    color: ${DISPLAY_TOKENS.ink2}; cursor: pointer; opacity: 0; pointer-events: none; transition: opacity 0.2s ease; }
-  .tda[data-controls] .tda-fs, .tda-fs:focus-visible { opacity: 1; pointer-events: auto; }
+  .tda-controls { display: flex; align-items: center; gap: ${uf(18, 10)}; flex-shrink: 0; }
+  .tda-corner { position: absolute; right: ${uf(96, 20)}; bottom: ${uf(28, 12)}; }
+  .tda-brand { font-size: ${uf(20, 12)}; font-weight: 600; letter-spacing: 0.12em; text-transform: uppercase; color: ${DISPLAY_TOKENS.ink3}; }
+  .tda-fs { display: inline-flex; align-items: center; justify-content: center; width: 32px; height: 32px; border-radius: 8px;
+    border: 1px solid rgba(255,255,255,0.14); background: transparent; color: ${DISPLAY_TOKENS.ink3}; cursor: pointer; }
   .tda-fs:hover, .tda-fs:focus-visible { color: ${DISPLAY_TOKENS.ink}; outline: none; border-color: rgba(255,255,255,0.3); }
+  @media (max-width: 1023px) { .tda-fs { width: 44px; height: 44px; } }
   @media (orientation: portrait) {
     .tda-head { flex-wrap: wrap; }
     .tda-title { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
@@ -101,12 +103,15 @@ export function DisplayBadge({ badge }: { badge: Badge }) {
 }
 
 export function TimerShell({
-  name, date, badge, clock, reconnecting, overtime, message, slide, footer, children, isFullscreen, toggleFullscreen,
+  name, date, badge, clock, quietClock = false, reconnecting, overtime, message, slide, footer, controls, children,
 }: {
+  /** Empty in stage mode: the top row keeps only the clock. */
   name: string;
   date?: string;
   badge: Badge | null;
   clock: string;
+  /** Stage mode draws the clock in ink-2. */
+  quietClock?: boolean;
   /** Wording for the reconnecting pill, or null when connected. */
   reconnecting: string | null;
   overtime: "none" | "tint" | "pulse";
@@ -114,36 +119,21 @@ export function TimerShell({
   message: ReactNode;
   slide: ReactNode;
   footer: ReactNode;
+  /** Brand mark and fullscreen button; drawn in the corner when there is no footer. */
+  controls: ReactNode;
   children: ReactNode;
-  isFullscreen: boolean;
-  toggleFullscreen: () => void;
 }) {
-  // The fullscreen control appears on pointer or touch activity and hides after 3 s,
-  // so a stage screen shows nothing but the show.
-  const [controls, setControls] = useState(false);
-  const hide = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
-  useEffect(() => () => clearTimeout(hide.current), []);
-  const reveal = () => {
-    setControls(true);
-    clearTimeout(hide.current);
-    hide.current = setTimeout(() => setControls(false), 3_000);
-  };
   return (
-    <div
-      className={`tda ${overtime === "pulse" ? "tda-overtime tda-overtime-pulse" : overtime === "tint" ? "tda-overtime" : ""}`}
-      data-controls={controls || undefined}
-      onPointerMove={reveal}
-      onPointerDown={reveal}
-    >
+    <div className={`tda ${overtime === "pulse" ? "tda-overtime tda-overtime-pulse" : overtime === "tint" ? "tda-overtime" : ""}`}>
       <style dangerouslySetInnerHTML={{ __html: TIMER_SCREEN_CSS }} />
       <header className="tda-head">
         <div style={{ minWidth: 0 }}>
-          <p className="tda-name">{name}</p>
-          {date ? <p className="tda-date">{date}</p> : null}
+          {name ? <p className="tda-name">{name}</p> : null}
+          {name && date ? <p className="tda-date">{date}</p> : null}
         </div>
         <div className="tda-right">
           {badge ? <DisplayBadge badge={badge} /> : null}
-          <time className="tda-clock" suppressHydrationWarning>{clock}</time>
+          <time className="tda-clock" style={quietClock ? { color: DISPLAY_TOKENS.ink2 } : undefined} suppressHydrationWarning>{clock}</time>
         </div>
       </header>
       {message}
@@ -153,6 +143,16 @@ export function TimerShell({
       {slide}
       {children}
       {footer}
+      {footer ? null : <div className="tda-corner">{controls}</div>}
+    </div>
+  );
+}
+
+/** Quiet, always visible, bottom right. The ShowPilot mark is operator mode only. */
+export function DisplayControls({ brand, isFullscreen, toggleFullscreen }: { brand: boolean; isFullscreen: boolean; toggleFullscreen: () => void }) {
+  return (
+    <div className="tda-controls">
+      {brand ? <span className="tda-brand">ShowPilot</span> : null}
       <button type="button" className="tda-fs" onClick={toggleFullscreen} aria-label={isFullscreen ? "Exit fullscreen" : "Fullscreen"}>
         {isFullscreen ? <Minimize2 aria-hidden="true" className="h-4 w-4" /> : <Maximize2 aria-hidden="true" className="h-4 w-4" />}
       </button>
@@ -160,7 +160,7 @@ export function TimerShell({
   );
 }
 
-export function DisplayFooter({ label, title, duration, elapsed }: { label: string; title: string; duration?: string; elapsed?: string }) {
+export function DisplayFooter({ label, title, duration, elapsed, controls }: { label: string; title: string; duration?: string; elapsed?: string; controls?: ReactNode }) {
   return (
     <footer className="tda-foot">
       <div className="tda-foot-group">
@@ -168,12 +168,15 @@ export function DisplayFooter({ label, title, duration, elapsed }: { label: stri
         <span className="tda-foot-title">{title}</span>
         {duration ? <span className="tda-foot-value">{duration}</span> : null}
       </div>
-      {elapsed ? (
-        <div className="tda-foot-group">
-          <span className="tda-foot-label">Elapsed</span>
-          <span className="tda-foot-strong">{elapsed}</span>
-        </div>
-      ) : null}
+      <div className="tda-foot-group" style={{ alignItems: "center", gap: uf(28, 12) }}>
+        {elapsed ? (
+          <span className="tda-foot-group">
+            <span className="tda-foot-label">Elapsed</span>
+            <span className="tda-foot-strong">{elapsed}</span>
+          </span>
+        ) : null}
+        {controls}
+      </div>
     </footer>
   );
 }

@@ -12,8 +12,8 @@ import { secondaryTimerColor } from "@/lib/stage-timer-color";
 import { applyLyricSizeSetting, chooseLyricFit, largestFittingSize } from "@/lib/lyrics-fit";
 import { createFileRoute } from "@tanstack/react-router";
 import { DisplayAccessGate, useDisplayAudience } from "@/components/display/DisplayAccessGate";
-import { ConnectingScreen, DISPLAY_TOKENS, DisplayFooter, IdleMain, ProgressBar, TimerShell, idleBadge, numeralSize, type Badge } from "@/components/display/TimerScreenA";
-import { formatCountdown, formatLate, formatServiceDate, formatStartTime, idlePhase, serverClockOffset, type IdlePhase } from "@/lib/display-countdown";
+import { ConnectingScreen, DISPLAY_TOKENS, DisplayControls, DisplayFooter, IdleMain, ProgressBar, TimerShell, idleBadge, numeralSize, type Badge } from "@/components/display/TimerScreenA";
+import { displayMode, formatServiceDate, formatStartTime, idlePhase, serverClockOffset, type DisplayAudience, type IdlePhase } from "@/lib/display-countdown";
 import { useState, useEffect, useRef, useCallback, useMemo, useLayoutEffect } from "react";
 import { getDisplaySettingsBySlug, type DisplaySettingsBySlug } from "@/lib/settings";
 import { formatClockFull, getTodayDateString, type ClockFormat } from "@/lib/utils";
@@ -45,8 +45,6 @@ function AuthorizedTimerPage() {
 }
 
 // ─── Types ───────────────────────────────────────────────────
-
-type ViewMode = "timer" | "minimal" | "stage";
 
 /** OnTime-style color phases */
 type TimerPhase = "normal" | "alert" | "danger" | "overtime";
@@ -244,13 +242,8 @@ const TIMER_CSS = `
 function TimerKioskPage() {
   const { orgSlug } = Route.useParams();
 
-  const viewMode: ViewMode = useMemo(() => {
-    if (typeof window === "undefined") return "timer";
-    const params = new URLSearchParams(window.location.search);
-    const v = params.get("view");
-    if (v === "minimal" || v === "stage") return v;
-    return "timer";
-  }, []);
+  // view= can only lower a member pass to stage mode (see displayMode).
+  const viewParam = useMemo(() => typeof window === "undefined" ? null : new URLSearchParams(window.location.search).get("view"), []);
 
   const [state, setState] = useState<KioskRundownState | null>(null);
   // Server clock offset, so a wrong device clock cannot shift the countdown.
@@ -678,33 +671,29 @@ function TimerKioskPage() {
 
   // Nothing running: pre-show countdown, standing by, late, complete, waiting or no show.
   // Late by is only for an operator's own full timer view, never a stage screen.
-  const operatorView = audience === "operator" && viewMode === "timer" && !cleanOutput;
+  const mode: DisplayAudience = displayMode({ audience, view: viewParam, clean: cleanOutput });
+  const operatorView = mode === "operator";
   // The relay's live values win; the settings poll covers a relay that has not loaded the show yet.
   const metaMatches = !state?.showId || state.showId === showMeta.id;
   const scheduledStartTime = state?.scheduledStartTime !== undefined ? state.scheduledStartTime : metaMatches ? showMeta.start : null;
   const serviceName = state?.serviceName !== undefined ? state.serviceName : metaMatches ? showMeta.name : "";
-  const idle: IdlePhase | null = state && !currentItem
-    ? idlePhase({ items, scheduledStartTime, now: now - clockOffset, audience: operatorView ? "operator" : "stage", autoStart: autoStartShow })
+  const rawIdle: IdlePhase | null = state && !currentItem
+    ? idlePhase({ items, scheduledStartTime, now: now - clockOffset, audience: mode, autoStart: autoStartShow })
     : null;
+  // Stage mode does not need the reason: a show without a start time reads Standing by.
+  const idle: IdlePhase | null = rawIdle?.kind === "waiting" && !operatorView ? { kind: "standing-by" } : rawIdle;
   const startTimeText = scheduledStartTime
     ? formatStartTime(scheduledStartTime, { clockFormat, orgTimezone, withDate: idle?.kind === "countdown" && idle.step === "far" })
     : "";
-  const startLine = startTimeText ? (
+  // Operator: "Scheduled start 10:30 AM". Stage: "Starts at 10:30 AM", and no start line once standing by.
+  const startLine = startTimeText && (operatorView || idle?.kind === "countdown" || idle?.kind === "starting") ? (
     idle?.kind === "countdown" && idle.step === "far"
       ? <p className="tda-sub">{startTimeText.split(" · ")[0]} · <strong>{startTimeText.split(" · ")[1]}</strong></p>
-      : <p className="tda-sub">Scheduled start <strong>{startTimeText}</strong></p>
+      : <p className="tda-sub">{operatorView ? "Scheduled start" : "Starts at"} <strong>{startTimeText}</strong></p>
   ) : null;
   const firstItem = items.find((item) => item.type !== "header" && item.status !== "complete") ?? null;
   const showDate = formatServiceDate(state?.serviceDate ?? relayServiceDate);
   const showName = serviceName?.trim() || showDate || "Today's show";
-  // Compact idle wording for the stage and minimal views.
-  const idleText: { title: string; value: string } | null = idle
-    ? idle.kind === "countdown" ? { title: "Starts in", value: formatCountdown(idle.remainingMs, idle.step) }
-      : idle.kind === "starting" ? { title: "Starts in", value: "00:00" }
-        : idle.kind === "late" ? { title: "Late by", value: formatLate(idle.lateMs) }
-          : { title: { "standing-by": "Standing by", between: "Standing by", complete: "Show complete", waiting: "Waiting to start", "no-show": "No show today" }[idle.kind], value: "" }
-    : null;
-
   // Named timers occupy their own row, so lyrics and stage messages stay visible.
   const frame = (content: ReactNode) => <ConfidenceScreen layout={confidenceLayout} clean={cleanOutput}>
     <div className="flex h-[100dvh] min-h-0 flex-col bg-black">
@@ -733,30 +722,6 @@ function TimerKioskPage() {
   // Before the first state arrives, say so calmly instead of "No Active Item".
   if (!state) return frame(<ConnectingScreen />);
 
-  if (viewMode === "minimal") {
-    return frame(<MinimalView displayTime={idleText ? idleText.value || idleText.title : displayTime} phase={phase} phaseColors={phaseColors} currentItem={currentItem} stageMessage={stageMessage} messagePriority={messagePriority || messageProminent} ppSlide={ppSlide} isFullscreen={isFullscreen} toggleFullscreen={toggleFullscreen} progress={progress} words={Boolean(idleText && !idleText.value)} />);
-  }
-
-  if (viewMode === "stage") {
-    return (
-      frame(<StageView
-        currentItem={currentItem}
-        nextItem={nextItem}
-        displayTime={displayTime}
-        phase={phase}
-        phaseColors={phaseColors}
-        timer={timer}
-        stageMessage={stageMessage}
-        messagePriority={messagePriority || messageProminent}
-        ppSlide={ppSlide}
-        isFullscreen={isFullscreen}
-        toggleFullscreen={toggleFullscreen}
-        progress={progress}
-        idleText={idleText}
-      />)
-    );
-  }
-
   return (
     frame(<FullTimerView
       currentItem={currentItem}
@@ -780,7 +745,8 @@ function TimerKioskPage() {
       showDate={serviceName?.trim() ? showDate : ""}
       idle={idle}
       startLine={startLine}
-      autoStart={autoStartShow}
+      autoStart={autoStartShow && operatorView}
+      mode={mode}
     />)
   );
 }
@@ -867,424 +833,12 @@ function formatClockForZone(date: Date, clockFormat: ClockFormat, timeZone?: str
   }
 }
 
-// ─── Minimal View ────────────────────────────────────────────
-
-function MinimalView({
-  displayTime,
-  phase,
-  phaseColors,
-  currentItem,
-  stageMessage,
-  messagePriority,
-  ppSlide,
-  isFullscreen,
-  toggleFullscreen,
-  progress,
-  words = false,
-}: {
-  displayTime: string;
-  phase: TimerPhase;
-  phaseColors: typeof PHASE_COLORS.normal;
-  currentItem: KioskRundownItem | null;
-  stageMessage: string;
-  messagePriority: boolean;
-  ppSlide: PPSlidePayload | null;
-  isFullscreen: boolean;
-  toggleFullscreen: () => void;
-  progress: number;
-  /** Idle wording ("Standing by") instead of numerals. */
-  words?: boolean;
-}) {
-  const isPriority = messagePriority && stageMessage;
-  // PP slide takes over the priority space when active and no priority message
-  const showPPSlide = ppSlide && ppSlide.text && !isPriority;
-
-  return (
-    <>
-      <style dangerouslySetInnerHTML={{ __html: TIMER_CSS }} />
-      <div
-        className={phase === "overtime" ? "bg-overtime" : ""}
-        style={{
-          width: "100vw",
-          height: "100%",
-          display: "flex",
-          flexDirection: "column",
-          alignItems: "center",
-          justifyContent: "center",
-          background: phaseColors.bg,
-        }}
-      >
-        {/* Priority message — highest priority */}
-        {isPriority && (
-          <div
-            className="message-bar"
-            style={{
-              marginBottom: "3vh",
-              padding: "2vh 4vw",
-              background: "rgba(255, 193, 7, 0.2)",
-              border: "3px solid rgba(255, 193, 7, 0.5)",
-              borderRadius: "12px",
-              maxWidth: "85vw",
-            }}
-          >
-            <div data-stage-message-text
-              style={{
-                fontSize: "min(12vw, 14vh)",
-                fontWeight: 700,
-                color: COLORS.accent,
-                textAlign: "center",
-                lineHeight: 1.1,
-              }}
-            >
-              {stageMessage}
-            </div>
-          </div>
-        )}
-
-        {/* PP Slide content — shown when no priority message */}
-        {showPPSlide && <PPSlideDisplay slide={ppSlide} size="large" />}
-
-        <div
-          className={`phase-${phase} ${phase === "overtime" ? "glow-overtime" : ""}`}
-          style={{
-            fontFamily: "'Inter', monospace",
-            fontSize: isPriority || showPPSlide ? "min(8vw, 8vh)" : words ? "min(10vw, 12vh)" : "min(20vw, 20vh)",
-            fontWeight: 700,
-            fontVariantNumeric: "tabular-nums",
-            letterSpacing: "-0.02em",
-            color: isPriority || showPPSlide ? secondaryTimerColor(phase, phaseColors.timer) : phaseColors.timer,
-            transition: "font-size 0.4s ease",
-          }}
-        >
-          {displayTime}
-        </div>
-
-        {/* Progress bar */}
-        {currentItem && currentItem.duration > 0 && (
-          <div
-            style={{
-              width: "min(60vw, 600px)",
-              height: "min(0.6vh, 5px)",
-              background: COLORS.progressBg,
-              borderRadius: "3px",
-              overflow: "hidden",
-              marginTop: "3vh",
-            }}
-          >
-            <div
-              style={{
-                width: `${progress}%`,
-                height: "100%",
-                background: phaseColors.progressFill,
-                borderRadius: "3px",
-                transition: "none",
-              }}
-            />
-          </div>
-        )}
-
-        {/* Non-priority stage message */}
-        {stageMessage && !isPriority && !showPPSlide && (
-          <div
-            className="message-bar"
-            style={{
-              marginTop: "4vh",
-              padding: "1.5vh 4vw",
-              background: "rgba(255, 193, 7, 0.15)",
-              border: "2px solid rgba(255, 193, 7, 0.4)",
-              borderRadius: "8px",
-              maxWidth: "80vw",
-            }}
-          >
-            <div data-stage-message-text
-              style={{
-                fontSize: "min(4vw, 4vh)",
-                fontWeight: 600,
-                color: COLORS.accent,
-                textAlign: "center",
-              }}
-            >
-              {stageMessage}
-            </div>
-          </div>
-        )}
-
-        {/* Fullscreen button */}
-        <FullscreenButton isFullscreen={isFullscreen} toggleFullscreen={toggleFullscreen} />
-      </div>
-    </>
-  );
-}
-
-// ─── Fullscreen Button ──────────────────────────────────────
-
-function FullscreenButton({ isFullscreen, toggleFullscreen }: { isFullscreen: boolean; toggleFullscreen: () => void }) {
-  return (
-    <button
-      onClick={toggleFullscreen}
-      style={{
-        position: "fixed",
-        bottom: "2vh",
-        right: "2vw",
-        padding: "0.8vh 1.5vw",
-        background: "rgba(255,255,255,0.06)",
-        border: "1px solid rgba(255,255,255,0.1)",
-        borderRadius: "8px",
-        color: "rgba(255,255,255,0.4)",
-        fontSize: "min(1.2vw, 1.5vh)",
-        fontWeight: 500,
-        cursor: "pointer",
-        transition: "all 0.2s ease",
-        zIndex: 50,
-      }}
-      onMouseEnter={(e) => {
-        e.currentTarget.style.background = "rgba(255,255,255,0.1)";
-        e.currentTarget.style.color = "rgba(255,255,255,0.7)";
-      }}
-      onMouseLeave={(e) => {
-        e.currentTarget.style.background = "rgba(255,255,255,0.06)";
-        e.currentTarget.style.color = "rgba(255,255,255,0.4)";
-      }}
-    >
-      {isFullscreen ? "⤡ Exit Fullscreen" : "⤢ Fullscreen"}
-    </button>
-  );
-}
-
 // ─── PP Slide Display ────────────────────────────────────────
 
 function PPSlideDisplay({ slide, size }: { slide: PPSlidePayload; size: "large" | "small" }) {
   return <div style={{ width: "100%", maxWidth: "90vw", height: size === "large" ? "40vh" : "12vh", minHeight: 0, containerType: "inline-size" }}>
     <ConfidenceSlide slide={slide} />
   </div>;
-}
-
-// ─── Stage View ──────────────────────────────────────────────
-
-function StageView({
-  currentItem,
-  nextItem,
-  displayTime,
-  phase,
-  phaseColors,
-  timer,
-  stageMessage,
-  messagePriority,
-  ppSlide,
-  isFullscreen,
-  toggleFullscreen,
-  progress,
-  idleText = null,
-}: {
-  idleText?: { title: string; value: string } | null;
-  currentItem: KioskRundownItem | null;
-  nextItem: KioskRundownItem | null;
-  displayTime: string;
-  phase: TimerPhase;
-  phaseColors: typeof PHASE_COLORS.normal;
-  timer: NativeTimerState | null;
-  stageMessage: string;
-  messagePriority: boolean;
-  ppSlide: PPSlidePayload | null;
-  isFullscreen: boolean;
-  toggleFullscreen: () => void;
-  progress: number;
-}) {
-  const isPriority = messagePriority && stageMessage;
-  const showPPSlide = ppSlide && ppSlide.text && !isPriority;
-
-  return (
-    <>
-      <style dangerouslySetInnerHTML={{ __html: TIMER_CSS }} />
-      <div
-        className={phase === "overtime" ? "bg-overtime" : ""}
-        style={{
-          width: "100vw",
-          height: "100%",
-          display: "flex",
-          flexDirection: "column",
-          alignItems: "center",
-          justifyContent: "center",
-          background: phaseColors.bg,
-          padding: "3vh 5vw",
-          gap: "2vh",
-        }}
-      >
-        {/* Stage message — large when priority */}
-        {stageMessage && (
-          <div
-            className="message-bar"
-            style={{
-              padding: isPriority ? "3vh 4vw" : "2vh 4vw",
-              background: isPriority ? "rgba(255, 193, 7, 0.2)" : "rgba(255, 193, 7, 0.15)",
-              border: `3px solid rgba(255, 193, 7, ${isPriority ? "0.6" : "0.5"})`,
-              borderRadius: "12px",
-              maxWidth: "90vw",
-              width: "100%",
-              textAlign: "center",
-            }}
-          >
-            <div data-stage-message-text
-              style={{
-                fontSize: isPriority ? "min(10vw, 14vh)" : "min(5vw, 6vh)",
-                fontWeight: 700,
-                color: COLORS.accent,
-                lineHeight: 1.1,
-                transition: "font-size 0.4s ease",
-              }}
-            >
-              {stageMessage}
-            </div>
-          </div>
-        )}
-
-        {/* PP Slide content — shown when no priority message */}
-        {showPPSlide && <PPSlideDisplay slide={ppSlide} size="large" />}
-
-        {/* Current item title */}
-        {!isPriority && !showPPSlide && (
-          <div
-            style={{
-              fontSize: "min(4vw, 4.5vh)",
-              fontWeight: 600,
-              color: COLORS.text,
-              textAlign: "center",
-              maxWidth: "90vw",
-              overflow: "hidden",
-              textOverflow: "ellipsis",
-              whiteSpace: "nowrap",
-            }}
-          >
-            {currentItem?.title ?? idleText?.title ?? "Standing by"}
-          </div>
-        )}
-
-        {/* Timer — small when priority or PP slide */}
-        <div
-          className={`phase-${phase} ${phase === "overtime" ? "glow-overtime" : ""}`}
-          style={{
-            fontFamily: "'Inter', monospace",
-            fontSize: isPriority || showPPSlide ? "min(6vw, 8vh)" : stageMessage ? "min(14vw, 22vh)" : "min(18vw, 30vh)",
-            fontWeight: 700,
-            fontVariantNumeric: "tabular-nums",
-            letterSpacing: "-0.02em",
-            lineHeight: 1,
-            color: isPriority ? secondaryTimerColor(phase, phaseColors.timer) : phaseColors.timer,
-            transition: "font-size 0.4s ease",
-          }}
-        >
-          {currentItem ? displayTime : idleText?.value || null}
-        </div>
-
-        {/* Progress bar */}
-        {currentItem && currentItem.duration > 0 && (
-          <div
-            style={{
-              width: "min(70vw, 800px)",
-              height: "min(0.8vh, 6px)",
-              background: COLORS.progressBg,
-              borderRadius: "4px",
-              overflow: "hidden",
-            }}
-          >
-            <div
-              style={{
-                width: `${progress}%`,
-                height: "100%",
-                background: phaseColors.progressFill,
-                borderRadius: "4px",
-                transition: "none",
-              }}
-            />
-          </div>
-        )}
-
-        {/* Playback state indicator */}
-        {timer && (
-          <div
-            style={{
-              fontSize: "min(2vw, 2.5vh)",
-              fontWeight: 600,
-              textTransform: "uppercase",
-              letterSpacing: "0.15em",
-              padding: "0.5vh 2vw",
-              borderRadius: "6px",
-              background:
-                phase === "overtime"
-                  ? "rgba(239, 68, 68, 0.2)"
-                  : timer.playback === "play"
-                    ? "rgba(34, 197, 94, 0.12)"
-                    : timer.playback === "pause"
-                      ? "rgba(255, 193, 7, 0.12)"
-                      : "rgba(255,255,255,0.05)",
-              color:
-                phase === "overtime"
-                  ? COLORS.danger
-                  : timer.playback === "play"
-                    ? COLORS.green
-                    : timer.playback === "pause"
-                      ? COLORS.accent
-                      : COLORS.muted,
-            }}
-          >
-            {phase === "overtime"
-              ? "OVERTIME"
-              : timer.playback === "play"
-                ? "RUNNING"
-                : timer.playback === "pause"
-                  ? "PAUSED"
-                  : "STOPPED"}
-          </div>
-        )}
-
-        {/* Next item */}
-        {nextItem && (
-          <div
-            style={{
-              display: "flex",
-              alignItems: "center",
-              gap: "min(2vw, 1.5rem)",
-              marginTop: "1vh",
-            }}
-          >
-            <span
-              style={{
-                fontSize: "min(1.8vw, 2vh)",
-                fontWeight: 700,
-                color: COLORS.accent,
-                textTransform: "uppercase",
-                letterSpacing: "0.1em",
-              }}
-            >
-              NEXT
-            </span>
-            <span
-              style={{
-                fontSize: "min(2.5vw, 3vh)",
-                fontWeight: 500,
-                color: COLORS.muted,
-              }}
-            >
-              {nextItem.title}
-            </span>
-            <span
-              style={{
-                fontSize: "min(1.8vw, 2vh)",
-                fontWeight: 400,
-                color: COLORS.muted,
-                fontVariantNumeric: "tabular-nums",
-              }}
-            >
-              {formatDurationShort(nextItem.duration)}
-            </span>
-          </div>
-        )}
-
-        {/* Fullscreen button */}
-        <FullscreenButton isFullscreen={isFullscreen} toggleFullscreen={toggleFullscreen} />
-      </div>
-    </>
-  );
 }
 
 // ─── Full Timer View (design A) ─────────────────────────────
@@ -1312,7 +866,9 @@ function FullTimerView({
   idle,
   startLine,
   autoStart,
+  mode,
 }: {
+  mode: DisplayAudience;
   currentItem: KioskRundownItem | null;
   nextItem: KioskRundownItem | null;
   firstItem: KioskRundownItem | null;
@@ -1341,10 +897,14 @@ function FullTimerView({
   const receded = priority || slideUp;
   const paused = timer?.playback === "pause";
   const live = Boolean(currentItem && idle === null);
+  const operator = mode === "operator";
 
   // Live colours: digits stay solid in every phase (no blinking).
   const liveColor = paused ? DISPLAY_TOKENS.ink2 : phase === "alert" ? DISPLAY_TOKENS.warn : phase === "danger" || phase === "overtime" ? DISPLAY_TOKENS.danger : DISPLAY_TOKENS.ink;
-  const badge: Badge | null = live
+  // Stage mode keeps only "Paused"; colour and the minus sign carry every other phase.
+  const badge: Badge | null = !operator
+    ? live && paused ? { label: "Paused", tone: "neutral" } : null
+    : live
     ? paused
       ? { label: "Paused", tone: "neutral" }
       : phase === "overtime"
@@ -1359,8 +919,38 @@ function FullTimerView({
       : null;
   const preShow = idle !== null && idle.kind !== "between" && idle.kind !== "complete";
 
-  // ── Stage message band: unchanged from the previous display ──
-  const message = stageMessage ? (
+  // ── Stage messages keep exactly the look each screen had before ──
+  // Stage mode: the boxed message from the previous stage view (kiosk stage screens).
+  const stageBox = stageMessage ? (
+    <div style={{ display: "flex", alignItems: "center", justifyContent: "center", padding: priority ? "2vh 5vw" : "1.5vh 5vw", flex: priority ? 1 : undefined, flexShrink: 0, minHeight: 0 }}>
+      <div
+        className="message-bar"
+        style={{
+          padding: priority ? "3vh 4vw" : "2vh 4vw",
+          background: priority ? "rgba(255, 193, 7, 0.2)" : "rgba(255, 193, 7, 0.15)",
+          border: `3px solid rgba(255, 193, 7, ${priority ? "0.6" : "0.5"})`,
+          borderRadius: "12px",
+          maxWidth: "90vw",
+          width: "100%",
+          textAlign: "center",
+        }}
+      >
+        <div data-stage-message-text
+          style={{
+            fontSize: priority ? "min(10vw, 14vh)" : "min(5vw, 6vh)",
+            fontWeight: 700,
+            color: COLORS.accent,
+            lineHeight: 1.1,
+            transition: "font-size 0.4s ease",
+          }}
+        >
+          {stageMessage}
+        </div>
+      </div>
+    </div>
+  ) : null;
+  // Operator mode: the band from the previous full timer view.
+  const message = !operator ? stageBox : stageMessage ? (
     <div
       className="message-bar"
       style={{
@@ -1411,6 +1001,7 @@ function FullTimerView({
   ) : null;
 
   const footerItem = live ? nextItem : preShow ? firstItem : nextItem;
+  const controls = <DisplayControls brand={operator} isFullscreen={isFullscreen} toggleFullscreen={toggleFullscreen} />;
   const footer = idle?.kind === "complete" || idle?.kind === "no-show" || (!footerItem && !live)
     ? null
     : (
@@ -1418,7 +1009,8 @@ function FullTimerView({
         label={preShow ? "First up" : "Next"}
         title={footerItem?.title ?? "Last item"}
         duration={footerItem ? formatDurationShort(footerItem.duration) : undefined}
-        elapsed={preShow ? undefined : formatElapsedClock(totalElapsed)}
+        elapsed={preShow || !operator ? undefined : formatElapsedClock(totalElapsed)}
+        controls={controls}
       />
     );
 
@@ -1444,7 +1036,7 @@ function FullTimerView({
       </div>
     ) : (
       <main className="tda-main" key={`live:${currentItem.id}`}>
-        <span className="tda-chip">{currentItem.type}</span>
+        {operator ? <span className="tda-chip">{currentItem.type}</span> : null}
         <p className="tda-title">{currentItem.title}</p>
         <p className="tda-num" style={{ fontSize: numeralSize(displayTime, Boolean(stageMessage)), color: liveColor }}>{displayTime}</p>
         {currentItem.duration > 0 && timer?.mode !== "clock" ? <ProgressBar percent={progress} color={liveColor} /> : null}
@@ -1460,17 +1052,17 @@ function FullTimerView({
     <>
       <style dangerouslySetInnerHTML={{ __html: TIMER_CSS }} />
       <TimerShell
-        name={idle?.kind === "no-show" ? "No active show" : showName}
+        name={!operator ? "" : idle?.kind === "no-show" ? "No active show" : showName}
         date={preShow && idle?.kind !== "no-show" ? showDate : undefined}
         badge={badge}
         clock={clockTime}
+        quietClock={!operator}
         reconnecting={connected ? null : preShow ? "Reconnecting · start time unconfirmed" : "Reconnecting · timer unconfirmed"}
         overtime={live && phase === "overtime" && !paused ? (overtimeBehavior === "flash" ? "pulse" : "tint") : "none"}
         message={message}
         slide={slide}
         footer={footer}
-        isFullscreen={isFullscreen}
-        toggleFullscreen={toggleFullscreen}
+        controls={controls}
       >
         {main}
       </TimerShell>

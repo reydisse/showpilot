@@ -158,7 +158,8 @@ it.each(["timer", "overlay"] as const)(
     const url = new URL(link.getAttribute("href") ?? "");
     expect(url.pathname).toBe(`/${purpose}/org-1`);
     expect(url.searchParams.get("kioskToken")).toBe(created.token);
-    if (purpose === "timer") expect(url.searchParams.get("view")).toBe("stage");
+    // The mode comes from the kiosk token itself; new links carry no view= parameter.
+    expect(url.searchParams.get("view")).toBeNull();
     expect(api.create).toHaveBeenCalledExactlyOnceWith({
       data: {
         orgId: "org-1",
