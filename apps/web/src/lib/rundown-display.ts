@@ -12,6 +12,9 @@ export interface RundownDisplaySlide extends RelayPPSlide {
 
 export interface RundownDisplayState {
   serviceDate?: string | null;
+  /** Read-only show metadata for the pre-show countdown; neither is secret. */
+  serviceName?: string;
+  scheduledStartTime?: string | null;
   showId?: string | null;
   initialized?: boolean;
   revision?: number;
@@ -23,6 +26,9 @@ export interface RundownDisplayState {
 
 interface DisplaySource {
   items: RundownItem[];
+  serviceName?: string;
+  scheduledStartTime?: string | null;
+  meta?: { name?: string; scheduledStartTime?: string | null };
   timer: Omit<NativeTimerState, "serverTime"> & { serverTime?: number };
   serviceDate?: string | null;
   showId?: string | null;
@@ -37,6 +43,10 @@ export function projectRundownDisplayState(source: DisplaySource): RundownDispla
   return {
     ...(source.serviceDate === undefined ? {} : { serviceDate: source.serviceDate }),
     ...(source.showId === undefined ? {} : { showId: source.showId }),
+    ...((source.serviceName ?? source.meta?.name) === undefined ? {} : { serviceName: source.serviceName ?? source.meta?.name }),
+    ...((source.scheduledStartTime ?? source.meta?.scheduledStartTime) === undefined
+      ? {}
+      : { scheduledStartTime: source.scheduledStartTime ?? source.meta?.scheduledStartTime ?? null }),
     ...(source.initialized === undefined ? {} : { initialized: source.initialized }),
     ...(source.revision === undefined ? {} : { revision: source.revision }),
     items: source.items.map(({ id, title, type, duration, status, sortOrder, hardStop }) => ({

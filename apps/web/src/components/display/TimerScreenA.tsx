@@ -1,0 +1,254 @@
+import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { Maximize2, Minimize2, WifiOff, Zap } from "lucide-react";
+import { CalmDots } from "@/components/display/DisplayAccessGate";
+import { finalMinuteFraction, formatCountdown, formatLate, type IdlePhase } from "@/lib/display-countdown";
+
+// Design A timer display. Sizes are specified on a 1920 × 1080 screen and
+// scale with the narrow side; small text has a floor so portrait and tablet
+// screens stay readable. Inter with tabular numerals throughout.
+
+export const DISPLAY_TOKENS = {
+  bg: "#0b0b0c",
+  ink: "#f4f4f5",
+  ink2: "#a8a8b3",
+  ink3: "#8e8e98",
+  warn: "#f5a524",
+  danger: "#f87171",
+  ok: "#3ecf8e",
+  accent: "#ffc21a",
+  line: "rgba(255,255,255,0.08)",
+  track: "rgba(255,255,255,0.08)",
+} as const;
+
+/** px on a 1920 × 1080 screen, scaled to this screen. */
+const u = (px: number) => `min(${(px / 19.2).toFixed(3)}vw, ${(px / 10.8).toFixed(3)}vh)`;
+/** Scaled, but never below `floor` px. */
+const uf = (px: number, floor: number) => `max(${floor}px, ${u(px)})`;
+
+export const TIMER_SCREEN_CSS = `
+  .tda { position: relative; display: flex; flex-direction: column; width: 100vw; height: 100%; overflow: hidden;
+    background: ${DISPLAY_TOKENS.bg}; color: ${DISPLAY_TOKENS.ink}; font-family: 'Inter', 'Segoe UI', 'Helvetica Neue', Arial, sans-serif;
+    font-variant-numeric: tabular-nums; -webkit-font-smoothing: antialiased; transition: background-color 0.4s ease; }
+  .tda-overtime { background: #160c0c; }
+  .tda-overtime-pulse { animation: tda-pulse 2.4s ease-in-out infinite; }
+  @keyframes tda-pulse { 0%, 100% { background-color: #140b0b; } 50% { background-color: #2a1111; } }
+  .tda-head { display: flex; align-items: flex-start; justify-content: space-between; gap: ${u(32)}; padding: ${uf(56, 20)} ${uf(96, 20)} ${uf(28, 12)}; flex-shrink: 0; }
+  .tda-name { font-size: ${uf(52, 20)}; font-weight: 600; line-height: 1.15; letter-spacing: -0.01em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .tda-date { margin-top: ${u(6)}; font-size: ${uf(34, 15)}; color: ${DISPLAY_TOKENS.ink2}; }
+  .tda-right { display: flex; align-items: center; gap: ${uf(28, 10)}; flex-shrink: 0; }
+  .tda-clock { font-size: ${uf(48, 18)}; font-weight: 500; letter-spacing: -0.01em; }
+  .tda-badge { display: inline-flex; align-items: center; gap: ${uf(12, 6)}; padding: ${uf(14, 5)} ${uf(26, 10)}; border-radius: 999px;
+    font-size: ${uf(30, 12)}; font-weight: 700; letter-spacing: 0.1em; text-transform: uppercase; white-space: nowrap; }
+  .tda-badge-dot { width: ${uf(12, 6)}; height: ${uf(12, 6)}; border-radius: 999px; background: currentColor; }
+  .tda-conn { align-self: center; display: inline-flex; align-items: center; gap: ${uf(12, 6)}; margin-top: ${u(4)}; padding: ${uf(10, 4)} ${uf(22, 10)};
+    border-radius: 999px; background: rgba(245,165,36,0.12); color: ${DISPLAY_TOKENS.warn}; font-size: ${uf(26, 12)}; font-weight: 600; }
+  .tda-main { flex: 1; min-height: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: ${u(18)};
+    padding: ${u(12)} ${uf(96, 20)}; text-align: center; animation: tda-in 0.4s ease; }
+  @keyframes tda-in { from { opacity: 0; } to { opacity: 1; } }
+  .tda-chip { padding: ${uf(8, 3)} ${uf(16, 8)}; border: 1px solid rgba(255,255,255,0.14); border-radius: ${uf(8, 4)};
+    font-size: ${uf(24, 18)}; font-weight: 600; letter-spacing: 0.1em; text-transform: uppercase; color: ${DISPLAY_TOKENS.ink2}; }
+  .tda-title { max-width: 100%; font-size: ${uf(84, 26)}; font-weight: 600; line-height: 1.1; letter-spacing: -0.015em;
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .tda-label { font-size: ${uf(44, 18)}; font-weight: 650; letter-spacing: 0.14em; text-transform: uppercase; color: ${DISPLAY_TOKENS.ink2}; }
+  .tda-num { font-weight: 600; line-height: 0.95; letter-spacing: -0.03em; white-space: nowrap; transition: color 0.3s ease; }
+  .tda-words { font-size: ${u(250)}; font-weight: 600; line-height: 1; letter-spacing: -0.03em; }
+  .tda-sub { font-size: ${uf(52, 18)}; color: ${DISPLAY_TOKENS.ink2}; }
+  .tda-sub strong { color: ${DISPLAY_TOKENS.ink}; font-weight: 600; }
+  .tda-auto { display: inline-flex; align-items: center; gap: ${uf(10, 6)}; font-size: ${uf(36, 15)}; color: ${DISPLAY_TOKENS.ink2}; }
+  .tda-bar { width: min(62vw, 1190px); height: ${uf(10, 5)}; border-radius: 999px; background: ${DISPLAY_TOKENS.track}; overflow: hidden; flex-shrink: 0; }
+  .tda-bar > span { display: block; height: 100%; border-radius: 999px; }
+  .tda-foot { display: flex; align-items: center; justify-content: space-between; gap: ${u(32)}; padding: ${uf(34, 14)} ${uf(96, 20)};
+    border-top: 1px solid ${DISPLAY_TOKENS.line}; flex-shrink: 0; }
+  .tda-foot-group { display: flex; align-items: baseline; gap: ${uf(22, 10)}; min-width: 0; }
+  .tda-foot-label { font-size: ${uf(30, 20)}; font-weight: 650; letter-spacing: 0.12em; text-transform: uppercase; color: ${DISPLAY_TOKENS.ink2}; flex-shrink: 0; }
+  .tda-foot-title { font-size: ${uf(44, 22)}; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+  .tda-foot-value { font-size: ${uf(44, 22)}; color: ${DISPLAY_TOKENS.ink2}; flex-shrink: 0; }
+  .tda-foot-strong { font-size: ${uf(44, 22)}; font-weight: 500; flex-shrink: 0; }
+  .tda-fs { position: absolute; right: ${uf(24, 12)}; bottom: ${uf(24, 12)}; display: inline-flex; align-items: center; justify-content: center;
+    min-width: 44px; min-height: 44px; border-radius: 10px; border: 1px solid rgba(255,255,255,0.14); background: rgba(11,11,12,0.85);
+    color: ${DISPLAY_TOKENS.ink2}; cursor: pointer; opacity: 0; pointer-events: none; transition: opacity 0.2s ease; }
+  .tda[data-controls] .tda-fs, .tda-fs:focus-visible { opacity: 1; pointer-events: auto; }
+  .tda-fs:hover, .tda-fs:focus-visible { color: ${DISPLAY_TOKENS.ink}; outline: none; border-color: rgba(255,255,255,0.3); }
+  @media (orientation: portrait) {
+    .tda-head { flex-wrap: wrap; }
+    .tda-title { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+    .tda-foot { flex-direction: column; align-items: flex-start; gap: 12px; }
+    .tda-words { font-size: min(14vw, 9vh); }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .tda-overtime-pulse, .tda-main { animation: none; }
+    .tda-overtime-pulse { background: #1c0e0e; }
+  }
+`;
+
+export type BadgeTone = "ok" | "warn" | "danger" | "neutral";
+export interface Badge { label: string; tone: BadgeTone }
+
+const toneStyle: Record<BadgeTone, CSSProperties> = {
+  ok: { color: DISPLAY_TOKENS.ok, background: "rgba(62,207,142,0.12)" },
+  warn: { color: DISPLAY_TOKENS.warn, background: "rgba(245,165,36,0.12)" },
+  danger: { color: DISPLAY_TOKENS.danger, background: "rgba(248,113,113,0.12)" },
+  neutral: { color: DISPLAY_TOKENS.ink, background: "rgba(255,255,255,0.07)" },
+};
+
+export function DisplayBadge({ badge }: { badge: Badge }) {
+  return (
+    <span className="tda-badge" style={toneStyle[badge.tone]} role="status">
+      <span aria-hidden="true" className="tda-badge-dot" />
+      {badge.label}
+    </span>
+  );
+}
+
+export function TimerShell({
+  name, date, badge, clock, reconnecting, overtime, message, slide, footer, children, isFullscreen, toggleFullscreen,
+}: {
+  name: string;
+  date?: string;
+  badge: Badge | null;
+  clock: string;
+  /** Wording for the reconnecting pill, or null when connected. */
+  reconnecting: string | null;
+  overtime: "none" | "tint" | "pulse";
+  /** Stage message band, rendered exactly as before. */
+  message: ReactNode;
+  slide: ReactNode;
+  footer: ReactNode;
+  children: ReactNode;
+  isFullscreen: boolean;
+  toggleFullscreen: () => void;
+}) {
+  // The fullscreen control appears on pointer or touch activity and hides after 3 s,
+  // so a stage screen shows nothing but the show.
+  const [controls, setControls] = useState(false);
+  const hide = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  useEffect(() => () => clearTimeout(hide.current), []);
+  const reveal = () => {
+    setControls(true);
+    clearTimeout(hide.current);
+    hide.current = setTimeout(() => setControls(false), 3_000);
+  };
+  return (
+    <div
+      className={`tda ${overtime === "pulse" ? "tda-overtime tda-overtime-pulse" : overtime === "tint" ? "tda-overtime" : ""}`}
+      data-controls={controls || undefined}
+      onPointerMove={reveal}
+      onPointerDown={reveal}
+    >
+      <style dangerouslySetInnerHTML={{ __html: TIMER_SCREEN_CSS }} />
+      <header className="tda-head">
+        <div style={{ minWidth: 0 }}>
+          <p className="tda-name">{name}</p>
+          {date ? <p className="tda-date">{date}</p> : null}
+        </div>
+        <div className="tda-right">
+          {badge ? <DisplayBadge badge={badge} /> : null}
+          <time className="tda-clock" suppressHydrationWarning>{clock}</time>
+        </div>
+      </header>
+      {message}
+      {reconnecting ? (
+        <span className="tda-conn" role="status"><WifiOff aria-hidden="true" style={{ width: "1em", height: "1em" }} />{reconnecting}</span>
+      ) : null}
+      {slide}
+      {children}
+      {footer}
+      <button type="button" className="tda-fs" onClick={toggleFullscreen} aria-label={isFullscreen ? "Exit fullscreen" : "Fullscreen"}>
+        {isFullscreen ? <Minimize2 aria-hidden="true" className="h-4 w-4" /> : <Maximize2 aria-hidden="true" className="h-4 w-4" />}
+      </button>
+    </div>
+  );
+}
+
+export function DisplayFooter({ label, title, duration, elapsed }: { label: string; title: string; duration?: string; elapsed?: string }) {
+  return (
+    <footer className="tda-foot">
+      <div className="tda-foot-group">
+        <span className="tda-foot-label">{label}</span>
+        <span className="tda-foot-title">{title}</span>
+        {duration ? <span className="tda-foot-value">{duration}</span> : null}
+      </div>
+      {elapsed ? (
+        <div className="tda-foot-group">
+          <span className="tda-foot-label">Elapsed</span>
+          <span className="tda-foot-strong">{elapsed}</span>
+        </div>
+      ) : null}
+    </footer>
+  );
+}
+
+/** Numeral size: 460 px for MM:SS, 380 px for H:MM:SS, smaller still when a message band is up. */
+export function numeralSize(text: string, band: boolean): string {
+  const long = text.replace(/[^0-9]/g, "").length > 4;
+  return u(band ? (long ? 320 : 380) : long ? 380 : 460);
+}
+
+export function ProgressBar({ percent, color }: { percent: number; color: string }) {
+  return <div className="tda-bar" aria-hidden="true"><span style={{ width: `${Math.min(100, Math.max(0, percent))}%`, background: color }} /></div>;
+}
+
+/** Pre-show, standing by, late, complete, waiting and no show. */
+export function IdleMain({ phase, startLine, autoStart, band }: { phase: IdlePhase; startLine: ReactNode; autoStart: boolean; band: boolean }) {
+  if (phase.kind === "countdown" || phase.kind === "starting") {
+    const remaining = phase.kind === "countdown" ? phase.remainingMs : 0;
+    const step = phase.kind === "countdown" ? phase.step : "final";
+    const text = formatCountdown(remaining, step);
+    const color = step === "final" ? DISPLAY_TOKENS.danger : step === "minute" ? DISPLAY_TOKENS.warn : DISPLAY_TOKENS.ink;
+    const draining = step === "minute" || step === "final";
+    return (
+      <main className="tda-main" key="countdown">
+        <p className="tda-label">Starts in</p>
+        <p className="tda-num" style={{ fontSize: step === "far" ? u(band ? 300 : 380) : numeralSize(text, band), color }} aria-label={`Starts in ${text}`}>{text}</p>
+        {draining ? <ProgressBar percent={finalMinuteFraction(remaining) * 100} color={color} /> : null}
+        {startLine}
+        {autoStart ? <p className="tda-auto"><Zap aria-hidden="true" style={{ width: "0.9em", height: "0.9em" }} />Starts automatically</p> : null}
+      </main>
+    );
+  }
+  if (phase.kind === "late") {
+    const text = formatLate(phase.lateMs);
+    return (
+      <main className="tda-main" key="late">
+        <p className="tda-label">Late by</p>
+        <p className="tda-num" style={{ fontSize: numeralSize(text, band), color: DISPLAY_TOKENS.warn }}>{text}</p>
+        {startLine}
+      </main>
+    );
+  }
+  const words = {
+    "standing-by": ["Standing by", startLine],
+    between: ["Standing by", null],
+    complete: ["Show complete", null],
+    waiting: ["Waiting to start", <p className="tda-sub" key="sub">No start time is set for this show</p>],
+    "no-show": ["No show today", <p className="tda-sub" key="sub">Nothing is scheduled on this display</p>],
+  }[phase.kind] as [string, ReactNode];
+  return (
+    <main className="tda-main" key={phase.kind}>
+      <p className="tda-words">{words[0]}</p>
+      {words[1]}
+    </main>
+  );
+}
+
+export function ConnectingScreen() {
+  return (
+    <div className="tda" style={{ alignItems: "center", justifyContent: "center", gap: 18 }}>
+      <style dangerouslySetInnerHTML={{ __html: TIMER_SCREEN_CSS }} />
+      <CalmDots />
+      <p role="status" style={{ fontSize: uf(30, 16), color: DISPLAY_TOKENS.ink2 }}>Connecting to ShowPilot…</p>
+    </div>
+  );
+}
+
+export function idleBadge(phase: IdlePhase): Badge | null {
+  switch (phase.kind) {
+    case "countdown":
+      return phase.step === "minute" || phase.step === "final" ? { label: "Starting soon", tone: "warn" } : { label: "Pre-show", tone: "neutral" };
+    case "starting": return { label: "Starting soon", tone: "warn" };
+    case "late": return { label: "Late", tone: "warn" };
+    case "complete": return { label: "Complete", tone: "neutral" };
+    case "no-show": return null;
+    default: return { label: "Standing by", tone: "neutral" };
+  }
+}

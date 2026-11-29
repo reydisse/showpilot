@@ -49,7 +49,7 @@ describe("scoped display credentials", () => {
     const token = await signToken({ orgId, orgSlug: orgId, view: "timer", iat: Math.floor(now / 1000) }, secret);
     expect(await authenticateDisplayRequest(env.DB, request(token), orgId, "timer", secret)).toBeNull();
     await env.DB.prepare("INSERT INTO kiosk_token (id, orgId, label, view, token, createdBy) VALUES ('display-kiosk-fixture', ?, 'Fixture', 'timer', ?, 'fixture-owner')").bind(orgId, token).run();
-    expect(await authenticateDisplayRequest(env.DB, request(token), orgId, "timer", secret, now)).toEqual({ orgId, surface: "timer", expiresAt: now + DISPLAY_PASS_LIFETIME_MS });
+    expect(await authenticateDisplayRequest(env.DB, request(token), orgId, "timer", secret, now)).toEqual({ orgId, surface: "timer", kind: "kiosk", expiresAt: now + DISPLAY_PASS_LIFETIME_MS });
     expect(await authenticateDisplayRequest(env.DB, request(token), orgId, "overlay", secret)).toBeNull();
     await env.DB.prepare("UPDATE kiosk_token SET expiresAt = ? WHERE id = 'display-kiosk-fixture' AND orgId = ?").bind(new Date(now - 1000).toISOString(), orgId).run();
     expect(await authenticateDisplayRequest(env.DB, request(token), orgId, "timer", secret)).toBeNull();
