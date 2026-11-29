@@ -161,8 +161,9 @@ await withLocalSmokeFixture(
       assert.match(await carriedCritical.innerText(), /critical · audio/);
       assert.ok(
         await carriedCritical
-          .locator("span[aria-hidden='true']")
-          .evaluate((node) => node.classList.contains("bg-red-500")),
+          .locator("[aria-hidden='true']")
+          .first()
+          .evaluate((node) => (node.getAttribute("class") ?? "").includes("--sa-danger")),
       );
       await page
         .getByText(

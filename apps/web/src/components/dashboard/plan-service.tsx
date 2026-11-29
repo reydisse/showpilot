@@ -1,3 +1,4 @@
+import { tmSecondary } from "./tm-a";
 import { workspaceCopy } from "@showpilot/shared";
 import { useTerms as useWorkspaceTerms } from "@/components/workspace/WorkspaceProvider";
 /**
@@ -45,9 +46,9 @@ export function PlanServiceButton({
       type="button"
       onClick={onToggle}
       aria-expanded={open}
-      className="inline-flex min-h-11 shrink-0 items-center gap-1.5 text-xs px-2.5 py-1.5 rounded border border-board-border/70 text-board-muted hover:text-board-text hover:border-board-border transition-colors"
+      className={`${tmSecondary} h-9`}
     >
-      <CalendarPlus className="w-3.5 h-3.5" />
+      <CalendarPlus className="h-3.5 w-3.5" />
       {workspaceCopy("\n      Plan a service\n    ", workspaceTerms)}
     </button>
   );
@@ -68,7 +69,7 @@ export function PlanServicePanel({
 }) {
   const router = useRouter();
   return (
-    <div className="rounded-lg border border-board-border bg-board-card px-4 py-3 max-w-2xl max-h-[70dvh] overflow-y-auto">
+    <section aria-label="Plan a service" className="max-h-[70dvh] max-w-2xl overflow-y-auto rounded-xl border border-[var(--sa-border)] bg-[var(--sa-surface)] px-5 py-4">
       <ShowCreationForm
         scope={{ orgId, userId, entry: "dashboard-plan" }}
         shows={shows.slice(0, 12)}
@@ -94,6 +95,6 @@ export function PlanServicePanel({
           onClose();
         }}
       />
-    </div>
+    </section>
   );
 }
