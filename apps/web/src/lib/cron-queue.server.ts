@@ -4,8 +4,11 @@ import { backfillCredentialSettings, backfillLegacyCredentialSettings } from "./
 import { backfillScopedTokenDigests } from "./scoped-token-store.server";
 import { backfillLegacyBridgeInstallations } from "./bridge-credentials.server";
 import { withDatabaseTask } from "./request-database.server";
-export interface CronEnv { DB: D1Database; CRON_JOBS: Queue<CronMessage>; EXPO_ACCESS_TOKEN?: string; CREDENTIAL_ENCRYPTION_KEYS?: string; }
-export const CRON_JOBS = ["prune-operational-errors", "check-expo-push-receipts", "create-due-post-show-reminders", "create-due-duty-reminders", "backfill-scoped-token-digests", "backfill-credential-settings", "backfill-device-credentials", "backfill-legacy-bridge-installations"] as const;
+export interface CronEnv {
+  DB: D1Database; CRON_JOBS: Queue<CronMessage>; EXPO_ACCESS_TOKEN?: string; CREDENTIAL_ENCRYPTION_KEYS?: string;
+  RUNDOWN_RELAY?: { getByName(name: string): { fetch(request: Request): Promise<Response> } }; BETTER_AUTH_SECRET?: string;
+}
+export const CRON_JOBS = ["prune-operational-errors", "check-expo-push-receipts", "create-due-post-show-reminders", "create-due-duty-reminders", "backfill-scoped-token-digests", "backfill-credential-settings", "backfill-device-credentials", "backfill-legacy-bridge-installations", "arm-show-auto-starts"] as const;
 export type CronMessage = { job: typeof CRON_JOBS[number] };
 
 export async function runCronJob(job: CronMessage["job"], e: CronEnv): Promise<void> {
@@ -21,6 +24,7 @@ export async function runCronJob(job: CronMessage["job"], e: CronEnv): Promise<v
       return;
     case "backfill-device-credentials": await backfillDeviceCredentials(e.DB, e.CREDENTIAL_ENCRYPTION_KEYS).then(result => { if (result.invalid) throw new Error(`Device credential migration found ${result.invalid} invalid settings rows.`); }); return;
     case "backfill-legacy-bridge-installations": await backfillLegacyBridgeInstallations(e.DB).then(result => { if (result.failed > 0) throw new Error(`Bridge credential migration failed for ${result.failed} installations; ${result.remaining} remain.`); }); return;
+    case "arm-show-auto-starts": await (await import("./show-auto-start.server")).armDueAutoStarts(e); return;
     default: throw new Error(`Unknown cron job: ${job}`);
   }
 }
