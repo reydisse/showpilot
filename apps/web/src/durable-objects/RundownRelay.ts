@@ -13,6 +13,8 @@ import { parseLocalRundownJournal, reconcileLocalRundown } from "@showpilot/shar
 import { applyRundownTransport, parseRundownTransport } from "@showpilot/shared/rundown-transport";
 import { readStoredRundownItems, rundownItemDiffStatements, rundownItemStorageStatements, samePersistedRundownItem, type RundownDatabase, type RundownStatement } from "@/lib/rundown-item-storage.server";
 import { renewSocketReadLease, socketReadLeaseAllows, refreshSocketReadLeases, scheduleSocketReadRefresh } from "@/lib/socket-read-authority.server";
+import { AUTO_START_SETTING_KEY, autoStartDecision, type AutoStartRecord } from "@/lib/show-auto-start";
+import { toIso } from "@/lib/show-auto-start.server";
 import type { RelayPPSlide } from "@/lib/rundown-relay-payload";
 import { DurableObject } from "cloudflare:workers";
 import { displaySocketMayReceive } from "@/lib/display-access.server";
@@ -121,6 +123,9 @@ const DEFAULT_TIMER: TimerState = {
   pausedAt: null,
   mode: "count-down",
 };
+
+/** Durable Object storage key for an armed "Start the show automatically". */
+const AUTO_START_STORAGE_KEY = "show-auto-start";
 
 export class RundownRelay extends DurableObject {
   private state: RundownState = {
@@ -592,6 +597,14 @@ export class RundownRelay extends DurableObject {
         if (!expected) reportRelayError(this.ctx, this.env.DB, this.orgId, "rundown_persistence", error);
         return Response.json({ error: expected ? error.message : "Could not confirm the rundown details. Retry or review the original request." }, { status: 503 });
       }
+    }
+    if (url.pathname === "/internal/arm-auto-start" && request.method === "POST") {
+      if (!this.env.BETTER_AUTH_SECRET || request.headers.get("x-showpilot-internal-secret") !== this.env.BETTER_AUTH_SECRET)
+        return new Response("Unauthorized", { status: 401 });
+      const body = await request.json().catch(() => null) as { showId?: unknown; serviceDate?: unknown } | null;
+      if (!this.orgId || typeof body?.showId !== "string" || typeof body.serviceDate !== "string")
+        return this.targetJson({ error: "Invalid auto-start request." }, { status: 400 });
+      return this.targetJson(await this.armAutoStart(body.showId, body.serviceDate));
     }
     if (url.pathname === "/internal/show-details" && request.method === "POST") {
       if (!this.env.BETTER_AUTH_SECRET || request.headers.get("x-showpilot-internal-secret") !== this.env.BETTER_AUTH_SECRET)
@@ -1449,9 +1462,63 @@ export class RundownRelay extends DurableObject {
       if (userId && attachment.authClaim?.userId !== userId) return null;
       return attachment.writeAccess ? this.socketCanWrite(attachment) : this.socketCanObserve(attachment.authClaim);
     });
-    await scheduleSocketReadRefresh(this.ctx, socket => this.socketNeedsReadLease(socket));
+    const autoStart = await this.ctx.storage.get<AutoStartRecord>(AUTO_START_STORAGE_KEY);
+    await scheduleSocketReadRefresh(this.ctx, socket => this.socketNeedsReadLease(socket), autoStart?.startAt ?? null);
   }
 
-  async alarm(): Promise<void> { await this.refreshReadAuthority(); }
+  async alarm(): Promise<void> {
+    // The single alarm serves read-lease refresh and "Start the show automatically".
+    await this.commands.run(() => this.runDueAutoStart());
+    await this.refreshReadAuthority();
+  }
+
+  /** Cron-armed: remember the show's start so the alarm fires at that instant. */
+  private async armAutoStart(showId: string, serviceDate: string): Promise<{ armed: boolean }> {
+    await this.hydrateFromStorage();
+    if (this.retired || (this.state.showId && this.state.showId !== showId)) return { armed: false };
+    const row = await this.env.DB.prepare("SELECT scheduledStartTime FROM rundown WHERE id = ? AND orgId = ? AND serviceDate = ?")
+      .bind(showId, this.orgId, serviceDate).first<{ scheduledStartTime: string | number | null }>();
+    const startAt = Date.parse(toIso(row?.scheduledStartTime) ?? "");
+    if (!Number.isFinite(startAt) || startAt <= Date.now()) return { armed: false };
+    await this.ctx.storage.put(AUTO_START_STORAGE_KEY, { orgId: this.orgId, showId, serviceDate, startAt } satisfies AutoStartRecord);
+    await this.refreshReadAuthority();
+    return { armed: true };
+  }
+
+  /** At the start time, re-check the setting and the show, then start its first item once. */
+  private async runDueAutoStart(): Promise<void> {
+    const record = await this.ctx.storage.get<AutoStartRecord>(AUTO_START_STORAGE_KEY);
+    if (!record || Date.now() < record.startAt) return;
+    this.orgId ||= record.orgId;
+    if (this.orgId !== record.orgId) { await this.ctx.storage.delete(AUTO_START_STORAGE_KEY); return; }
+    try {
+      await this.hydrateFromStorage();
+      const [setting, show] = await Promise.all([
+        this.env.DB.prepare("SELECT value FROM app_setting WHERE orgId = ? AND key = ?").bind(record.orgId, AUTO_START_SETTING_KEY).first<{ value: string }>(),
+        this.env.DB.prepare("SELECT scheduledStartTime FROM rundown WHERE id = ? AND orgId = ?").bind(record.showId, record.orgId).first<{ scheduledStartTime: string | number | null }>(),
+      ]);
+      const decision = autoStartDecision({
+        record,
+        now: Date.now(),
+        settingOn: setting?.value === "true",
+        currentStart: toIso(show?.scheduledStartTime),
+        relayShowId: this.retired ? "retired" : this.state.showId,
+        currentItemId: this.state.timer.currentItemId,
+        items: this.state.items,
+      });
+      if (decision.kind === "wait") return;
+      if (decision.kind === "rearm") {
+        await this.ctx.storage.put(AUTO_START_STORAGE_KEY, { ...record, startAt: decision.startAt } satisfies AutoStartRecord);
+        return;
+      }
+      // Starts at most once: the record is cleared before the start command runs.
+      await this.ctx.storage.delete(AUTO_START_STORAGE_KEY);
+      if (decision.kind === "start") await this.handleCommand("timer-start", { itemId: decision.itemId }, crypto.randomUUID());
+    } catch (error) {
+      // Fail safe: never retry in a loop. Operators can still start the show.
+      await this.ctx.storage.delete(AUTO_START_STORAGE_KEY).catch(() => {});
+      reportRelayError(this.ctx, this.env.DB, record.orgId, "rundown_persistence", error);
+    }
+  }
 
 }

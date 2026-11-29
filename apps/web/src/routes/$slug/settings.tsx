@@ -1307,6 +1307,15 @@ function ProductionSection({ orgId, slug, getSetting, editSetting, saveSetting, 
               ]} />
             </FieldGroup>
           </div>
+          <div className="mt-5 border-t border-[var(--sa-border)] pt-1">
+            <SettingToggle
+              settingKey="auto-start-show"
+              label="Start the show automatically"
+              description="At a show's scheduled start time, its first item goes live on its own. Shows without a start time, or already live or complete, are never started automatically. Operators can still start early, pause or stop as usual."
+              getSetting={getSetting}
+              saveSetting={saveSetting}
+            />
+          </div>
         </Panel></section>
         <section id="clock" className="scroll-mt-20"><Panel title="Clock">
           <div className="grid gap-4 sm:grid-cols-2">

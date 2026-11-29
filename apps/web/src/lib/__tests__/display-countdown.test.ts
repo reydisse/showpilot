@@ -41,7 +41,9 @@ describe("idle display phases", () => {
   });
 
   it("never shows Late by or Standing by when the show starts automatically", () => {
-    expect(idlePhase({ ...base, autoStart: true, now: startMs + 252_000 })).toEqual({ kind: "starting" });
+    expect(idlePhase({ ...base, autoStart: true, now: startMs + 30_000 })).toEqual({ kind: "starting" });
+    // If the server never started it, the display falls back to the normal rules.
+    expect(idlePhase({ ...base, autoStart: true, now: startMs + 252_000 })).toEqual({ kind: "late", lateMs: 252_000 });
   });
 });
 

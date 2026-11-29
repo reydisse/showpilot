@@ -18,6 +18,8 @@ export type IdlePhase =
 
 /** Lateness is only shown after this grace period, and only to operators. */
 export const LATE_GRACE_MS = 10_000;
+/** Matches the relay's late limit for "Start the show automatically". */
+export const AUTO_START_DISPLAY_WINDOW_MS = 2 * 60_000;
 
 interface IdleInput {
   items: ReadonlyArray<{ type: string; status: string }>;
@@ -38,7 +40,8 @@ export function idlePhase({ items, scheduledStartTime, now, audience, autoStart 
   if (!Number.isFinite(start)) return { kind: "waiting" };
   const remainingMs = start - now;
   if (remainingMs > 0) return { kind: "countdown", remainingMs, step: countdownStep(remainingMs) };
-  if (autoStart) return { kind: "starting" };
+  // The server starts the show within this window; after it, fall back to the normal rules.
+  if (autoStart && remainingMs > -AUTO_START_DISPLAY_WINDOW_MS) return { kind: "starting" };
   if (remainingMs > -LATE_GRACE_MS || audience === "stage") return { kind: "standing-by" };
   return { kind: "late", lateMs: -remainingMs };
 }
