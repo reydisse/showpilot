@@ -31,7 +31,7 @@ async function requireDisplayMember(orgId: string, surface: DisplaySurface) {
 }
 
 type DisplaySessionResult =
-  | { authorized: true; expiresAt: number }
+  | { authorized: true; expiresAt: number; audience: "operator" | "stage" }
   | { authorized: false; reason: "not-found" | "access-denied" };
 
 export const ensureDisplaySession = createServerFn({ method: "POST" })
@@ -58,6 +58,8 @@ export const ensureDisplaySession = createServerFn({ method: "POST" })
     if (authority) {
       if (
         !data.token &&
+        // Only a member pass renews; a kiosk screen must never be renewed into operator mode.
+        authority.kind === "member" &&
         authority.expiresAt - Date.now() < 60_000 &&
         env.KIOSK_SECRET
       ) {
@@ -78,7 +80,7 @@ export const ensureDisplaySession = createServerFn({ method: "POST" })
               (renewed.authority.expiresAt - Date.now()) / 1000,
             ),
           });
-          return { authorized: true, expiresAt: renewed.authority.expiresAt };
+          return { authorized: true, expiresAt: renewed.authority.expiresAt, audience: "operator" };
         } catch {
           /* A shared pass remains valid until its original deadline. */
         }
@@ -91,7 +93,7 @@ export const ensureDisplaySession = createServerFn({ method: "POST" })
           path: "/",
           maxAge: Math.ceil((authority.expiresAt - Date.now()) / 1000),
         });
-      return { authorized: true, expiresAt: authority.expiresAt };
+      return { authorized: true, expiresAt: authority.expiresAt, audience: authority.kind === "member" ? "operator" : "stage" };
     }
     // An explicitly supplied invalid pass must never silently turn into another scope.
     if (data.token) return { authorized: false, reason: "access-denied" };
@@ -113,7 +115,7 @@ export const ensureDisplaySession = createServerFn({ method: "POST" })
       path: "/",
       maxAge: Math.ceil((issued.authority.expiresAt - Date.now()) / 1000),
     });
-    return { authorized: true, expiresAt: issued.authority.expiresAt };
+    return { authorized: true, expiresAt: issued.authority.expiresAt, audience: "operator" };
   });
 
 export const createDisplayLink = createServerFn({ method: "POST" })

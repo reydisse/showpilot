@@ -310,6 +310,11 @@ export interface DisplaySettingsBySlug {
   activeServiceDate: string;
   activeShowId: string;
   rundownServiceDate: string;
+  /** Production Defaults: the server starts the first item at the scheduled start. */
+  autoStartShow: boolean;
+  /** The active show's name and scheduled start (ISO), for a display opened before the relay knows them. */
+  activeShowName: string;
+  activeShowStartTime: string | null;
 }
 
 export const getDisplaySettingsBySlug = createServerFn({ method: "GET" })
@@ -329,6 +334,9 @@ export const getDisplaySettingsBySlug = createServerFn({ method: "GET" })
         activeServiceDate: "",
         activeShowId: "",
         rundownServiceDate: getTodayDateString(),
+        autoStartShow: false,
+        activeShowName: "",
+        activeShowStartTime: null,
       };
     }
 
@@ -337,7 +345,7 @@ export const getDisplaySettingsBySlug = createServerFn({ method: "GET" })
       readRoutedSettingRows(getD1(), org.id, [
         CONFIDENCE_LAYOUT_KEY, "clock-format", "timezone-display", "org-timezone",
         "overtime-behavior", "default-timer-mode", "default-countdown-minutes",
-        "active-service-date", "active-show-id",
+        "active-service-date", "active-show-id", "auto-start-show",
       ]),
       prisma.rundown.findMany({
         where: { orgId: org.id },
@@ -346,7 +354,7 @@ export const getDisplaySettingsBySlug = createServerFn({ method: "GET" })
           { scheduledStartTime: "asc" },
           { createdAt: "asc" },
         ],
-        select: { id: true, serviceDate: true },
+        select: { id: true, serviceDate: true, name: true, scheduledStartTime: true },
       }),
     ]);
 
@@ -371,6 +379,9 @@ export const getDisplaySettingsBySlug = createServerFn({ method: "GET" })
       activeServiceDate: map["active-service-date"] || "",
       activeShowId: selectedShow?.id ?? "",
       rundownServiceDate: selectedShow?.serviceDate ?? today,
+      autoStartShow: map["auto-start-show"] === "true",
+      activeShowName: selectedShow?.name ?? "",
+      activeShowStartTime: selectedShow?.scheduledStartTime?.toISOString() ?? null,
     };
   });
 

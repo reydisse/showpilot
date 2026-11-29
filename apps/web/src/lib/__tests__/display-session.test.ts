@@ -43,7 +43,7 @@ describe("display session establishment", () => {
         headers: { cookie: `${displayCookieName("org-1", "overlay")}=${token}` },
       });
       expect(await authenticateDisplayRequest(env.DB, request, "org-1", "overlay", mocks.secret, result.expiresAt - 1)).toEqual({
-        orgId: "org-1", surface: "overlay", expiresAt: result.expiresAt,
+        orgId: "org-1", surface: "overlay", expiresAt: result.expiresAt, kind: "member",
       });
       expect(await authenticateDisplayRequest(env.DB, request, "org-1", "overlay", mocks.secret, result.expiresAt)).toBeNull();
     } finally {
@@ -59,7 +59,7 @@ describe("display session establishment", () => {
   it("exchanges a valid shared pass without a member session and rejects a pass for another surface", async () => {
     mocks.permission.mockRejectedValue(new Error("Unauthorized"));
     const issued = await issueDisplayPass("org-1", "timer", mocks.secret);
-    expect(await ensureDisplaySession({ data: { orgSlug: "venue", surface: "timer", token: issued.token } })).toEqual({ authorized: true, expiresAt: issued.authority.expiresAt });
+    expect(await ensureDisplaySession({ data: { orgSlug: "venue", surface: "timer", token: issued.token } })).toEqual({ authorized: true, expiresAt: issued.authority.expiresAt, audience: "operator" });
     expect(mocks.permission).not.toHaveBeenCalled();
     mocks.cookie.mockClear();
     expect(await ensureDisplaySession({ data: { orgSlug: "venue", surface: "overlay", token: issued.token } })).toEqual({ authorized: false, reason: "access-denied" });
@@ -77,7 +77,7 @@ describe("display session establishment", () => {
     const old = await issueDisplayPass("org-1", "timer", mocks.secret, Date.now() - DISPLAY_PASS_LIFETIME_MS + 30_000);
     mocks.request.mockReturnValue(new Request("https://app.example/_serverFn/fixture", { headers: { cookie: `${displayCookieName("org-1", "timer")}=${old.token}` } }));
     mocks.permission.mockRejectedValue(new Error("Unauthorized"));
-    expect(await ensureDisplaySession({ data: { orgSlug: "venue", surface: "timer" } })).toEqual({ authorized: true, expiresAt: old.authority.expiresAt });
+    expect(await ensureDisplaySession({ data: { orgSlug: "venue", surface: "timer" } })).toEqual({ authorized: true, expiresAt: old.authority.expiresAt, audience: "operator" });
     expect(mocks.cookie).not.toHaveBeenCalled();
     mocks.permission.mockResolvedValue({ user: { id: "owner" } });
     const renewed = await ensureDisplaySession({ data: { orgSlug: "venue", surface: "timer" } });

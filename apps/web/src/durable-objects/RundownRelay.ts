@@ -1400,6 +1400,8 @@ export class RundownRelay extends DurableObject {
     return projectRundownDisplayState({
       serviceDate: this.state.serviceDate ?? null,
       showId: this.state.showId ?? null,
+      serviceName: this.state.serviceName,
+      scheduledStartTime: this.state.scheduledStartTime,
       initialized: this.state.initialized,
       revision: this.state.revision,
       items: this.state.items,

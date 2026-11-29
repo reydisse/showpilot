@@ -106,7 +106,7 @@ function AccessTokensTab({ orgId, slug }: { orgId: string; slug: string }) {
       const displayUrl =
         created.view === "timer" || created.view === "overlay"
           ? new URL(
-              `/${created.view}/${encodeURIComponent(slug)}?${new URLSearchParams({ kioskToken: created.token, ...(created.view === "timer" ? { view: "stage" } : {}) })}`,
+              `/${created.view}/${encodeURIComponent(slug)}?${new URLSearchParams({ kioskToken: created.token })}`,
               window.location.origin,
             ).href
           : undefined;
@@ -187,7 +187,7 @@ function AccessTokensTab({ orgId, slug }: { orgId: string; slug: string }) {
         </button>
       </div>
       <p className="text-xs leading-[1.5] text-[var(--sa-ink-3)]">
-        Stage and overlay tokens include a browser display link. Lobby app tokens connect the lobby display software. Expiry is 30, 90 or 365 days, or never, and is chosen at creation.
+        Stage tokens open the stage screen: time, item, next item and messages. Overlay tokens include a browser display link. Lobby app tokens connect the lobby display software. Expiry is 30, 90 or 365 days, or never, and is chosen at creation.
       </p>
       <ReadFailureNotice error={tokenRead.error} refreshing={tokenRead.refreshing} retry={tokenRead.retry} label="Retry kiosk tokens" />
       {loading ? (

@@ -2,7 +2,8 @@ import { findScopedToken, scopedTokenIsActive, scopedTokenExpiry } from "./scope
 import { signToken, verifyToken } from "./kiosk-token";
 
 export type DisplaySurface = "timer" | "overlay";
-export interface DisplayAuthority { orgId: string; surface: DisplaySurface; expiresAt: number }
+/** "member": a pass issued to a signed-in member. "kiosk": a shared kiosk token for a stage screen. */
+export interface DisplayAuthority { orgId: string; surface: DisplaySurface; expiresAt: number; kind: "member" | "kiosk" }
 export const DISPLAY_PASS_LIFETIME_MS = 8 * 60 * 60_000;
 const purpose = "showpilot-display-v1";
 
@@ -17,7 +18,7 @@ export async function issueDisplayPass(orgId: string, surface: DisplaySurface, s
   const iat = Math.floor(now / 1000);
   const exp = iat + DISPLAY_PASS_LIFETIME_MS / 1000;
   const token = await signToken({ purpose, orgId, surface, iat, exp, nonce: crypto.randomUUID() }, secret);
-  return { token, authority: { orgId, surface, expiresAt: exp * 1000 } };
+  return { token, authority: { orgId, surface, expiresAt: exp * 1000, kind: "member" as const } };
 }
 
 function cookieValue(request: Request, name: string): string | null {
@@ -49,7 +50,7 @@ export async function authenticateDisplayRequest(
       || !Number.isSafeInteger(payload.exp) || !Number.isSafeInteger(payload.iat)
       || payload.iat * 1000 > now || payload.exp * 1000 <= now
       || payload.exp <= payload.iat || (payload.exp - payload.iat) * 1000 > DISPLAY_PASS_LIFETIME_MS) return null;
-    return { orgId, surface, expiresAt: payload.exp * 1000 };
+    return { orgId, surface, expiresAt: payload.exp * 1000, kind: "member" };
   }
   // Existing kiosk tokens are signed, view-scoped, and revocable in D1.
   if (payload.purpose !== undefined || payload.view !== surface) return null;
@@ -57,7 +58,7 @@ export async function authenticateDisplayRequest(
   const row = await findScopedToken(db, "kiosk", orgId, token);
   if (!scopedTokenIsActive(row, now) || row.view !== surface) return null;
   const rowExpiry = scopedTokenExpiry(row.expiresAt);
-  return { orgId, surface, expiresAt: Math.min(now + DISPLAY_PASS_LIFETIME_MS, rowExpiry, typeof payload.exp === "number" ? payload.exp * 1000 : Infinity) };
+  return { orgId, surface, kind: "kiosk", expiresAt: Math.min(now + DISPLAY_PASS_LIFETIME_MS, rowExpiry, typeof payload.exp === "number" ? payload.exp * 1000 : Infinity) };
 }
 
 export async function requireDisplayAccess(db: D1Database, request: Request, orgId: string, surface: DisplaySurface, secret: string | undefined) {
