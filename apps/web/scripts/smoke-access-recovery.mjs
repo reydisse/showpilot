@@ -47,7 +47,7 @@ await withLocalSmokeFixture(async ({ origin, orgId, operatorCookie, stopServer, 
     for (const [width,height] of [[320,780],[768,1024],[1440,1000]]) {
       await page("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 1, mobile: false });
       await check(width < 1024 ? "!!document.querySelector('button[aria-label=\"Open menu\"]')&&!document.querySelector('aside[aria-hidden=\"false\"]')" : "!document.querySelector('button[aria-label=\"Open menu\"]')", `responsive navigation ${width}`);
-      await check(`(()=>{const nodes=[...document.querySelectorAll('[role=tabpanel]:not([hidden]) button,[role=tabpanel]:not([hidden]) select,[role=tabpanel]:not([hidden]) input:not([type=radio]):not([type=checkbox])')].filter(n=>n.getBoundingClientRect().height>0);return nodes.length>=6&&nodes.every(n=>{const b=n.getBoundingClientRect();return b.height>=44&&b.width>=44&&b.left>=0&&b.right<=innerWidth;})&&document.documentElement.scrollWidth<=innerWidth+1;})()`, `access controls ${width}`);
+      await check(`(()=>{const nodes=[...document.querySelectorAll('[role=tabpanel]:not([hidden]) button,[role=tabpanel]:not([hidden]) select,[role=tabpanel]:not([hidden]) input:not([type=radio]):not([type=checkbox])')].filter(n=>n.getBoundingClientRect().height>0);return nodes.length>=6&&nodes.every(n=>{const b=n.getBoundingClientRect();return b.height>=(innerWidth<1024?44:24)&&b.width>=(innerWidth<1024?44:24)&&b.left>=0&&b.right<=innerWidth;})&&document.documentElement.scrollWidth<=innerWidth+1;})()`, `access controls ${width}`);
       if(width===320) await writeFile("/tmp/showpilot-access-recovery-320.png",Buffer.from((await page("Page.captureScreenshot",{format:"png"})).data,"base64"));
     }
     await click("Close grant form");

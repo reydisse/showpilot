@@ -22,7 +22,7 @@ await withLocalSmokeFixture(async ({ origin, orgId, operatorCookie, stopServer, 
       console.log(JSON.stringify({ label, body: await evaluate("document.body?.innerText"), errors: await evaluate("window.teamErrors") }));
       await writeFile("/tmp/showpilot-team-recovery-failure.png", Buffer.from((await page("Page.captureScreenshot", { format: "png" })).data, "base64")); throw error;
     });
-    const button = name => `[...([...document.querySelectorAll('[role=dialog]')].at(-1)??document).querySelectorAll('button,a')].find(n=>(n.textContent.trim()===${JSON.stringify(name)}||n.getAttribute('aria-label')===${JSON.stringify(name)})&&n.getBoundingClientRect().height>0&&!n.disabled)`;
+    const button = name => `[...([...document.querySelectorAll('[role=dialog]')].at(-1)??document).querySelectorAll('button,a,[role=menuitem]')].find(n=>(n.textContent.trim()===${JSON.stringify(name)}||n.getAttribute('aria-label')===${JSON.stringify(name)})&&n.getBoundingClientRect().height>0&&!n.disabled)`;
     const click = async name => {
       const point = await check(`(async()=>{const n=${button(name)};if(!n||!Object.keys(n).some(k=>k.startsWith('__reactProps'))||n.closest('[role=dialog]')?.getAnimations().some(a=>a.playState==='running'))return null;n.scrollIntoView({block:'center'});await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));const b=n.getBoundingClientRect(),x=b.x+b.width/2,y=b.y+b.height/2;return !n.disabled&&n.contains(document.elementFromPoint(x,y))?{x,y}:null;})()`, name);
       await page("Input.dispatchMouseEvent", { type: "mousePressed", ...point, button: "left", clickCount: 1 }); await page("Input.dispatchMouseEvent", { type: "mouseReleased", ...point, button: "left", clickCount: 1 });
@@ -41,13 +41,13 @@ await withLocalSmokeFixture(async ({ origin, orgId, operatorCookie, stopServer, 
     };
     const tab = async label => { await evaluate(`(()=>{const n=[...document.querySelectorAll('[role=tab]')].find(n=>n.textContent.includes(${JSON.stringify(label)}));n.focus();})()`); await key("Enter", "Enter", 13); await check(`document.querySelector('[role=tab][aria-selected=true]')?.textContent.includes(${JSON.stringify(label)})`, `${label} selected`); };
     await page("Emulation.setDeviceMetricsOverride", { width: 1440, height: 1000, deviceScaleFactor: 1, mobile: false });
-    await page("Page.navigate", { url: `${origin}/${orgId}/team` });
+    await page("Page.navigate", { url: `${origin}/${orgId}/team?tab=members` });
     await check("!!document.querySelector('[role=tablist]')", "Team rendered"); await ready();
     for (const [width, height] of [[320,780],[768,1024],[1440,1000]]) {
       await page("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 1, mobile: false });
       await check(width < 1024 ? "!!document.querySelector('button[aria-label=\"Open menu\"]')&&!document.querySelector('aside[aria-hidden=\"false\"]')" : "!document.querySelector('button[aria-label=\"Open menu\"]')", `responsive navigation ${width}`);
       await ready();
-      await check(`(()=>{const nodes=[...document.querySelectorAll('[role=tabpanel]:not([hidden]) button,[role=tabpanel]:not([hidden]) select')].filter(n=>n.getBoundingClientRect().height>0);return nodes.length>=4&&nodes.every(n=>{const b=n.getBoundingClientRect();return !n.disabled&&b.height>=44&&b.width>=44&&b.left>=0&&b.right<=innerWidth;})&&document.documentElement.scrollWidth<=innerWidth+1;})()`, `member controls ${width}`);
+      await check(`(()=>{const nodes=[...document.querySelectorAll('[role=tabpanel]:not([hidden]) button,[role=tabpanel]:not([hidden]) select')].filter(n=>n.getBoundingClientRect().height>0);return nodes.length>=4&&nodes.every(n=>{const b=n.getBoundingClientRect();return !n.disabled&&b.height>=(innerWidth<1024?44:24)&&b.width>=(innerWidth<1024?44:24)&&b.left>=0&&b.right<=innerWidth;})&&document.documentElement.scrollWidth<=innerWidth+1;})()`, `member controls ${width}`);
       if (width === 320) await writeFile("/tmp/showpilot-team-recovery-320.png", Buffer.from((await page("Page.captureScreenshot", { format: "png" })).data, "base64"));
     }
     await hold("updateMemberRole"); await selectRole("tm");
@@ -77,7 +77,7 @@ await withLocalSmokeFixture(async ({ origin, orgId, operatorCookie, stopServer, 
     await key("Escape", "Escape", 27); await ready(); assert.equal(await evaluate("window.teamRequests.filter(r=>r.kind==='closeContentReport').length"), 0);
     await click("Mark resolved"); await click("Resolve report"); await retry("closeContentReport");
     await check("document.body.innerText.includes('No open content reports')", "report closes after confirmation");
-    await tab("Workspace members"); await hold("removeMember"); await click("Remove Second fixture operator"); await click("Remove member"); await retry("removeMember");
+    await tab("Workspace members"); await hold("removeMember"); await click("Actions for Second fixture operator"); await click("Remove Second fixture operator"); await click("Remove member"); await retry("removeMember");
     await check("!document.body.innerText.includes('Second fixture operator')", "removed membership stays removed");
     assert.deepEqual(await evaluate("window.teamErrors"), []);
   });

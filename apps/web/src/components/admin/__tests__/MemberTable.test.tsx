@@ -46,12 +46,12 @@ describe("MemberTable icon actions", () => {
       />,
     );
 
-    expect(
-      screen.getByRole("button", { name: "Edit Mobile QA" }),
-    ).toBeInstanceOf(HTMLButtonElement);
-    expect(
-      screen.getByRole("button", { name: "Remove Mobile QA" }),
-    ).toBeInstanceOf(HTMLButtonElement);
+    fireEvent.pointerDown(
+      screen.getByRole("button", { name: "Actions for Mobile QA" }),
+      { button: 0, ctrlKey: false, pointerType: "mouse" },
+    );
+    expect(screen.getByRole("menuitem", { name: "Edit Mobile QA" })).toBeTruthy();
+    expect(screen.getByRole("menuitem", { name: "Remove Mobile QA" })).toBeTruthy();
   });
 
   it("labels the icon that clears a crew search", () => {

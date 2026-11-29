@@ -1,6 +1,7 @@
 import { plainFailure } from "@showpilot/shared/ui-feedback";
 import { workspaceCopy } from "@showpilot/shared";
 import { useTerms as useWorkspaceTerms } from "@/components/workspace/WorkspaceProvider";
+import type React from "react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   Check,
@@ -25,6 +26,7 @@ import { ROLE_META, normalizeRole } from "@/lib/permissions";
 import { getPortableAvatarUrl } from "@/lib/avatar-image";
 
 import { useConfirmDialog } from "@/components/ui/confirm-dialog";
+import { tmEyebrow, tmPrimary, tmSecondary } from "@/components/dashboard/tm-a";
 import {
   grantAccessSchema,
   accessWriteResultSchema,
@@ -71,11 +73,14 @@ export function AccessManagementTab({
   disabled,
   change,
   onDirtyChange,
+  intro,
 }: AccessSnapshot & {
   orgId: string;
   disabled: boolean;
   change: (change: AccessChange) => void;
   onDirtyChange: (dirty: boolean) => void;
+  /** One-line description shown beside the Grant access button. */
+  intro?: React.ReactNode;
 }) {
   const workspaceTerms = useWorkspaceTerms();
   const { confirm, ConfirmDialogEl } = useConfirmDialog();
@@ -210,12 +215,26 @@ export function AccessManagementTab({
   if (!authority.canManage) return null;
 
   return (
-    <div className="space-y-5">
+    <div className="flex flex-col gap-4">
+      <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
+        {intro ? <p className="min-w-0 flex-1 basis-[18rem] text-[13px] leading-[1.55] text-[var(--sa-ink-2)]">{intro}</p> : <span />}
+        {!showGrantForm ? (
+        <button
+          ref={grantButton}
+          onClick={openForm}
+          disabled={disabled || eligibleMembers.length === 0}
+          className={tmPrimary}
+        >
+          <KeyRound className="h-3.5 w-3.5" />
+          {hasDraft ? "Resume access draft" : "Grant access"}
+        </button>
+        ) : null}
+      </div>
       {ConfirmDialogEl}
       {resultMessage && notices.length === 0 && (
         <p
           role="status"
-          className="rounded-lg border border-board-border p-3 text-sm text-board-text"
+          className="rounded-lg border border-[var(--sa-border)] px-3.5 py-2.5 text-[13px] text-board-text"
         >
           {resultMessage}
         </p>
@@ -223,7 +242,7 @@ export function AccessManagementTab({
       {notices.length > 0 && (
         <section
           aria-label="Pending access notifications"
-          className="space-y-2 rounded-xl border border-amber-500/30 p-3"
+          className="space-y-2 rounded-xl border border-[var(--sa-warn)]/30 bg-[var(--sa-warn)]/[0.06] p-3"
         >
           <h3 className="text-sm font-medium text-board-text">
             Access saved, member notifications pending
@@ -239,7 +258,7 @@ export function AccessManagementTab({
               <button
                 type="button"
                 disabled={disabled}
-                className="min-h-11 rounded-lg border border-board-border px-3 text-sm focus-visible:ring-2 focus-visible:ring-fire-500 disabled:opacity-40"
+                className={tmSecondary}
                 onClick={() =>
                   change({
                     label: "Retry access notification",
@@ -260,9 +279,9 @@ export function AccessManagementTab({
           ))}
         </section>
       )}
-      <div className="rounded-xl border border-cyan-500/20 bg-cyan-500/5 p-4">
-        <div className="flex items-start gap-3">
-          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-cyan-500/15 text-cyan-300">
+      <div className="rounded-xl border border-[var(--sa-border)] bg-[var(--sa-surface)] px-4 py-3.5">
+        <div className="flex items-center gap-3">
+          <div aria-hidden="true" className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-[var(--sa-border-strong)] text-[var(--sa-ink-2)]">
             {authority.kind === "permanent" ? (
               <ShieldCheck className="h-4 w-4" />
             ) : (
@@ -270,12 +289,12 @@ export function AccessManagementTab({
             )}
           </div>
           <div className="min-w-0">
-            <h2 className="text-sm font-semibold text-board-text">
+            <h2 className="text-[13px] font-semibold text-board-text">
               {authority.kind === "permanent"
                 ? "Permanent access authority"
                 : "On-duty TM authority"}
             </h2>
-            <p className="mt-1 text-xs leading-relaxed text-board-muted">
+            <p className="mt-0.5 text-xs leading-relaxed text-[var(--sa-ink-2)]">
               {authority.kind === "permanent"
                 ? "Owners and Admins can grant weekly or ongoing operational access at any time."
                 : `You can grant and revoke operational access for this duty week: ${dutyWeekLabel(authority)}.`}
@@ -287,7 +306,7 @@ export function AccessManagementTab({
       {error ? (
         <div
           role="alert"
-          className="rounded-lg border border-red-500/20 bg-red-500/10 px-3 py-2 text-xs text-red-300"
+          className="rounded-lg border border-[var(--sa-danger)]/30 bg-[var(--sa-danger)]/[0.06] px-3 py-2 text-[13px] text-[var(--sa-danger)]"
         >
           {plainFailure(error)}
         </div>
@@ -296,21 +315,21 @@ export function AccessManagementTab({
       {showGrantForm ? (
         <form
           onSubmit={submitGrant}
-          className="space-y-4 rounded-xl border border-board-border bg-board-card p-4"
+          className="space-y-4 rounded-xl border border-[var(--sa-border-strong)] bg-[var(--sa-surface)] p-4"
         >
           <div className="flex items-center justify-between gap-3">
             <div>
-              <h3 className="text-sm font-semibold text-board-text">
+              <h3 className="text-[15px] font-semibold text-board-text">
                 Grant operational access
               </h3>
-              <p className="mt-0.5 text-xs text-board-muted">
+              <p className="mt-0.5 text-xs text-[var(--sa-ink-2)]">
                 The member keeps their base role.
               </p>
             </div>
             <button
               type="button"
               onClick={closeForm}
-              className="min-h-11 min-w-11 rounded-lg p-2 text-board-muted focus-visible:ring-2 focus-visible:ring-fire-500 hover:bg-board-border hover:text-board-text"
+              className="flex h-8 w-8 items-center justify-center rounded-md text-[var(--sa-ink-3)] hover:bg-[var(--sa-surface-2)] hover:text-board-text focus-visible:ring-2 focus-visible:ring-fire-500 max-lg:h-11 max-lg:w-11"
               aria-label="Close grant form"
             >
               <X className="h-4 w-4" />
@@ -329,13 +348,13 @@ export function AccessManagementTab({
               </p>
             )}
             <div className="grid gap-4 sm:grid-cols-2">
-              <label className="space-y-1.5 text-xs font-medium text-board-muted">
+              <label className="space-y-1.5 text-[13px] font-medium text-board-text">
                 Member
                 <span className="relative block">
                   <select
                     value={userId}
                     onChange={(event) => setUserId(event.target.value)}
-                    className="w-full appearance-none rounded-lg border border-board-border bg-board-bg px-3 py-2.5 pr-9 text-sm text-board-text min-h-11 outline-none focus-visible:ring-2 focus-visible:ring-fire-500"
+                    className="h-9 w-full appearance-none rounded-lg border border-[var(--sa-border-strong)] bg-board-bg px-3 pr-9 text-[13px] font-normal text-board-text outline-none focus-visible:ring-2 focus-visible:ring-fire-500 max-lg:h-11"
                   >
                     {eligibleMembers.map((member) => (
                       <option key={member.userId} value={member.userId}>
@@ -345,17 +364,17 @@ export function AccessManagementTab({
                       </option>
                     ))}
                   </select>
-                  <ChevronDown className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-board-muted" />
+                  <ChevronDown className="pointer-events-none absolute right-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[var(--sa-ink-3)]" />
                 </span>
               </label>
 
-              <label className="space-y-1.5 text-xs font-medium text-board-muted">
+              <label className="space-y-1.5 text-[13px] font-medium text-board-text">
                 Capability
                 <span className="relative block">
                   <select
                     value={capability}
                     onChange={(event) => setCapability(event.target.value)}
-                    className="w-full appearance-none rounded-lg border border-board-border bg-board-bg px-3 py-2.5 pr-9 text-sm text-board-text min-h-11 outline-none focus-visible:ring-2 focus-visible:ring-fire-500"
+                    className="h-9 w-full appearance-none rounded-lg border border-[var(--sa-border-strong)] bg-board-bg px-3 pr-9 text-[13px] font-normal text-board-text outline-none focus-visible:ring-2 focus-visible:ring-fire-500 max-lg:h-11"
                   >
                     {ACCESS_CAPABILITIES.map((item) => (
                       <option key={item.id} value={item.id}>
@@ -364,20 +383,20 @@ export function AccessManagementTab({
                     ))}
                     <option value="custom">Custom permissions…</option>
                   </select>
-                  <ChevronDown className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-board-muted" />
+                  <ChevronDown className="pointer-events-none absolute right-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[var(--sa-ink-3)]" />
                 </span>
               </label>
             </div>
 
-            <p className="rounded-lg bg-board-bg px-3 py-2 text-xs leading-relaxed text-board-muted">
+            <p className="rounded-lg bg-[var(--sa-surface-2)] px-3 py-2 text-xs leading-relaxed text-[var(--sa-ink-2)]">
               {capability === "custom"
                 ? "Choose only the controls this person needs."
                 : getAccessCapability(capability)?.description}
             </p>
 
             {capability === "custom" ? (
-              <fieldset className="rounded-xl border border-board-border bg-board-bg/40 p-3">
-                <legend className="px-1 text-xs font-medium text-board-muted">
+              <fieldset className="rounded-lg border border-[var(--sa-border)] p-3">
+                <legend className="px-1 text-[13px] font-medium text-board-text">
                   Individual permissions
                 </legend>
                 <div className="mt-2 grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
@@ -390,7 +409,7 @@ export function AccessManagementTab({
                     return (
                       <label
                         key={permission}
-                        className={`flex min-h-11 cursor-pointer items-center gap-2 rounded-lg border px-3 py-2 text-xs capitalize ${checked ? "border-fire-500/45 bg-fire-500/10 text-board-text" : "border-board-border text-board-muted"}`}
+                        className={`flex min-h-9 cursor-pointer items-center gap-2 rounded-lg border px-3 py-1.5 text-[13px] capitalize max-lg:min-h-11 ${checked ? "border-board-text/50 bg-[var(--sa-surface-2)] text-board-text" : "border-[var(--sa-border-strong)] text-[var(--sa-ink-2)]"}`}
                       >
                         <input
                           type="checkbox"
@@ -414,7 +433,7 @@ export function AccessManagementTab({
 
             {authority.kind === "permanent" ? (
               <fieldset className="space-y-2">
-                <legend className="text-xs font-medium text-board-muted">
+                <legend className="text-[13px] font-medium text-board-text">
                   Duration
                 </legend>
                 <div className="grid gap-2 sm:grid-cols-2">
@@ -429,7 +448,7 @@ export function AccessManagementTab({
                   ).map(([value, label]) => (
                     <label
                       key={value}
-                      className={`flex min-h-[44px] cursor-pointer items-center gap-2 rounded-lg border px-3 py-2 text-xs ${duration === value ? "border-fire-500/45 bg-fire-500/10 text-board-text" : "border-board-border text-board-muted"}`}
+                      className={`flex min-h-10 cursor-pointer items-center gap-2 rounded-lg border px-3 py-2 text-[13px] max-lg:min-h-11 ${duration === value ? "border-board-text/50 bg-[var(--sa-surface-2)] text-board-text" : "border-[var(--sa-border-strong)] text-[var(--sa-ink-2)]"}`}
                     >
                       <input
                         type="radio"
@@ -446,9 +465,9 @@ export function AccessManagementTab({
               </fieldset>
             ) : null}
 
-            <label className="block space-y-1.5 text-xs font-medium text-board-muted">
+            <label className="block space-y-1.5 text-[13px] font-medium text-board-text">
               Reason{" "}
-              <span className="font-normal text-board-muted/60">
+              <span className="font-normal text-[var(--sa-ink-3)]">
                 (optional)
               </span>
               <input
@@ -459,7 +478,7 @@ export function AccessManagementTab({
                   "e.g. Covering rundown for Sunday service",
                   workspaceTerms,
                 )}
-                className="w-full rounded-lg border border-board-border bg-board-bg px-3 py-2.5 text-sm text-board-text placeholder:text-board-muted/50 min-h-11 outline-none focus-visible:ring-2 focus-visible:ring-fire-500"
+                className="h-9 w-full rounded-lg border border-[var(--sa-border-strong)] bg-board-bg px-3 text-[13px] font-normal text-board-text outline-none placeholder:text-[var(--sa-ink-3)] focus-visible:ring-2 focus-visible:ring-fire-500 max-lg:h-11"
               />
             </label>
 
@@ -467,14 +486,14 @@ export function AccessManagementTab({
               <button
                 type="button"
                 onClick={() => void discard()}
-                className="min-h-11 rounded-lg px-4 text-sm text-red-300 focus-visible:ring-2 focus-visible:ring-fire-500"
+                className="inline-flex h-8 items-center rounded-lg px-3 text-[13px] font-medium text-[var(--sa-danger)] hover:bg-[var(--sa-danger)]/10 max-lg:h-11"
               >
                 Discard draft
               </button>
               <button
                 type="button"
                 onClick={closeForm}
-                className="min-h-11 rounded-lg px-4 text-xs font-medium text-board-muted hover:bg-board-border/50 hover:text-board-text"
+                className={tmSecondary}
               >
                 Keep draft
               </button>
@@ -485,31 +504,21 @@ export function AccessManagementTab({
                   !userId ||
                   (capability === "custom" && customPermissions.length === 0)
                 }
-                className="min-h-11 rounded-lg bg-gradient-to-br from-amber-400 to-amber-600 px-4 text-xs font-semibold text-black disabled:opacity-50"
+                className={tmPrimary}
               >
                 Grant access
               </button>
             </div>
           </fieldset>
         </form>
-      ) : (
-        <button
-          ref={grantButton}
-          onClick={openForm}
-          disabled={disabled || eligibleMembers.length === 0}
-          className="inline-flex min-h-[44px] items-center gap-2 rounded-xl bg-gradient-to-br from-amber-400 to-amber-600 px-4 text-sm font-semibold text-black transition hover:shadow-lg hover:shadow-amber-500/20 disabled:opacity-50"
-        >
-          <KeyRound className="h-4 w-4" />
-          {hasDraft ? "Resume access draft" : "Grant access"}
-        </button>
-      )}
+      ) : null}
 
       <div>
         <div className="mb-3 flex items-center justify-between gap-3">
-          <h3 className="text-xs font-medium uppercase tracking-widest text-board-muted">
+          <h3 className={tmEyebrow}>
             Active grants
           </h3>
-          <span className="text-xs tabular-nums text-board-muted">
+          <span className="text-xs tabular-nums text-[var(--sa-ink-3)]">
             {grants.length}
           </span>
         </div>
@@ -522,10 +531,10 @@ export function AccessManagementTab({
             return (
               <div
                 key={member.userId}
-                className="rounded-xl border border-board-border bg-board-card p-3"
+                className="overflow-hidden rounded-xl border border-[var(--sa-border)] bg-[var(--sa-surface)]"
               >
-                <div className="flex items-center gap-3">
-                  <div className="flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-full bg-board-border text-sm font-semibold text-fire-400">
+                <div className="flex items-center gap-3 px-4 py-3">
+                  <div className="flex h-8 w-8 shrink-0 items-center justify-center overflow-hidden rounded-full bg-[var(--sa-surface-3)] text-[11px] font-semibold text-[var(--sa-ink-2)]">
                     {avatarUrl ? (
                       <img
                         src={avatarUrl}
@@ -537,41 +546,41 @@ export function AccessManagementTab({
                     )}
                   </div>
                   <div className="min-w-0">
-                    <p className="truncate text-sm font-medium text-board-text">
+                    <p className="truncate text-[13px] font-semibold text-board-text">
                       {member.user.name}
                     </p>
-                    <p className="truncate text-xs text-board-muted">
+                    <p className="truncate text-xs text-[var(--sa-ink-2)]">
                       {member.user.email}
                     </p>
                   </div>
                 </div>
 
-                <div className="mt-3 space-y-2">
+                <div>
                   {memberGrants.map((grant) => {
                     const definition = getAccessCapability(grant.capability);
                     return (
                       <div
                         key={grant.id}
-                        className="flex flex-col gap-2 rounded-lg border border-board-border/70 bg-board-bg/60 px-3 py-2.5 sm:flex-row sm:items-center"
+                        className="flex flex-col gap-2 border-t border-[var(--sa-border)] py-2.5 pl-[60px] pr-4 sm:flex-row sm:items-center max-sm:pl-4"
                       >
                         <div className="min-w-0 flex-1">
                           <div className="flex items-center gap-2">
-                            <Check className="h-3.5 w-3.5 shrink-0 text-emerald-400" />
-                            <p className="truncate text-xs font-medium text-board-text">
+                            <Check aria-hidden="true" className="h-3.5 w-3.5 shrink-0 text-[var(--sa-ok)]" />
+                            <p className="truncate text-[13px] font-semibold text-board-text">
                               {definition?.label ??
                                 (grant.capability === "custom"
                                   ? "Custom operational access"
                                   : grant.capability)}
                             </p>
                           </div>
-                          <p className="mt-1 text-xs text-board-muted">
+                          <p className="mt-0.5 text-xs text-[var(--sa-ink-2)]">
                             {grant.expiresOn
                               ? `Active through ${grantEndLabel(grant.expiresOn)}`
                               : "Active until revoked"}{" "}
                             · granted by {grant.grantedBy.name}
                           </p>
                           {grant.reason ? (
-                            <p className="mt-1 break-words text-xs text-board-muted/80">
+                            <p className="mt-1 break-words text-xs text-[var(--sa-ink-3)]">
                               {grant.reason}
                             </p>
                           ) : null}
@@ -580,7 +589,7 @@ export function AccessManagementTab({
                           <button
                             onClick={() => void revoke(grant)}
                             disabled={disabled}
-                            className="min-h-11 shrink-0 rounded-lg border border-red-500/20 px-3 text-xs font-medium text-red-300 hover:bg-red-500/10 focus-visible:ring-2 focus-visible:ring-fire-500 disabled:opacity-50"
+                            className="inline-flex h-8 shrink-0 items-center rounded-lg border border-[var(--sa-danger)]/30 bg-[var(--sa-danger)]/10 px-3 text-[13px] font-medium text-[var(--sa-danger)] hover:bg-[var(--sa-danger)]/15 disabled:opacity-40 max-lg:h-11"
                           >
                             Revoke
                           </button>
@@ -594,12 +603,12 @@ export function AccessManagementTab({
           })}
 
           {grants.length === 0 ? (
-            <div className="rounded-xl border border-dashed border-board-border px-4 py-10 text-center">
-              <KeyRound className="mx-auto h-6 w-6 text-board-muted/50" />
-              <p className="mt-3 text-sm font-medium text-board-text">
+            <div className="rounded-xl border border-dashed border-[var(--sa-border-strong)] px-4 py-10 text-center">
+              <KeyRound aria-hidden="true" className="mx-auto h-5 w-5 text-[var(--sa-ink-3)]" />
+              <p className="mt-3 text-[13px] font-semibold text-board-text">
                 No custom access is active
               </p>
-              <p className="mt-1 text-xs text-board-muted">
+              <p className="mt-1 text-xs text-[var(--sa-ink-2)]">
                 Members are using only their normal role permissions.
               </p>
             </div>
