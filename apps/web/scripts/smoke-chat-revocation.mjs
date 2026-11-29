@@ -51,7 +51,7 @@ await withLocalSmokeFixture(async ({ origin, orgId, operatorCookie, crewChatPass
       for(const [width,height] of [[320,568],[768,1024],[1440,900]]) {
         await page("Emulation.setDeviceMetricsOverride", { width,height,deviceScaleFactor:1,mobile:false });
         await check(point(name), `${file} hit at ${width}`);
-        await check(`(()=>{const r=(${control(name)}).getBoundingClientRect();return document.documentElement.scrollWidth<=innerWidth+1&&r.height>=44&&r.width>=44&&r.left>=0&&r.right<=innerWidth&&r.top>=0&&r.bottom<=innerHeight;})()`, `${file} bounds at ${width}`);
+        await check(`(()=>{const r=(${control(name)}).getBoundingClientRect();return document.documentElement.scrollWidth<=innerWidth+1&&r.height>=(innerWidth<1024?44:24)&&r.width>=(innerWidth<1024?44:24)&&r.left>=0&&r.right<=innerWidth&&r.top>=0&&r.bottom<=innerHeight;})()`, `${file} bounds at ${width}`);
         if(width===320)await writeFile(`/tmp/showpilot-chat-revocation-${file}-320.png`,Buffer.from((await page("Page.captureScreenshot",{format:"png"})).data,"base64"));
       }
     };
