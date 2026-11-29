@@ -20,20 +20,9 @@ import { useTerms as useWorkspaceTerms } from "@/components/workspace/WorkspaceP
 
 import { Link, useRouter } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
-import { ChevronDown, ChevronLeft, ChevronRight, ChevronUp, CircleStop, Clapperboard, Clock3, Copy, Expand, Pause, Play, Radio, RadioTower, RotateCcw, TimerReset } from "lucide-react";
-import {
-  HealthChip,
-  SeverityDot,
-  StatusDot,
-  WidgetAction,
-  WidgetCard,
-  WidgetEmpty,
-  WidgetLabel,
-  WidgetMetric,
-  healthTextClass,
-  useNow,
-  type WidgetDefinition,
-} from "./widget";
+import { CalendarDays, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, CircleAlert, CircleCheck, CircleStop, Clapperboard, Copy, Expand, History, ListChecks, Lock, Pause, Play, Radio, RadioTower, RotateCcw, ShieldCheck, TimerReset, TriangleAlert, UserCheck, Users } from "lucide-react";
+import { ControlTile, TmPanel, tmEyebrow, tmLink, tmSecondary, toneText, type Tone } from "./tm-a";
+import { useNow, type WidgetDefinition } from "./widget";
 import { formatDuration } from "@/lib/rundown-timing";
 import type {
   AttentionItem,
@@ -48,7 +37,6 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { StatusMetric } from "@/components/ui/status-metric";
 import { useRundownSync } from "@/hooks/useRundownSync";
 import { useShowEndConfirmation } from "@/hooks/useShowEndConfirmation";
 import { nextPlayableItem } from "@/lib/rundown-transport";
@@ -135,61 +123,72 @@ function PmControlPad({ orgId, serviceDate, showId, initialState }: {
   const remainingMs = current && activeTimer.mode === "count-down" ? current.duration - elapsedMs : null;
   const displayedTime = formatDuration(remainingMs ?? elapsedMs);
   const displayedTimeLabel = remainingMs === null ? "Elapsed" : "Remaining";
-  const controlClass = "min-h-[72px] rounded-lg border border-board-border bg-board-bg/40 p-3 text-left text-board-text transition-colors hover:border-fire-500/35 hover:bg-board-bg disabled:opacity-40";
+  const playback = timer.playback;
+  const runState = playback === "play" ? { label: "Playing", tone: "ok" as Tone } : playback === "pause" ? { label: "Paused", tone: "warn" as Tone } : { label: "Stopped", tone: "muted" as Tone };
+  const late = remainingMs !== null && remainingMs <= 30_000 ? "danger" : remainingMs !== null && remainingMs <= 120_000 ? "warn" : null;
 
   return (
-    <section className="overflow-hidden rounded-xl border border-board-border bg-board-card">
+    <section aria-label="Production control pad" className="overflow-hidden rounded-xl border border-[var(--sa-border)] bg-[var(--sa-surface)]">
       {endShowDialog}
-      <header className="flex items-center gap-3 border-b border-board-border px-4 py-3">
-        <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-fire-500/10 text-fire-400"><RadioTower className="h-4 w-4" /></span>
-        <div className="min-w-0"><h2 className="text-xs font-semibold text-board-text">Production control pad</h2><p className="truncate text-xs text-board-muted">{current?.title ?? first?.title ?? "No playable rundown item"} · {displayedTime}</p></div>
-        <span className={`ml-auto text-xs uppercase tracking-wider ${timer.playback === "play" ? "text-green-400" : timer.playback === "pause" ? "text-yellow-300" : "text-board-muted"}`}>{timer.playback}</span>
+      <header className="flex flex-wrap items-center gap-3 px-4 py-3">
+        <span aria-hidden="true" className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-[var(--sa-border-strong)] text-[var(--sa-ink-2)]"><RadioTower className="h-4 w-4" strokeWidth={1.75} /></span>
+        <div className="min-w-0 flex-1"><h2 className="text-[13px] font-semibold text-board-text">Production control pad</h2><p className="truncate text-xs tabular-nums text-[var(--sa-ink-2)]">{current?.title ?? first?.title ?? "No playable rundown item"} · {displayedTime}</p></div>
+        <span role="status" className={`inline-flex h-7 items-center gap-1.5 rounded-full border px-2.5 text-xs font-medium ${runState.tone === "ok" ? "border-[var(--sa-ok)]/40 bg-[var(--sa-ok)]/10 text-[var(--sa-ok)]" : runState.tone === "warn" ? "border-[var(--sa-warn)]/40 bg-[var(--sa-warn)]/10 text-[var(--sa-warn)]" : "border-[var(--sa-border-strong)] text-[var(--sa-ink-2)]"}`}>
+          <span aria-hidden="true" className={`h-1.5 w-1.5 rounded-full ${runState.tone === "ok" ? "bg-[var(--sa-ok)]" : runState.tone === "warn" ? "bg-[var(--sa-warn)]" : "shadow-[inset_0_0_0_1.5px_var(--sa-ink-3)]"}`} />{runState.label}
+        </span>
+        {playback === "stop" ? <button type="button" onClick={start} disabled={!connected || !first} className={tmSecondary}><Play className="h-3.5 w-3.5" />Start</button> : null}
       </header>
-      {!connected && <p role="status" className="px-4 py-2 text-xs text-amber-300">Offline. Reconnect to control this show.</p>}
-      <div className="grid grid-cols-2 gap-2 p-3 sm:grid-cols-4 lg:grid-cols-7">
-          {timer.playback === "play" ? (
-            <ControlButton icon={Pause} label="Pause" detail="Hold timer" onClick={pause} disabled={!connected} active />
-          ) : timer.playback === "pause" ? (
-            <ControlButton icon={Play} label="Resume" detail="Continue timer" onClick={resume} disabled={!connected} active />
+      {!connected && <p role="status" className="px-4 pb-2 text-xs text-[var(--sa-warn)]">Offline. Reconnect to control this show.</p>}
+      {playback !== "stop" ? (
+        <div className="grid grid-cols-2 gap-2 border-t border-[var(--sa-border)] p-3 sm:grid-cols-4 xl:grid-cols-7">
+          {playback === "play" ? (
+            <ControlTile icon={Pause} label="Pause" detail="Hold timer" onClick={pause} disabled={!connected} />
           ) : (
-            <ControlButton icon={Play} label="Start" detail="First playable item" onClick={start} disabled={!connected || !first} />
+            <ControlTile icon={Play} label="Resume" detail="Continue timer" onClick={resume} disabled={!connected} />
           )}
-          <ControlButton icon={CircleStop} label="Stop" detail="Stop transport" onClick={stop} disabled={!connected || timer.playback === "stop"} />
-          <ControlButton icon={ChevronLeft} label="Previous" detail="Previous item" onClick={() => command("timer-prev")} disabled={!connected || timer.playback === "stop"} />
-          <ControlButton icon={ChevronRight} label="Next" detail="Advance item" onClick={() => command("timer-next")} disabled={!connected || timer.playback === "stop"} />
-          <ControlButton icon={TimerReset} label="+1 minute" detail="Add time" onClick={() => adjust(60_000)} disabled={!connected || timer.playback === "stop"} />
-          <ControlButton icon={RotateCcw} label="−1 minute" detail="Subtract time" onClick={() => adjust(-60_000)} disabled={!connected || timer.playback === "stop"} />
-          <div className={`${controlClass} flex flex-col justify-between`}><Clock3 className="h-4 w-4 text-board-muted" /><span><span className="block text-xs font-medium">{displayedTime}</span><span className="mt-0.5 block text-xs text-board-muted">{displayedTimeLabel}</span></span></div>
-      </div>
+          <ControlTile icon={CircleStop} label="Stop" detail="Stop transport" onClick={stop} disabled={!connected} danger />
+          <ControlTile icon={ChevronLeft} label="Previous" detail="Previous item" onClick={() => command("timer-prev")} disabled={!connected} />
+          <ControlTile icon={ChevronRight} label="Next" detail="Advance item" onClick={() => command("timer-next")} disabled={!connected} />
+          <ControlTile icon={TimerReset} label="+1 minute" detail="Add time" onClick={() => adjust(60_000)} disabled={!connected} />
+          <ControlTile icon={RotateCcw} label="−1 minute" detail="Subtract time" onClick={() => adjust(-60_000)} disabled={!connected} />
+          <div className="flex min-h-[86px] flex-col justify-center rounded-lg border border-[var(--sa-border)] px-3.5 py-3">
+            <span className={`text-[22px] font-semibold leading-tight tabular-nums ${late ? toneText[late] : "text-board-text"}`}>{displayedTime}</span>
+            <span className="text-xs text-[var(--sa-ink-2)]">{displayedTimeLabel}</span>
+          </div>
+        </div>
+      ) : null}
     </section>
-  );
-}
-
-function ControlButton({ icon: Icon, label, detail, onClick, disabled = false, active = false }: {
-  icon: typeof Play;
-  label: string;
-  detail: string;
-  onClick: () => void;
-  disabled?: boolean;
-  active?: boolean;
-}) {
-  return (
-    <button type="button" disabled={disabled} onClick={onClick} className={`min-h-11 min-w-11 min-h-[72px] rounded-lg border p-3 text-left transition-colors disabled:opacity-40 ${active ? "border-green-500/40 bg-green-500/10 text-green-300" : "border-board-border bg-board-bg/40 text-board-text hover:border-fire-500/35 hover:bg-board-bg"}`}>
-      <span className="flex items-center justify-between">
-        <Icon className="h-4 w-4" />
-        {active ? (
-          <span className="h-1.5 w-1.5 rounded-full bg-green-400" />
-        ) : null}
-      </span>
-      <span className="mt-2 block text-xs font-medium">{label}</span>
-      <span className="mt-0.5 block text-xs text-board-muted">{detail}</span>
-    </button>
   );
 }
 
 /** Sidebar's pattern for building an org-relative typed link target. */
 function orgLink(slug: string, path: string) {
   return `/${slug}/${path}` as unknown as Parameters<typeof Link>[0]["to"];
+}
+
+export const HEALTH_TONE: Record<Health, Tone> = { ok: "ok", warn: "warn", fail: "danger" };
+export const HEALTH_ICON: Record<Health, React.ElementType> = { ok: CircleCheck, warn: TriangleAlert, fail: CircleAlert };
+
+function HealthIcon({ status, className = "" }: { status: Health; className?: string }) {
+  const Icon = HEALTH_ICON[status];
+  return <Icon aria-hidden="true" className={`h-3.5 w-3.5 shrink-0 ${toneText[HEALTH_TONE[status]]} ${className}`} strokeWidth={1.75} />;
+}
+
+function Empty({ children }: { children: React.ReactNode }) {
+  return <p className="text-[13px] text-[var(--sa-ink-2)]">{children}</p>;
+}
+
+function Count({ children }: { children: React.ReactNode }) {
+  return <span className="inline-flex h-5 min-w-5 items-center justify-center rounded-md bg-[var(--sa-surface-2)] px-1.5 text-xs font-medium tabular-nums text-[var(--sa-ink-2)]">{children}</span>;
+}
+
+/** A small bordered link-button for a row or panel action. */
+function ActionLink({ to, children, label }: { to: Parameters<typeof Link>[0]["to"]; children: React.ReactNode; label?: string }) {
+  return <Link to={to} aria-label={label} className={`${tmSecondary} shrink-0`}>{children}</Link>;
+}
+
+function initialsOf(name: string) {
+  return name.split(/\s+/).filter(Boolean).slice(0, 2).map((part) => part[0]?.toUpperCase()).join("") || "?";
 }
 
 function timeOfDay(ms: number | null): string {
@@ -210,29 +209,23 @@ function longDate(date: string): string {
 
 // ─── Attention queue ─────────────────────────────────────────
 
+const SOURCE_TAG: Record<AttentionItem["source"], string> = {
+  incident: "incident", equipment: "equipment", rundown: "rundown", checklist: "checklist", stream: "stream", notification: "notice", crew: "crew",
+};
+
 function AttentionRow({ item, slug }: { item: AttentionItem; slug: string }) {
+  const critical = item.severity === "critical";
+  const Icon = critical ? CircleAlert : item.severity === "warning" ? TriangleAlert : CircleCheck;
   return (
-    <li
-      className={`flex items-center gap-3 py-2 border-t border-board-border/60 first:border-t-0 ${
-        item.severity === "critical"
-          ? "-ml-4 pl-[13px] border-l-2 border-l-red-500/70"
-          : ""
-      }`}
-    >
-      <SeverityDot severity={item.severity} />
-      <div className="flex-1 min-w-0">
-        <p className="text-[13px] leading-snug text-board-text truncate">
-          {item.title}
-        </p>
-        <p className="text-xs leading-snug text-board-muted truncate">
-          {item.detail}
-        </p>
+    <li className={`flex min-w-0 items-center gap-3 border-t border-[var(--sa-border)] py-2.5 pr-4 ${critical ? "border-l-2 border-l-[var(--sa-danger)] bg-[var(--sa-danger)]/[0.04] pl-[14px]" : "pl-4"}`}>
+      <Icon aria-hidden="true" className={`h-4 w-4 shrink-0 ${critical ? "text-[var(--sa-danger)]" : item.severity === "warning" ? "text-[var(--sa-warn)]" : "text-[var(--sa-ink-3)]"}`} strokeWidth={1.75} />
+      <span className="sr-only">{critical ? "Critical:" : item.severity === "warning" ? "Warning:" : "Info:"}</span>
+      <div className="min-w-0 flex-1">
+        <p className="truncate text-[13px] font-medium leading-snug text-board-text">{item.title}</p>
+        <p className="truncate text-xs leading-snug text-[var(--sa-ink-2)]">{item.detail}</p>
       </div>
-      {item.actionPath && (
-        <Link to={orgLink(slug, item.actionPath)} className="min-h-11 min-w-11 inline-flex items-center shrink-0">
-          <WidgetAction>{item.actionLabel}</WidgetAction>
-        </Link>
-      )}
+      <span className="shrink-0 font-mono text-[11px] text-[var(--sa-ink-3)] max-sm:hidden">{SOURCE_TAG[item.source]}</span>
+      {item.actionPath && <ActionLink to={orgLink(slug, item.actionPath)}>{item.actionLabel}</ActionLink>}
     </li>
   );
 }
@@ -243,29 +236,17 @@ const attentionWidget: PmWidget = {
   phases: "all",
   region: "main",
   render: ({ terms: workspaceTerms, model, slug }) => (
-    <WidgetCard
-      title="Needs attention"
-      action={
-        <span className="text-xs tabular-nums text-board-muted">
-          {model.attention.length}
-        </span>
-      }
-    >
+    <TmPanel label="Needs attention" icon={TriangleAlert} title="Needs attention" subtitle={<span className="inline-flex items-center gap-2"><Count>{model.attention.length}</Count>{model.attention.length ? (model.phase === "live" ? "Live" : "Most urgent first") : null}</span>}>
       {model.attention.length === 0 ? (
-        <WidgetEmpty>
-          {workspaceCopy(
-            "Nothing outstanding. This service is clear.",
-            workspaceTerms,
-          )}
-        </WidgetEmpty>
+        <Empty>{workspaceCopy("Nothing outstanding. This service is clear.", workspaceTerms)}</Empty>
       ) : (
-        <ul>
+        <ul className="-mx-4 -mb-4 mt-1">
           {model.attention.slice(0, 8).map((item) => (
             <AttentionRow key={item.id} item={item} slug={slug} />
           ))}
         </ul>
       )}
-    </WidgetCard>
+    </TmPanel>
   ),
 };
 
@@ -288,60 +269,29 @@ const rundownHealthWidget: PmWidget = {
     const over = judged && delta > 0;
 
     return (
-      <WidgetCard
-        title="Rundown"
-        action={
-          <Link to={orgLink(slug, "rundown")} className="min-h-11 min-w-11 inline-flex items-center">
-            <WidgetAction>Open</WidgetAction>
-          </Link>
-        }
-      >
-        <div className="flex flex-wrap items-start gap-x-10 gap-y-4">
-          <div>
-            {judged ? (
-              <WidgetMetric
-                value={`${over ? "+" : ""}${formatDuration(delta)}`}
-                unit={over ? "over window" : "under window"}
-                tone={over ? "fail" : "ok"}
-              />
-            ) : (
-              <WidgetMetric
-                value={formatDuration(health.plannedMs, true)}
-                unit="planned runtime"
-              />
-            )}
-            <p className="text-xs text-board-muted mt-1.5">
+      <TmPanel label="Rundown" icon={ListChecks} title="Rundown" action={<ActionLink to={orgLink(slug, "rundown")}>Open rundown</ActionLink>}>
+        <div className="flex flex-wrap items-end gap-x-10 gap-y-4">
+          <div className="min-w-0">
+            <p className="flex items-baseline gap-2">
+              <span className={`text-[28px] font-semibold leading-none tabular-nums ${judged ? (over ? toneText.danger : toneText.ok) : "text-board-text"}`}>
+                {judged ? `${over ? "+" : ""}${formatDuration(delta)}` : formatDuration(health.plannedMs, true)}
+              </span>
+              <span className="text-[13px] font-medium text-board-text">{judged ? (over ? "over window" : "under window") : "planned runtime"}</span>
+            </p>
+            <p className="mt-1.5 text-xs text-[var(--sa-ink-2)]">
               {judged
                 ? `Planned ${formatDuration(health.plannedMs, true)} · window ${formatDuration(health.windowMs as number, true)}`
                 : "Calculated automatically from rundown item durations"}
             </p>
           </div>
-
-          <dl className="flex items-start gap-8">
-            <HealthStat
-              label="No duration"
-              value={health.missingDuration}
-              tone="fail"
-            />
-            <HealthStat
-              label="No owner"
-              value={health.missingOwner}
-              tone="warn"
-            />
-            <HealthStat
-              label="Hard stops"
-              value={health.hardStopConflicts}
-              tone="fail"
-            />
-            <HealthStat
-              label="Items"
-              value={health.itemCount}
-              tone="ok"
-              neutral
-            />
+          <dl className="flex flex-wrap items-start gap-x-8 gap-y-3">
+            <HealthStat label="No duration" value={health.missingDuration} tone="fail" />
+            <HealthStat label="No owner" value={health.missingOwner} tone="warn" />
+            <HealthStat label="Hard stops" value={health.hardStopConflicts} tone="fail" />
+            <HealthStat label="Items" value={health.itemCount} tone="ok" neutral />
           </dl>
         </div>
-      </WidgetCard>
+      </TmPanel>
     );
   },
 };
@@ -359,17 +309,9 @@ function HealthStat({
 }) {
   const highlight = !neutral && value > 0;
   return (
-    <div>
-      <dd
-        className={`text-lg leading-none font-semibold tabular-nums ${
-          highlight ? healthTextClass(tone) : "text-board-text"
-        }`}
-      >
-        {value}
-      </dd>
-      <dt className="text-xs uppercase tracking-[0.12em] text-board-muted mt-1.5">
-        {label}
-      </dt>
+    <div className="flex flex-col-reverse">
+      <dt className={`${tmEyebrow} mt-1`}>{label}</dt>
+      <dd className={`text-lg font-semibold leading-none tabular-nums ${highlight ? toneText[HEALTH_TONE[tone]] : "text-board-text"}`}>{value}</dd>
     </div>
   );
 }
@@ -382,32 +324,25 @@ const readinessWidget: PmWidget = {
   phases: "all",
   region: "rail",
   render: ({ model }) => (
-    <WidgetCard
-      title="Readiness"
-      action={
-        <span
-          className={`text-xs tabular-nums ${healthTextClass(model.readiness.status)}`}
-        >
-          {model.readiness.score}%
-        </span>
-      }
-    >
-      <ul className="space-y-2">
+    <TmPanel label="Readiness" icon={ShieldCheck} title="Readiness" action={<HealthPill status={model.readiness.status}>{model.readiness.score}%</HealthPill>}
+      footer={<p className="text-xs text-[var(--sa-ink-3)]">Factors that don't apply yet are left out of the score.</p>}>
+      <ul className="space-y-2.5">
         {model.readiness.factors.map((factor) => (
-          <li key={factor.id} className="flex items-baseline gap-2.5">
-            <StatusDot status={factor.status} className="translate-y-[-1px]" />
-            <span className="text-xs text-board-text w-[70px] shrink-0">
-              {factor.label}
-            </span>
-            <span className="text-xs text-board-muted truncate">
-              {factor.detail}
-            </span>
+          <li key={factor.id} className="grid grid-cols-[auto_96px_minmax(0,1fr)] items-baseline gap-x-2.5">
+            <HealthIcon status={factor.status} className="translate-y-[2px]" />
+            <span className="text-[13px] font-medium text-board-text">{factor.label}</span>
+            <span className="text-[13px] text-[var(--sa-ink-2)]">{factor.detail}</span>
           </li>
         ))}
       </ul>
-    </WidgetCard>
+    </TmPanel>
   ),
 };
+
+export function HealthPill({ status, children }: { status: Health; children: React.ReactNode }) {
+  const box = status === "ok" ? "border-[var(--sa-ok)]/35 bg-[var(--sa-ok)]/10" : status === "warn" ? "border-[var(--sa-warn)]/35 bg-[var(--sa-warn)]/10" : "border-[var(--sa-danger)]/35 bg-[var(--sa-danger)]/10";
+  return <span className={`inline-flex h-6 items-center rounded-md border px-2 text-xs font-semibold tabular-nums ${box} ${toneText[HEALTH_TONE[status]]}`}>{children}</span>;
+}
 
 // ─── Department strip ────────────────────────────────────────
 
@@ -417,18 +352,16 @@ const departmentsWidget: PmWidget = {
   phases: "all",
   region: "banner",
   render: ({ model }) => (
-    <div className="rounded-lg border border-board-border/70 bg-board-card px-4 py-2.5 flex items-center flex-wrap gap-x-7 gap-y-2">
-      <WidgetLabel>Departments</WidgetLabel>
+    <section aria-label="Departments" className="flex flex-wrap items-center gap-x-6 gap-y-2 rounded-xl border border-[var(--sa-border)] bg-[var(--sa-surface)] px-4 py-3">
+      <span className={tmEyebrow}>Departments</span>
       {model.departments.map((dept) => (
-        <span key={dept.key} className="flex items-baseline gap-2 min-w-0">
-          <StatusDot status={dept.status} className="translate-y-[-1px]" />
-          <span className="text-xs text-board-text">{dept.label}</span>
-          <span className="text-xs text-board-muted truncate max-w-[190px]">
-            {dept.detail}
-          </span>
+        <span key={dept.key} className="flex min-w-0 items-center gap-2">
+          <HealthIcon status={dept.status} />
+          <span className="text-[13px] font-semibold text-board-text">{dept.label}</span>
+          <span className="max-w-[220px] truncate text-[13px] text-[var(--sa-ink-2)]">{dept.detail}</span>
         </span>
       ))}
-    </div>
+    </section>
   ),
 };
 
@@ -443,53 +376,31 @@ const arrivalsWidget: PmWidget = {
   region: "main",
   isRelevant: ({ model }) => model.arrivals.total > 0,
   render: ({ terms: workspaceTerms, model, slug }) => (
-    <WidgetCard
-      title="Arrivals"
-      action={
-        <Link to={orgLink(slug, "checkin")} className="min-h-11 min-w-11 inline-flex items-center">
-          <WidgetAction>Check-in</WidgetAction>
-        </Link>
-      }
-    >
-      <WidgetMetric
-        value={`${model.arrivals.present}`}
-        unit={
-          model.arrivals.expectedKnown
-            ? `of ${model.arrivals.total} expected`
-            : "on site"
-        }
-      />
+    <TmPanel label="Arrivals" icon={UserCheck} title="Arrivals" subtitle={model.arrivals.expectedKnown ? "Checked in against who's scheduled" : undefined}
+      action={<ActionLink to={orgLink(slug, "checkin")}>Check-in</ActionLink>}>
+      <p className="flex items-baseline gap-2">
+        <span className="text-[26px] font-semibold leading-none tabular-nums text-board-text">{model.arrivals.present}</span>
+        <span className="text-[13px] text-[var(--sa-ink-2)]">{model.arrivals.expectedKnown ? `of ${model.arrivals.total} expected` : "on site"}</span>
+      </p>
       {!model.arrivals.expectedKnown && (
-        <p className="text-xs text-board-muted mt-1.5">
-          {workspaceCopy(
-            "\n          Nobody is scheduled for this service, so there is no expected list to\n          compare against — this is just who has checked in.\n        ",
-            workspaceTerms,
-          )}
+        <p className="mt-1.5 text-xs text-[var(--sa-ink-2)]">
+          {workspaceCopy("Nobody is scheduled for this service, so there is no expected list to compare against — this is just who has checked in.", workspaceTerms)}
         </p>
       )}
-      <ul className="grid grid-cols-1 sm:grid-cols-2 gap-x-8 gap-y-1.5 mt-3">
-        {model.arrivals.departments.map((dept) => (
-          <li key={dept.key} className="flex items-center gap-2 text-xs">
-            <StatusDot
-              status={
-                dept.alarm ? "fail" : dept.present < dept.total ? "warn" : "ok"
-              }
-            />
-            <span className="text-board-text flex-1 truncate">
-              {dept.label}
-            </span>
-            {dept.alarm && (
-              <span className="text-xs uppercase tracking-wide text-red-400">
-                No-show
-              </span>
-            )}
-            <span className="tabular-nums text-board-muted">
-              {dept.present}/{dept.total}
-            </span>
-          </li>
-        ))}
+      <ul className="mt-3 grid grid-cols-1 gap-x-8 gap-y-2 sm:grid-cols-2">
+        {model.arrivals.departments.map((dept) => {
+          const status: Health = dept.alarm ? "fail" : dept.present < dept.total ? "warn" : "ok";
+          return (
+            <li key={dept.key} className="flex items-center gap-2 text-[13px]">
+              <HealthIcon status={status} />
+              <span className="min-w-0 flex-1 truncate text-board-text">{dept.label}</span>
+              {dept.alarm && <span className="text-xs font-medium uppercase tracking-wide text-[var(--sa-danger)]">No-show</span>}
+              <span className="tabular-nums text-[var(--sa-ink-2)]">{dept.present}/{dept.total}</span>
+            </li>
+          );
+        })}
       </ul>
-    </WidgetCard>
+    </TmPanel>
   ),
 };
 
@@ -502,38 +413,25 @@ const weekAheadWidget: PmWidget = {
   region: "rail",
   isRelevant: ({ model }) => model.upcoming.length > 0,
   render: ({ model }) => (
-    <WidgetCard title="Week ahead">
-      <ul className="space-y-2">
+    <TmPanel label="Week ahead" icon={CalendarDays} title="Week ahead" subtitle="Rundown completeness">
+      <ul className="divide-y divide-[var(--sa-border)]">
         {model.upcoming.map((service) => (
-          <li
-            key={service.showId}
-            className="flex items-center justify-between gap-2"
-          >
+          <li key={service.showId} className="flex items-center justify-between gap-3 py-2 first:pt-0 last:pb-0">
             <div className="min-w-0">
-              <p className="text-xs text-board-text">
-                {new Date(`${service.serviceDate}T12:00:00`).toLocaleDateString(
-                  "en-US",
-                  {
-                    weekday: "short",
-                    month: "short",
-                    day: "numeric",
-                  },
-                )}
+              <p className="text-[13px] font-semibold text-board-text">
+                {new Date(`${service.serviceDate}T12:00:00`).toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" })}
               </p>
-              <p className="text-xs text-board-muted truncate">
+              <p className="truncate text-xs text-[var(--sa-ink-2)]">
                 {service.name ? `${service.name} · ` : ""}
                 {service.itemCount} {service.itemCount === 1 ? "item" : "items"}
                 {service.scheduledStartTime ? "" : " · no start time"}
               </p>
             </div>
-            <HealthChip
-              status={service.status}
-              label={`${service.readiness}%`}
-            />
+            <HealthPill status={service.status}>{service.readiness}%</HealthPill>
           </li>
         ))}
       </ul>
-    </WidgetCard>
+    </TmPanel>
   ),
 };
 
@@ -548,37 +446,22 @@ const liveStripWidget: PmWidget = {
     const health = model.rundownHealth;
     const behind = (health.driftMs ?? 0) > 0;
     return (
-      <div className="rounded-lg border border-red-500/30 bg-red-500/5 px-4 py-3 flex flex-wrap items-center gap-x-10 gap-y-3">
-        <span className="flex items-center gap-2">
-          <Radio className="w-3.5 h-3.5 text-red-400" />
-          <WidgetLabel>On air</WidgetLabel>
+      <section aria-label="On air" className="flex flex-wrap items-center gap-x-10 gap-y-3 rounded-xl border border-[var(--sa-danger)]/40 bg-[var(--sa-danger)]/[0.05] px-4 py-3">
+        <span className="flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.08em] text-[var(--sa-danger)]">
+          <Radio aria-hidden="true" className="h-3.5 w-3.5" />On air
         </span>
         <div>
-          <p className="text-xs uppercase tracking-[0.12em] text-board-muted">
-            Drift
-          </p>
-          <p
-            className={`text-lg leading-none font-semibold tabular-nums mt-1 ${
-              behind ? "text-red-400" : "text-green-400"
-            }`}
-          >
-            {health.driftMs === null
-              ? "--:--"
-              : `${behind ? "+" : ""}${formatDuration(health.driftMs)}`}
+          <p className={tmEyebrow}>Drift</p>
+          <p className={`mt-0.5 text-xl font-semibold leading-none tabular-nums ${behind ? toneText.danger : toneText.ok}`}>
+            {health.driftMs === null ? "--:--" : `${behind ? "+" : ""}${formatDuration(health.driftMs)}`}
           </p>
         </div>
         <div>
-          <p className="text-xs uppercase tracking-[0.12em] text-board-muted">
-            Projected end
-          </p>
-          <p className="text-lg leading-none font-semibold tabular-nums text-board-text mt-1">
-            {timeOfDay(health.projectedEndMs)}
-          </p>
+          <p className={tmEyebrow}>Projected end</p>
+          <p className="mt-0.5 text-xl font-semibold leading-none tabular-nums text-board-text">{timeOfDay(health.projectedEndMs)}</p>
         </div>
-        <Link to={orgLink(slug, "show")} className="min-h-11 min-w-11 inline-flex items-center ml-auto">
-          <WidgetAction>Open show</WidgetAction>
-        </Link>
-      </div>
+        <span className="ml-auto"><ActionLink to={orgLink(slug, "show")}>Open show</ActionLink></span>
+      </section>
     );
   },
 };
@@ -596,55 +479,24 @@ const debriefWidget: PmWidget = {
     if (!debrief) return null;
     const over = (debrief.deltaMs ?? 0) > 0;
     return (
-      <WidgetCard
-        title="Debrief"
-        action={
-          <Link to={orgLink(slug, "production/incidents")} className="min-h-11 min-w-11 inline-flex items-center">
-            <WidgetAction>Log an incident</WidgetAction>
-          </Link>
-        }
-      >
+      <TmPanel label="Debrief" icon={History} title="Debrief" action={<ActionLink to={orgLink(slug, "production/incidents")}>Log an incident</ActionLink>}>
         <div className="flex flex-wrap gap-x-10 gap-y-3">
-          <DebriefStat
-            label="Planned duration"
-            value={formatDuration(debrief.plannedMs, true)}
-          />
-          <DebriefStat
-            label="Elapsed time"
-            value={
-              debrief.actualMs === null
-                ? "--:--"
-                : formatDuration(debrief.actualMs, true)
-            }
-          />
-          <DebriefStat
-            label="Over / under"
-            value={
-              debrief.deltaMs === null
-                ? "--:--"
-                : `${over ? "+" : ""}${formatDuration(debrief.deltaMs)}`
-            }
-            tone={over ? "fail" : "ok"}
-          />
+          <DebriefStat label="Planned duration" value={formatDuration(debrief.plannedMs, true)} />
+          <DebriefStat label="Elapsed time" value={debrief.actualMs === null ? "--:--" : formatDuration(debrief.actualMs, true)} />
+          <DebriefStat label="Over / under" value={debrief.deltaMs === null ? "--:--" : `${over ? "+" : ""}${formatDuration(debrief.deltaMs)}`} tone={over ? "fail" : "ok"} />
           <DebriefStat label="Incidents" value={`${debrief.incidentCount}`} />
         </div>
-
         {debrief.worstOverruns.length > 0 && (
-          <ul className="mt-4 pt-3 border-t border-board-border/60 space-y-1.5">
+          <ul className="mt-4 space-y-1.5 border-t border-[var(--sa-border)] pt-3">
             {debrief.worstOverruns.map((item) => (
-              <li
-                key={item.id}
-                className="flex items-center justify-between text-xs"
-              >
-                <span className="text-board-text truncate">{item.title}</span>
-                <span className="tabular-nums text-red-400 shrink-0 ml-3">
-                  +{formatDuration(item.overrunMs)}
-                </span>
+              <li key={item.id} className="flex items-center justify-between text-[13px]">
+                <span className="truncate text-board-text">{item.title}</span>
+                <span className="ml-3 shrink-0 tabular-nums text-[var(--sa-danger)]">+{formatDuration(item.overrunMs)}</span>
               </li>
             ))}
           </ul>
         )}
-      </WidgetCard>
+      </TmPanel>
     );
   },
 };
@@ -660,16 +512,8 @@ function DebriefStat({
 }) {
   return (
     <div>
-      <p className="text-xs uppercase tracking-[0.12em] text-board-muted">
-        {label}
-      </p>
-      <p
-        className={`text-lg leading-none font-semibold tabular-nums mt-1 ${
-          tone ? healthTextClass(tone) : "text-board-text"
-        }`}
-      >
-        {value}
-      </p>
+      <p className={tmEyebrow}>{label}</p>
+      <p className={`mt-1 text-lg font-semibold leading-none tabular-nums ${tone ? toneText[HEALTH_TONE[tone]] : "text-board-text"}`}>{value}</p>
     </div>
   );
 }
@@ -718,42 +562,31 @@ function PlanNextCard({ model, slug, orgId, userId }: PmWidgetModel) {
   };
 
   return (
-    <WidgetCard title={workspaceCopy("Plan the next service", workspaceTerms)}>
+    <TmPanel label="Plan the next service" icon={CalendarDays} title={workspaceCopy("Plan the next service", workspaceTerms)}>
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div className="min-w-0">
-          <p className="text-[15px] text-board-text">
-            No rundown items for {longDate(model.serviceDate)}
-          </p>
-          <p className="text-xs text-board-muted mt-1">
+          <p className="text-[15px] font-medium text-board-text">No rundown items for {longDate(model.serviceDate)}</p>
+          <p className="mt-1 text-[13px] text-[var(--sa-ink-2)]">
             {canClone
               ? `Last ${workspaceTerms.event} was ${longDate(model.lastServiceDate as string)}. Copy its rundown to start from where you left off.`
               : "Build a rundown to get the dashboard working for you."}
           </p>
           <CreationRecovery work={work} />
         </div>
-
-        <div className="flex items-center gap-2 shrink-0">
+        <div className="flex shrink-0 items-center gap-2">
           {canClone && !work.attempt && (
-            <button
-              type="button"
-              onClick={() => void clone()}
-              disabled={work.locked}
-              className="min-h-11 min-w-11 inline-flex items-center gap-2 text-xs px-3 py-2 rounded-lg bg-fire-500/15 border border-fire-500/30 text-fire-400 hover:bg-fire-500/25 disabled:opacity-50 transition-colors"
-            >
-              <Copy className="w-3.5 h-3.5" />
+            <button type="button" onClick={() => void clone()} disabled={work.locked} className={tmSecondary}>
+              <Copy className="h-3.5 w-3.5" />
               {workspaceCopy("Copy last service", workspaceTerms)}
             </button>
           )}
-          <Link
-            to={orgLink(slug, "rundown")}
-            className="min-h-11 min-w-11 inline-flex items-center gap-2 text-xs px-3 py-2 rounded-lg border border-board-border/80 text-board-muted hover:text-board-text transition-colors"
-          >
-            <Clapperboard className="w-3.5 h-3.5" />
+          <Link to={orgLink(slug, "rundown")} className={tmSecondary}>
+            <Clapperboard className="h-3.5 w-3.5" />
             Start blank
           </Link>
         </div>
       </div>
-    </WidgetCard>
+    </TmPanel>
   );
 }
 
@@ -774,50 +607,29 @@ const onFloorWidget: PmWidget = {
   render: ({ model, slug }) => {
     const { members, total, overflow } = model.onFloor;
     return (
-      <div className="rounded-lg border border-board-border/70 bg-board-card px-4 py-2.5 flex items-center gap-4">
-        <WidgetLabel>On the floor</WidgetLabel>
-
-        <div className="flex items-center -space-x-2">
+      <section aria-label="On the floor" className="flex flex-wrap items-center gap-x-4 gap-y-2 rounded-xl border border-[var(--sa-border)] bg-[var(--sa-surface)] px-4 py-2.5">
+        <span className={tmEyebrow}>On the floor</span>
+        <div className="flex items-center -space-x-1.5">
           {members.map((member) => (
             <span
               key={member.id}
-              title={`${member.name} — ${member.role}${
-                member.sinceMinutes === null
-                  ? ""
-                  : ` · in ${member.sinceMinutes}m`
-              }`}
-              className="relative w-7 h-7 rounded-full overflow-hidden bg-board-bg ring-2 ring-board-card shrink-0"
+              title={`${member.name} — ${member.role}${member.sinceMinutes === null ? "" : ` · in ${member.sinceMinutes}m`}`}
+              className="relative h-7 w-7 shrink-0 overflow-hidden rounded-full bg-[var(--sa-surface-3)] ring-2 ring-[var(--sa-surface)]"
             >
               {member.photoUrl ? (
-                <img
-                  src={member.photoUrl}
-                  alt={member.name}
-                  loading="lazy"
-                  decoding="async"
-                  className="w-full h-full object-cover"
-                />
+                <img src={member.photoUrl} alt={member.name} loading="lazy" decoding="async" className="h-full w-full object-cover" />
               ) : (
-                <span className="w-full h-full flex items-center justify-center text-xs font-medium text-board-muted">
-                  {member.initials}
-                </span>
+                <span className="flex h-full w-full items-center justify-center text-[10px] font-semibold text-[var(--sa-ink-2)]">{member.initials}</span>
               )}
             </span>
           ))}
           {overflow > 0 && (
-            <span className="relative w-7 h-7 rounded-full bg-board-bg ring-2 ring-board-card shrink-0 flex items-center justify-center text-xs font-medium text-board-muted tabular-nums">
-              +{overflow}
-            </span>
+            <span className="relative flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-[var(--sa-surface-3)] text-[10px] font-semibold tabular-nums text-[var(--sa-ink-2)] ring-2 ring-[var(--sa-surface)]">+{overflow}</span>
           )}
         </div>
-
-        <span className="text-xs text-board-muted tabular-nums">
-          {total} checked in
-        </span>
-
-        <Link to={orgLink(slug, "checkin")} className="min-h-11 min-w-11 inline-flex items-center ml-auto shrink-0">
-          <WidgetAction>Check-in</WidgetAction>
-        </Link>
-      </div>
+        <span className="text-[13px] text-[var(--sa-ink-2)]"><span className="font-semibold tabular-nums text-board-text">{total}</span> checked in</span>
+        <span className="ml-auto"><ActionLink to={orgLink(slug, "checkin")}>Check-in</ActionLink></span>
+      </section>
     );
   },
 };
@@ -828,15 +640,12 @@ const CREW_STATUS: Record<
   CrewPosition["status"],
   { label: string; dot: Health; className: string }
 > = {
-  confirmed: { label: "Confirmed", dot: "ok", className: "text-green-400" },
-  assigned: {
-    label: "Needs attention",
-    dot: "warn",
-    className: "text-yellow-300",
-  },
-  declined: { label: "Declined", dot: "fail", className: "text-red-400" },
-  open: { label: "Open", dot: "fail", className: "text-red-400" },
+  confirmed: { label: "Confirmed", dot: "ok", className: "text-[var(--sa-ok)]" },
+  assigned: { label: "Awaiting", dot: "warn", className: "text-[var(--sa-warn)]" },
+  declined: { label: "Declined", dot: "fail", className: "text-[var(--sa-danger)]" },
+  open: { label: "Open", dot: "fail", className: "text-[var(--sa-danger)]" },
 };
+const CREW_DOT: Record<Health, string> = { ok: "bg-[var(--sa-ok)]", warn: "bg-[var(--sa-warn)]", fail: "bg-[var(--sa-danger)]" };
 
 const crewWidget: PmWidget = {
   id: "crew",
@@ -858,74 +667,79 @@ function CrewAssignments({
   const [detailsOpen, setDetailsOpen] = useState(false);
   const crew = model.crew;
   const visiblePositions = expanded ? crew.positions : crew.positions.slice(0, 4);
+  const pending = [crew.unconfirmed ? `${crew.unconfirmed} ${crew.unconfirmed === 1 ? "person hasn't" : "people haven't"} replied yet` : null, crew.declined ? `${crew.declined} declined` : null, crew.open ? `${crew.open} ${crew.open === 1 ? "position" : "positions"} still open` : null].filter(Boolean).join(" · ");
+  const scheduleLink = { to: "/$slug/schedule" as const, params: { slug }, search: { date: model.serviceDate, assignment: undefined } };
+  const stats: { label: string; value: string | number; tone: Tone }[] = [
+    { label: "Confirmed", value: `${crew.confirmed}/${crew.total}`, tone: crew.total && crew.confirmed === crew.total ? "ok" : crew.confirmed ? "ok" : "muted" },
+    { label: "Awaiting", value: crew.unconfirmed, tone: crew.unconfirmed ? "warn" : "muted" },
+    { label: "Open", value: crew.open, tone: crew.open ? "danger" : "muted" },
+    { label: "Declined", value: crew.declined, tone: crew.declined ? "danger" : "muted" },
+  ];
   return (
     <>
-      <WidgetCard
+      <TmPanel
+        label="Service assignments"
+        icon={Users}
         title={workspaceCopy("Service assignments", workspaceTerms)}
+        subtitle={pending || undefined}
         action={
-          <div className="flex flex-wrap items-center justify-end gap-1.5">
-            <button type="button" onClick={() => setDetailsOpen(true)} className="min-h-11 min-w-11 inline-flex items-center gap-1.5 whitespace-nowrap rounded-md border border-board-border/80 px-2.5 py-1.5 text-xs font-medium text-board-muted transition hover:border-board-border hover:text-board-text">
-              <Expand data-icon="inline-start" /> View details
+          <>
+            <button type="button" onClick={() => setDetailsOpen(true)} className="inline-flex min-h-8 items-center gap-1.5 px-1.5 text-[13px] font-medium text-[var(--sa-ink-2)] hover:text-board-text max-lg:min-h-11">
+              <Expand className="h-3.5 w-3.5" /> View details
             </button>
-            <Link to="/$slug/schedule" params={{ slug }} search={{ date: model.serviceDate, assignment: undefined }} className="min-h-11 min-w-11 inline-flex items-center whitespace-nowrap rounded-md bg-fire-500/15 px-2.5 py-1.5 text-xs font-medium text-fire-300 transition hover:bg-fire-500/25">
-              Open schedule
-            </Link>
-          </div>
+            <Link {...scheduleLink} className={tmSecondary}>Open schedule</Link>
+          </>
         }
       >
-        <div className="mb-4 grid grid-cols-2 gap-2 sm:grid-cols-4">
-          <StatusMetric label="Confirmed" value={`${crew.confirmed}/${crew.total}`} tone="success" />
-          <StatusMetric label="Awaiting" value={crew.unconfirmed} tone="warning" />
-          <StatusMetric label="Open" value={crew.open} tone="danger" />
-          <StatusMetric label="Declined" value={crew.declined} tone="danger" />
-        </div>
+        <dl className="mb-1 grid grid-cols-2 overflow-hidden rounded-lg border border-[var(--sa-border)] sm:grid-cols-4">
+          {stats.map((stat, index) => (
+            <div key={stat.label} className={`flex flex-col-reverse px-4 py-3 ${index ? "border-[var(--sa-border)] sm:border-l" : ""} ${index === 1 ? "border-l max-sm:border-l" : ""} ${index >= 2 ? "max-sm:border-t" : ""} ${index === 3 ? "max-sm:border-l" : ""}`}>
+              <dd className={`mt-1 text-[22px] font-semibold leading-tight tabular-nums ${toneText[stat.tone]}`}>{stat.value}</dd>
+              <dt className={tmEyebrow}>{stat.label}</dt>
+            </div>
+          ))}
+        </dl>
 
         {crew.positions.length === 0 ? (
-          <WidgetEmpty>
-            No one is assigned yet. Open the schedule to add positions or assign
-            crew.
-          </WidgetEmpty>
+          <div className="pt-3"><Empty>No one is assigned yet. Open the schedule to add positions or assign crew.</Empty></div>
         ) : (
-          <ul className="divide-y divide-board-border/60">
+          <ul className="-mx-4 mt-3 border-t border-[var(--sa-border)]">
             {visiblePositions.map((position) => {
               const config = CREW_STATUS[position.status];
+              const open = !position.name;
               return (
-                <li
-                  key={position.id}
-                  className="flex items-center gap-3 py-2.5 text-xs min-w-0"
-                >
-                  <StatusDot status={config.dot} />
-                  <div className="min-w-0 flex-1">
-                    <p className="text-[13px] text-board-text truncate">
-                      {position.name ?? (
-                        <span className={config.className}>Open position</span>
-                      )}
-                    </p>
-                    <p className="text-xs text-board-muted truncate">
-                      {position.department} · {position.role}
-                    </p>
+                <li key={position.id} className="grid min-w-0 grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-3 border-b border-[var(--sa-border)] px-4 py-2.5 sm:grid-cols-[auto_minmax(0,1.3fr)_minmax(0,1fr)_120px]">
+                  {open ? (
+                    <span aria-hidden="true" className="h-7 w-7 shrink-0 rounded-full border border-dashed border-[var(--sa-border-strong)]" />
+                  ) : (
+                    <span aria-hidden="true" className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-[var(--sa-surface-3)] text-[10px] font-semibold text-[var(--sa-ink-2)]">{initialsOf(position.name as string)}</span>
+                  )}
+                  <div className="min-w-0">
+                    <p className={`truncate text-[13px] ${open ? "text-[var(--sa-ink-2)]" : "font-semibold text-board-text"}`}>{position.name ?? "Open — nobody assigned"}</p>
+                    <p className="truncate text-xs text-[var(--sa-ink-2)] sm:hidden">{position.department} · {position.role}</p>
                   </div>
-                  <span className={`text-xs shrink-0 ${config.className}`}>
-                    {config.label}
-                  </span>
+                  <p className="truncate text-[13px] text-[var(--sa-ink-2)] max-sm:hidden">{position.role}<span className="text-[var(--sa-ink-3)]"> · {position.department}</span></p>
+                  {open ? (
+                    <Link {...scheduleLink} className={`${tmSecondary} justify-self-start`} aria-label={`Assign ${position.role}`}>Assign</Link>
+                  ) : (
+                    <span className={`inline-flex items-center gap-1.5 text-[13px] ${config.className}`}>
+                      <span aria-hidden="true" className={`h-1.5 w-1.5 rounded-full ${CREW_DOT[config.dot]}`} />{config.label}
+                    </span>
+                  )}
                 </li>
               );
             })}
           </ul>
         )}
         {crew.positions.length > 4 ? (
-          <button type="button" onClick={() => setExpanded((value) => !value)} className="min-h-11 min-w-11 mt-3 flex w-full items-center justify-center gap-1.5 border-t border-board-border/60 pt-3 text-xs font-medium text-board-muted hover:text-board-text">
-            {expanded ? (
-              <ChevronUp data-icon="inline-start" />
-            ) : (
-              <ChevronDown data-icon="inline-start" />
-            )}
+          <button type="button" onClick={() => setExpanded((value) => !value)} className="-mb-2 flex min-h-11 w-full items-center justify-center gap-1.5 text-[13px] font-medium text-[var(--sa-ink-2)] hover:text-board-text">
+            {expanded ? <ChevronUp className="h-3.5 w-3.5" /> : <ChevronDown className="h-3.5 w-3.5" />}
             {expanded ? "Collapse assignments" : `Show all ${crew.positions.length} assignments`}
           </button>
         ) : null}
-      </WidgetCard>
+      </TmPanel>
       <Dialog open={detailsOpen} onOpenChange={setDetailsOpen}>
-        <DialogContent className="max-h-[85vh] overflow-y-auto border-board-border bg-board-card sm:max-w-3xl">
+        <DialogContent className="schedule-a max-h-[85vh] overflow-y-auto rounded-[14px] border-[var(--sa-border-strong)] bg-[var(--sa-surface)] sm:max-w-3xl">
           <DialogHeader>
             <DialogTitle className="text-board-text">
               {workspaceCopy("Service assignments", workspaceTerms)}
@@ -936,13 +750,12 @@ function CrewAssignments({
             {crew.positions.map((position) => {
               const config = CREW_STATUS[position.status];
               return (
-                <div key={position.id} className="rounded-lg border border-board-border bg-board-bg p-3">
+                <div key={position.id} className="rounded-lg border border-[var(--sa-border)] bg-board-bg p-3">
                   <div className="flex items-start gap-3">
-                    <StatusDot status={config.dot} />
                     <div className="min-w-0 flex-1">
                       <div className="flex flex-wrap items-baseline justify-between gap-2">
-                      <p className="text-sm font-medium text-board-text">{position.name ?? "Open position"}</p>
-                      <span className={`text-xs font-medium uppercase tracking-[0.12em] ${config.className}`}>{config.label}</span>
+                      <p className="text-[13px] font-semibold text-board-text">{position.name ?? "Open position"}</p>
+                      <span className={`inline-flex items-center gap-1.5 text-xs font-medium ${config.className}`}><span aria-hidden="true" className={`h-1.5 w-1.5 rounded-full ${CREW_DOT[config.dot]}`} />{config.label}</span>
                     </div>
                       <p className="mt-1 text-xs text-board-muted">{position.department} · {position.role}</p>
                       {position.notes ? (
@@ -960,7 +773,10 @@ function CrewAssignments({
               );
             })}
           </div>
-          <Link to="/$slug/schedule" params={{ slug }} search={{ date: model.serviceDate, assignment: undefined }} className="min-h-11 min-w-11 inline-flex items-center text-xs font-medium text-fire-400">Open full scheduling system</Link>
+          <div className="-mx-5 -mb-5 flex flex-wrap items-center justify-between gap-2 border-t border-[var(--sa-border)] px-5 py-3.5">
+            <Link to="/$slug/schedule" params={{ slug }} search={{ date: model.serviceDate, assignment: undefined }} className={tmLink}>Open full scheduling system</Link>
+            <button type="button" onClick={() => setDetailsOpen(false)} className={tmSecondary}>Close</button>
+          </div>
         </DialogContent>
       </Dialog>
     </>
@@ -976,49 +792,25 @@ const openItemsWidget: PmWidget = {
   region: "main",
   isRelevant: ({ model }) => model.openItems.length > 0,
   render: ({ terms: workspaceTerms, model, slug }) => (
-    <WidgetCard
-      title={workspaceCopy("Still open from earlier services", workspaceTerms)}
-      action={
-        <Link to={orgLink(slug, "production/incidents")} className="min-h-11 min-w-11 inline-flex items-center">
-          <WidgetAction>All incidents</WidgetAction>
-        </Link>
-      }
-    >
-      {model.openItemsTruncated ? <p className="text-xs text-board-muted">Showing six highest-priority incidents. Review the incident log for the rest.</p> : null}
-      <ul>
-        {model.openItems.map((entry) => (
-          <li
-            key={entry.id}
-            className="flex items-center gap-3 py-2 border-t border-board-border/60 first:border-t-0"
-          >
-            <StatusDot
-              status={
-                entry.severity === "high" || entry.severity === "critical"
-                  ? "fail"
-                  : entry.severity === "medium"
-                    ? "warn"
-                    : "ok"
-              }
-            />
-            <div className="flex-1 min-w-0">
-              <p className="text-[13px] leading-snug text-board-text truncate">
-                {entry.description}
-              </p>
-              <p className="text-xs leading-snug text-board-muted">
-                {entry.severity} · {entry.category} ·{" "}
-                {entry.ageDays === 0 ? "today" : `${entry.ageDays}d ago`}
-              </p>
-            </div>
-            <Link
-              to={orgLink(slug, "production/incidents")}
-              className="min-h-11 min-w-11 inline-flex items-center shrink-0"
-            >
-              <WidgetAction>Resolve</WidgetAction>
-            </Link>
-          </li>
-        ))}
+    <TmPanel label="Still open" icon={History} title={workspaceCopy("Still open from earlier services", workspaceTerms)} subtitle={<Count>{model.openItems.length}</Count>}
+      action={<ActionLink to={orgLink(slug, "production/incidents")}>All incidents</ActionLink>}>
+      {model.openItemsTruncated ? <p className="mb-2 text-xs text-[var(--sa-ink-2)]">Showing six highest-priority incidents. Review the incident log for the rest.</p> : null}
+      <ul className="-mx-4 -mb-4">
+        {model.openItems.map((entry) => {
+          const status: Health = entry.severity === "high" || entry.severity === "critical" ? "fail" : entry.severity === "medium" ? "warn" : "ok";
+          return (
+            <li key={entry.id} className="flex items-center gap-3 border-t border-[var(--sa-border)] px-4 py-2.5">
+              <HealthIcon status={status} />
+              <div className="min-w-0 flex-1">
+                <p className="truncate text-[13px] font-medium leading-snug text-board-text">{entry.description}</p>
+                <p className="text-xs leading-snug text-[var(--sa-ink-2)]">{entry.severity} · {entry.category} · {entry.ageDays === 0 ? "today" : `${entry.ageDays}d ago`}</p>
+              </div>
+              <ActionLink to={orgLink(slug, "production/incidents")}>Resolve</ActionLink>
+            </li>
+          );
+        })}
       </ul>
-    </WidgetCard>
+    </TmPanel>
   ),
 };
 
@@ -1031,63 +823,43 @@ const incidentsWidget: PmWidget = {
   region: "main",
   isRelevant: ({ model }) => model.incidents.length > 0,
   render: ({ model, slug, showId }) => (
-    <WidgetCard
-      title="Active incidents"
+    <TmPanel label="Active incidents" icon={TriangleAlert} title="Active incidents" subtitle={<Count>{model.incidents.length}</Count>}
       action={
         <Link
           to="/$slug/production/incidents-history"
           params={{ slug }}
-          search={{
-            query: "",
-            status: "all",
-            severity: "all",
-            category: "",
-            assignee: "",
-            from: "",
-            to: "",
-            sort: "newest",
-            page: 1,
-          }} className="min-h-11 min-w-11 inline-flex items-center"
+          search={{ query: "", status: "all", severity: "all", category: "", assignee: "", from: "", to: "", sort: "newest", page: 1 }}
+          className="inline-flex min-h-8 items-center gap-1.5 px-1.5 text-[13px] font-medium text-[var(--sa-ink-2)] hover:text-board-text max-lg:min-h-11"
         >
-          <WidgetAction>History</WidgetAction>
+          <History className="h-3.5 w-3.5" />History
         </Link>
       }
     >
-      <ul>
-        {model.incidents.slice(0, 6).map((incident) => (
-          <li
-            key={incident.id}
-            className="flex items-center gap-3 border-t border-board-border/60 py-2 first:border-t-0"
-          >
-            <SeverityDot
-              severity={
-                incident.severity === "critical" || incident.severity === "high"
-                  ? "critical"
-                  : incident.severity === "medium"
-                    ? "warning"
-                    : "info"
-              }
-            />
-            <div className="min-w-0 flex-1">
-              <p className="truncate text-[13px] text-board-text">
-                {incident.description}
-              </p>
-              <p className="text-xs text-board-muted">
-                {incident.category} · reported by{" "}
-                {incident.reportedBy || "unknown"}
-              </p>
-            </div>
-            <Link
-              to="/$slug/production/incidents"
-              params={{ slug }}
-              search={{ incident: incident.id, date: model.serviceDate, show: showId ?? undefined, report: undefined }} className="min-h-11 min-w-11 inline-flex items-center"
-            >
-              <WidgetAction>Open</WidgetAction>
-            </Link>
-          </li>
-        ))}
+      <ul className="-mx-4 -mb-4">
+        {model.incidents.slice(0, 6).map((incident) => {
+          const critical = incident.severity === "critical" || incident.severity === "high";
+          const Icon = critical ? CircleAlert : incident.severity === "medium" ? TriangleAlert : CircleCheck;
+          return (
+            <li key={incident.id} className={`flex items-center gap-3 border-t border-[var(--sa-border)] py-2.5 pr-4 ${critical ? "border-l-2 border-l-[var(--sa-danger)] bg-[var(--sa-danger)]/[0.04] pl-[14px]" : "pl-4"}`}>
+              <Icon aria-hidden="true" className={`h-4 w-4 shrink-0 ${critical ? "text-[var(--sa-danger)]" : incident.severity === "medium" ? "text-[var(--sa-warn)]" : "text-[var(--sa-ink-3)]"}`} strokeWidth={1.75} />
+              <div className="min-w-0 flex-1">
+                <p className="truncate text-[13px] font-medium text-board-text">{incident.description}</p>
+                <p className="text-xs text-[var(--sa-ink-2)]">{incident.category} · reported by {incident.reportedBy || "unknown"}</p>
+              </div>
+              <span className="shrink-0 font-mono text-[11px] text-[var(--sa-ink-3)] max-sm:hidden">{incident.category}</span>
+              <Link
+                to="/$slug/production/incidents"
+                params={{ slug }}
+                search={{ incident: incident.id, date: model.serviceDate, show: showId ?? undefined, report: undefined }}
+                className={`${tmSecondary} shrink-0`}
+              >
+                Open
+              </Link>
+            </li>
+          );
+        })}
       </ul>
-    </WidgetCard>
+    </TmPanel>
   ),
 };
 
@@ -1105,69 +877,37 @@ const recentWidget: PmWidget = {
     // same fact; say it once, at the bottom.
     const anyTimed = model.recent.some((s) => s.deltaMs !== null);
     return (
-      <WidgetCard title={workspaceCopy("Recent services", workspaceTerms)}>
-        <ul className="space-y-2">
+      <TmPanel label="Recent services" icon={History} title={workspaceCopy("Recent services", workspaceTerms)}
+        footer={!anyTimed ? <p className="text-xs text-[var(--sa-ink-3)]">{workspaceCopy("Actual runtimes appear once you run a service with the timer.", workspaceTerms)}</p> : undefined}>
+        <ul className="divide-y divide-[var(--sa-border)]">
           {model.recent.map((service) => {
             const over = (service.deltaMs ?? 0) > 0;
-            const dateLabel = new Date(
-              `${service.serviceDate}T12:00:00`,
-            ).toLocaleDateString("en-US", {
-              weekday: "short",
-              month: "short",
-              day: "numeric",
-            });
+            const dateLabel = new Date(`${service.serviceDate}T12:00:00`).toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" });
             const startLabel = service.scheduledStartTime
-              ? new Date(service.scheduledStartTime).toLocaleTimeString("en-US", {
-                  hour: "numeric",
-                  minute: "2-digit",
-                })
+              ? new Date(service.scheduledStartTime).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" })
               : null;
             const facts = [
               service.name ? dateLabel : null,
               startLabel,
-              service.plannedMs > 0
-                ? `${formatDuration(service.plannedMs, true)} planned`
-                : null,
-              service.incidentCount > 0
-                ? `${service.incidentCount} incident${service.incidentCount === 1 ? "" : "s"}`
-                : null,
+              service.plannedMs > 0 ? `${formatDuration(service.plannedMs, true)} planned` : null,
+              service.incidentCount > 0 ? `${service.incidentCount} incident${service.incidentCount === 1 ? "" : "s"}` : null,
             ].filter(Boolean);
             return (
-              <li
-                key={service.showId}
-                className="flex items-center justify-between gap-2"
-              >
+              <li key={service.showId} className="flex items-center justify-between gap-2 py-2 first:pt-0 last:pb-0">
                 <div className="min-w-0">
-                  <p className="text-xs text-board-text">
-                    {service.name || dateLabel}
-                  </p>
-                  <p className="text-xs text-board-muted truncate">
-                    {facts.length > 0 ? facts.join(" · ") : "No rundown"}
-                  </p>
+                  <p className="text-[13px] font-semibold text-board-text">{service.name || dateLabel}</p>
+                  <p className="truncate text-xs tabular-nums text-[var(--sa-ink-2)]">{facts.length > 0 ? facts.join(" · ") : "No rundown"}</p>
                 </div>
                 {service.deltaMs !== null && (
-                  <span
-                    className={`text-xs tabular-nums shrink-0 ${
-                      over ? "text-red-400" : "text-green-400"
-                    }`}
-                  >
-                    {over ? "+" : ""}
-                    {formatDuration(service.deltaMs)}
+                  <span className={`shrink-0 text-xs tabular-nums ${over ? toneText.danger : toneText.ok}`}>
+                    {over ? "+" : ""}{formatDuration(service.deltaMs)}
                   </span>
                 )}
               </li>
             );
           })}
         </ul>
-        {!anyTimed && (
-          <p className="text-xs text-board-muted/70 mt-3 pt-2.5 border-t border-board-border/60">
-            {workspaceCopy(
-              "\n            Actual runtimes appear once you run a service with the timer.\n          ",
-              workspaceTerms,
-            )}
-          </p>
-        )}
-      </WidgetCard>
+      </TmPanel>
     );
   },
 };
@@ -1189,37 +929,30 @@ const dutyWidget: PmWidget = {
 
 function DutyCard(props: PmWidgetModel) {
   return (
-    <WidgetCard title="On duty">
+    <TmPanel label="On duty" icon={UserCheck} title="On duty" subtitle="This week's rota"
+      footer={<p className="text-xs text-[var(--sa-ink-3)]">Week of {new Date(`${props.model.dutyWeekStart}T12:00:00`).toLocaleDateString("en-US", { month: "short", day: "numeric" })}, from the org roster.</p>}>
       {props.canManageDuty ? (
         <EditableDutyOfficers {...props} />
       ) : (
-        <ul className="space-y-3">
-          {props.model.duty.map((officer) => (
-            <li key={officer.key}>
-              <p className="text-xs text-board-muted">{officer.label}</p>
-              <p className="text-sm text-board-text">
-                {officer.name ?? "Not assigned"}
-              </p>
-              {officer.name ? (
-                <span
-                  className={`text-xs ${CREW_STATUS[officer.status].className}`}
-                >
-                  {CREW_STATUS[officer.status].label}
-                </span>
-              ) : null}
-            </li>
-          ))}
-        </ul>
+        <>
+          <ul className="space-y-3">
+            {props.model.duty.map((officer) => (
+              <li key={officer.key} className="flex items-center gap-3">
+                <span aria-hidden="true" className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-[11px] font-semibold ${officer.name ? "bg-[var(--sa-surface-3)] text-[var(--sa-ink-2)]" : "border border-dashed border-[var(--sa-border-strong)]"}`}>{officer.name ? initialsOf(officer.name) : null}</span>
+                <div className="min-w-0">
+                  <p className={`truncate text-[13px] ${officer.name ? "font-semibold text-board-text" : "text-[var(--sa-ink-2)]"}`}>{officer.name ?? "Not assigned"}</p>
+                  <p className="text-xs text-[var(--sa-ink-2)]">
+                    {officer.label}
+                    {officer.name ? <span className={CREW_STATUS[officer.status].className}> · {CREW_STATUS[officer.status].label}</span> : null}
+                  </p>
+                </div>
+              </li>
+            ))}
+          </ul>
+          <p className="mt-3 flex items-start gap-1.5 text-xs text-[var(--sa-ink-3)]"><Lock aria-hidden="true" className="mt-0.5 h-3 w-3 shrink-0" />Read-only: changing the rota needs Owner, Admin or director access.</p>
+        </>
       )}
-      <p className="text-xs text-board-muted mt-3 pt-2.5 border-t border-board-border/60">
-        Week of{" "}
-        {new Date(`${props.model.dutyWeekStart}T12:00:00`).toLocaleDateString(
-          "en-US",
-          { month: "short", day: "numeric" },
-        )}
-        , from the org roster.
-      </p>
-    </WidgetCard>
+    </TmPanel>
   );
 }
 
@@ -1290,7 +1023,7 @@ export function EditableDutyOfficers({
             return (
               <li key={officer.key} className="min-w-0 space-y-1">
                 <label
-                  className="block text-xs text-board-muted"
+                  className="block text-xs font-medium text-[var(--sa-ink-2)]"
                   htmlFor={`duty-${officer.key}`}
                 >
                   {officer.label}
@@ -1302,7 +1035,7 @@ export function EditableDutyOfficers({
                   onChange={(event) =>
                     void assign(officer.key, event.target.value, selected)
                   }
-                  className="min-h-11 min-w-11 w-full min-w-0 rounded border border-board-border bg-board-bg px-2 text-sm text-board-text disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2"
+                  className="h-9 w-full min-w-0 rounded-lg border border-[var(--sa-border-strong)] bg-board-bg px-2.5 text-[13px] text-board-text outline-none focus-visible:ring-2 focus-visible:ring-fire-500 disabled:opacity-50 max-lg:h-11"
                 >
                   <option value="">Not assigned</option>
                   {selected && !member ? (
