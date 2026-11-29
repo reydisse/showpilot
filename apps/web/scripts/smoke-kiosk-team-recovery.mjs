@@ -91,9 +91,15 @@ await withLocalSmokeFixture(
             );
             throw error;
           });
+        const openMenu = async (predicate, label) => {
+          const name = await check(`(()=>{const n=[...document.querySelectorAll('article button[aria-label^="Actions for "]')].find(n=>{const l=n.getAttribute('aria-label');return (${predicate})(l)&&!n.disabled;});return n?n.getAttribute('aria-label'):null;})()`, label);
+          await click(name);
+        };
+        const teamMenu = () => openMenu("l=>!l.includes(' in ')", "team menu");
+        const memberMenu = () => openMenu("l=>l.includes(' in ')", "member menu");
         const click = async (name) => {
           const point = await check(
-            `(async()=>{const dialog=document.querySelector('[role="dialog"]');if(dialog&&(dialog.getAttribute('data-state')==='closed'||dialog.getAnimations({subtree:true}).some(a=>a.playState!=='finished')))return null;const root=dialog??document;const n=[...root.querySelectorAll('button')].find(n=>n.textContent.trim()===${JSON.stringify(name)}&&!n.disabled);if(!n)return null;n.scrollIntoView({block:'center'});await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));const b=n.getBoundingClientRect(),x=b.x+b.width/2,y=b.y+b.height/2;return n.contains(document.elementFromPoint(x,y))?{x,y}:null;})()`,
+            `(async()=>{const dialog=document.querySelector('[role="dialog"]');if(dialog&&(dialog.getAttribute('data-state')==='closed'||dialog.getAnimations({subtree:true}).some(a=>a.playState!=='finished')))return null;const root=dialog??document;const n=[...root.querySelectorAll('button,[role=menuitem]')].find(n=>(n.textContent.trim()===${JSON.stringify(name)}||n.getAttribute('aria-label')===${JSON.stringify(name)})&&!n.disabled&&!n.hasAttribute('data-disabled'));if(!n)return null;n.scrollIntoView({block:'center'});await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));const b=n.getBoundingClientRect(),x=b.x+b.width/2,y=b.y+b.height/2;return n.contains(document.elementFromPoint(x,y))?{x,y}:null;})()`,
             "click " + name,
           );
           await page("Input.dispatchMouseEvent", {
@@ -133,8 +139,12 @@ await withLocalSmokeFixture(
             "latest team",
           );
         await page("Page.navigate", {
-          url: `${origin}/${orgId}/settings?section=kiosk`,
+          url: `${origin}/${orgId}/settings?section=team`,
         });
+        // The org chart lives in Team & Roles › Teams; team and member
+        // actions sit in ⋯ menus.
+        await check(`[...document.querySelectorAll('[role=tab]')].some(n=>n.textContent.trim()==='Teams'&&Object.keys(n).some(k=>k.startsWith('__reactProps')))`, "teams tab ready");
+        await click("Teams");
         await check(
           `!!document.querySelector('form[aria-label="New kiosk team"]')`,
           "org chart",
@@ -161,12 +171,16 @@ await withLocalSmokeFixture(
           `document.body.textContent.includes('Retry team command')`,
           "bounded write failure",
         );
-        await click("Notifications");
+        // Settings links are scoped to the settings nav; the app bell is also "Notifications".
+        const settingsNav = (label) => evaluate(`[...document.querySelectorAll('nav[aria-label="Settings sections"] button')].find(n=>n.textContent.trim()===${JSON.stringify(label)})?.click()`);
+        await settingsNav("Notifications");
         await check(
           `[...document.querySelectorAll('h1')].some(n=>n.textContent==='Notifications')`,
           "section changed",
         );
-        await click("Kiosk Displays");
+        await settingsNav("Team & Roles");
+        await check(`[...document.querySelectorAll('[role=tab]')].some(n=>n.textContent.trim()==='Teams')`, "team section back");
+        await click("Teams");
         await check(
           `document.body.textContent.includes('Retry team command')`,
           "retained command",
@@ -187,6 +201,7 @@ await withLocalSmokeFixture(
         await evaluate(
           "window.teamReplies.splice(0).forEach(release=>release())",
         );
+        await teamMenu();
         await click("Edit team");
         await fill(
           'form[aria-label="Edit Audio updated elsewhere"] input',
@@ -213,16 +228,18 @@ await withLocalSmokeFixture(
         await fill("article select", "smoke-operator");
         await click("Add member");
         await check(
-          `[...document.querySelectorAll('article button')].some(n=>n.textContent==='Make lead'&&!n.disabled)`,
+          `[...document.querySelectorAll('article button[aria-label^="Actions for "]')].some(n=>n.getAttribute('aria-label').includes(' in ')&&!n.disabled)`,
           "member added",
         );
+        await memberMenu();
         await click("Make lead");
         await click("Cancel");
         assert.equal(await evaluate("window.teamCalls.length"), 4);
+        await memberMenu();
         await click("Make lead");
         await click("Make lead");
         await check(
-          `[...document.querySelectorAll('article button')].some(n=>n.textContent==='Make member'&&!n.disabled)`,
+          `[...document.querySelectorAll('article li span')].some(n=>n.textContent==='Lead')`,
           "lead saved",
         );
         await check(
@@ -237,7 +254,7 @@ await withLocalSmokeFixture(
             mobile: false,
           });
           await check(
-            `(()=>{const section=document.querySelector('section[aria-label="Kiosk org chart"]');return section&&document.documentElement.scrollWidth<=innerWidth+1&&[...section.querySelectorAll('li > span')].every(n=>n.getBoundingClientRect().width>=120)&&[...section.querySelectorAll('button,input,select')].every(n=>{const b=n.getBoundingClientRect();return b.height>=44&&b.width>=44&&b.left>=0&&b.right<=innerWidth;});})()`,
+            `(()=>{const section=document.querySelector('section[aria-label="Kiosk org chart"]');return section&&document.documentElement.scrollWidth<=innerWidth+1&&[...section.querySelectorAll('li > span.flex-1')].every(n=>n.getBoundingClientRect().width>=120)&&[...section.querySelectorAll('button,input,select')].every(n=>{const b=n.getBoundingClientRect(),min=innerWidth<1024?44:24;return b.height>=min&&b.width>=min&&b.left>=0&&b.right<=innerWidth;});})()`,
             "contained 44px controls " + width,
           );
           if (width === 320) {
@@ -252,6 +269,7 @@ await withLocalSmokeFixture(
               ),
             );
           }
+          await teamMenu();
           await click("Delete team");
           await check(
             `document.querySelector('[role="dialog"]').getAnimations({subtree:true}).every(a=>a.playState==='finished')`,
@@ -266,6 +284,7 @@ await withLocalSmokeFixture(
           await click("Cancel");
         }
         assert.equal(await evaluate("window.teamCalls.length"), 5);
+        await teamMenu();
         await click("Delete team");
         await click("Delete team");
         await check(

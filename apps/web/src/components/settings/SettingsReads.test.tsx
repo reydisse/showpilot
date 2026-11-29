@@ -6,6 +6,7 @@ import { hydrateRoot } from 'react-dom/client';
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { KioskSection } from './KioskSection';
+import { TeamsTab } from './TeamsTab';
 import { CompanionSection } from './CompanionSection';
 
 const mocks = vi.hoisted(() => ({ list:vi.fn(), create:vi.fn(), revoke:vi.fn() }));
@@ -46,7 +47,7 @@ it('keeps a newly issued token through read failure and invalidates the pre-crea
   mocks.create.mockResolvedValue({id:'new',label:'New desk',token:'fixture-token'});
   render(<CompanionSection orgId="one" slug="one" />); await tick();
   fireEvent.change(screen.getByLabelText('Token label'), {target:{value:'New desk'}});
-  fireEvent.click(screen.getByRole('button',{name:'Generate'})); await tick();
+  fireEvent.click(screen.getByRole('button',{name:/^Generate/})); await tick();
   expect(mocks.list.mock.calls[0][0].signal.aborted).toBe(true);
   expect(screen.getByLabelText('New token')).toHaveProperty('value','fixture-token');
   await tick(8000);
@@ -72,12 +73,15 @@ it('cancels token reads when the organization changes', async () => {
 
 it('bounds the org-chart read without showing a partial result and leaves token access reachable', async () => {
   kiosk.teams.mockImplementation(() => new Promise(() => {}));
-  render(<KioskSection userId="fixture-user" orgId="one" slug="one" members={[]} />);
+  // The org chart now lives in Team & Roles › Teams; tokens stay on Kiosk Displays.
+  const teams = render(<TeamsTab userId="fixture-user" orgId="one" members={[]} />);
   await tick(8000);
   expect(screen.queryByText('Loading kiosk organization…')).toBeNull();
   expect(screen.queryByText('Unconfirmed team')).toBeNull(); expect(screen.queryByText(/No teams yet/)).toBeNull();
   expect(screen.getByRole('button',{name:'Retry kiosk organization'})).toBeTruthy();
-  fireEvent.click(screen.getByRole('button',{name:'Access Tokens'})); await tick();
+  teams.unmount();
+  render(<KioskSection userId="fixture-user" orgId="one" slug="one" members={[]} />);
+  await tick();
   expect(screen.getByText(/No tokens yet/)).toBeTruthy();
 });
 

@@ -7,9 +7,12 @@ import { isPlanLimitError } from "@/components/ui/upgrade-prompt";
 export function CsvImportSection({
   orgId,
   openBilling,
+  embedded = false,
 }: {
   orgId: string;
   openBilling: () => void;
+  /** Inside the invite drawer: no page heading. */
+  embedded?: boolean;
 }) {
   const [csv, setCsv] = useState("");
   const [fileName, setFileName] = useState<string | null>(null);
@@ -43,7 +46,7 @@ export function CsvImportSection({
 
   return (
     <div>
-      <div className="mb-6">
+      <div className="mb-6" hidden={embedded}>
         <h1 className="text-lg font-semibold text-board-text font-[family-name:var(--font-display)]">
           Import People
         </h1>

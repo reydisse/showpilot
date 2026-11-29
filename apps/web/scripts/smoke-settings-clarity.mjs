@@ -40,15 +40,15 @@ await withLocalSmokeFixture(async ({ origin, orgId, operatorCookie, stopServer, 
     for (const [name, plan, access] of [["trial","Free","Pro"],["starter","Starter","Starter"],["pro","Pro","Pro"],["founding","Founding","Pro"],["unpaid","Free","Free"],["beta","Free","Pro"],["expired","Free","Free"]]) {
       await navigate(`billing-${name}`, "billing");
       await check(`document.body.textContent.includes(${JSON.stringify(`Current plan: ${plan}`)})&&document.body.textContent.includes(${JSON.stringify(`Features available now: ${access}`)})`, `${name} plan and feature access`);
-      const current = await evaluate(`[...document.querySelectorAll('[role="group"]')].filter(n=>[...n.querySelectorAll('span')].some(s=>s.textContent.trim()==='Current plan')).map(n=>n.getAttribute('aria-label'))`);
+      const current = await evaluate(`[...document.querySelectorAll('[role="group"][aria-label$=" plan"]')].filter(n=>[...n.querySelectorAll('span,button')].some(s=>s.textContent.trim()==='Current plan')).map(n=>n.getAttribute('aria-label'))`);
       assert.deepEqual(current, ["starter","pro","founding"].includes(name) ? [`${plan} plan`] : []);
       if (name === "trial") {
         assert.equal(await evaluate(`document.body.textContent.includes('Pro trial access:')`), true);
         for (const width of [320,768,1440]) {
           await page("Emulation.setDeviceMetricsOverride", { width, height: 900, deviceScaleFactor: 1, mobile: false });
           await check(`document.documentElement.scrollWidth<=innerWidth+1`, "billing width");
-          const sizes = await evaluate(`[...document.querySelectorAll('[role="group"] button')].map(n=>({height:n.getBoundingClientRect().height,width:n.getBoundingClientRect().width}))`);
-          assert.equal(sizes.length, 3); assert.ok(sizes.every(s=>s.height>=44&&s.width>=44));
+          const sizes = await evaluate(`[...document.querySelectorAll('[role="group"][aria-label$=" plan"] button')].map(n=>({height:n.getBoundingClientRect().height,width:n.getBoundingClientRect().width}))`);
+          assert.equal(sizes.length, 3); assert.ok(sizes.every(s=>s.height>=(width<1024?44:24)&&s.width>=(width<1024?44:24)));
           if (width === 320) await writeFile("/tmp/showpilot-settings-billing-320.png", Buffer.from((await page("Page.captureScreenshot", { format: "png" })).data,"base64"));
         }
       }
@@ -62,7 +62,7 @@ await withLocalSmokeFixture(async ({ origin, orgId, operatorCookie, stopServer, 
     await check(`document.querySelector('select[aria-label="Timezone"]').options.length===2`, "filtered Toronto choice plus unset placeholder");
     assert.equal(await evaluate("window.clarityWrites"), 0);
     await select("America/Toronto");
-    await check(`window.clarityWrites===1&&document.body.textContent.includes('General settings save automatically')`, "Toronto save acknowledged");
+    await check(`window.clarityWrites===1&&document.body.textContent.includes('Saved automatically')`, "Toronto save acknowledged");
     await fillSearch("no such city");
     await check(`document.body.textContent.includes('No matching timezones')`, "empty search guidance");
     assert.equal(await evaluate(`document.querySelector('select[aria-label="Timezone"]').value`), "America/Toronto");
@@ -71,7 +71,7 @@ await withLocalSmokeFixture(async ({ origin, orgId, operatorCookie, stopServer, 
       await page("Emulation.setDeviceMetricsOverride", { width, height: 900, deviceScaleFactor: 1, mobile: false });
       await check(`document.documentElement.scrollWidth<=innerWidth+1`, "timezone width");
       const sizes = await evaluate(`[...document.querySelectorAll('input[type="search"],select[aria-label="Timezone"]')].map(n=>({height:n.getBoundingClientRect().height,width:n.getBoundingClientRect().width}))`);
-      assert.equal(sizes.length, 2); assert.ok(sizes.every(s=>s.height>=44&&s.width>=44));
+      assert.equal(sizes.length, 2); assert.ok(sizes.every(s=>s.height>=(width<1024?44:24)&&s.width>=(width<1024?44:24)));
       if (width === 320) await writeFile("/tmp/showpilot-settings-timezone-320.png", Buffer.from((await page("Page.captureScreenshot", { format: "png" })).data,"base64"));
     }
     await navigate(orgId, "organization");

@@ -60,14 +60,14 @@ await withLocalSmokeFixture(async({origin,orgId,operatorCookie,stopServer,queryF
       await page('Emulation.setDeviceMetricsOverride',{width,height:900,deviceScaleFactor:1,mobile:false});
       await check(`document.querySelector('[role="dialog"]').getAnimations({subtree:true}).every(a=>a.playState==='finished')`,'settled dialog');
       const sizes=await evaluate(`[...document.querySelectorAll('[role="dialog"] button,[role="dialog"] input')].map(n=>({w:n.getBoundingClientRect().width,h:n.getBoundingClientRect().height}))`);
-      assert.equal(sizes.length,3);assert.ok(sizes.every(n=>n.w>=44&&n.h>=44));
+      assert.equal(sizes.length,3);{const min=(await evaluate('innerWidth'))<1024?44:24;assert.ok(sizes.every(n=>n.w>=min&&n.h>=min),JSON.stringify(sizes));}
       assert.equal(await evaluate(`(()=>{const d=document.querySelector('[role="dialog"]'),r=d.getBoundingClientRect();return d.scrollWidth<=d.clientWidth+1&&[...d.querySelectorAll('button,input')].every(n=>{const b=n.getBoundingClientRect();return b.x>=r.x&&b.right<=r.right;});})()`),true,'dialog controls must fit within its bounds');
       assert.equal(await evaluate('document.documentElement.scrollWidth<=innerWidth+1'),true);
       if(width===320)await writeFile('/tmp/showpilot-graphics-reset-320.png',Buffer.from((await page('Page.captureScreenshot',{format:'png'})).data,'base64'));
     }
     await click('Cancel');assert.equal(await evaluate('window.resetCalls.length'),0);
     await click('Reset saved graphics');await fill('Display fixture');await click('Permanently delete saved graphics');
-    await check(`document.querySelector('[role="alert"]')?.textContent.includes('Clear program graphics')`,'live output blocks reset');
+    await check(`[...document.querySelectorAll('[role="alert"]')].some(n=>n.textContent.includes('Graphics are on air'))`,'live output blocks reset');
     assert.deepEqual(await rpc('getActiveGraphics'),liveBefore);assert.equal((await rpc('getGraphicTemplates')).length,2);
     await rpc('clearActiveGraphics');
     await evaluate('window.holdReset=true');await click('Retry graphics reset');

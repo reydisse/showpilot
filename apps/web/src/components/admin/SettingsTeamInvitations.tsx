@@ -1,6 +1,7 @@
 import { QuietActivity } from "@/components/ui/QuietActivity";
 import { useCallback, useEffect, useState } from "react";
-import { getOrgInvitations } from "@/lib/session";
+import { cancelInvitation, getOrgInvitations } from "@/lib/session";
+import type { ReactNode } from "react";
 import type { TeamInvitation } from "@/lib/team-invitation-contract";
 import { useConfirmedWrite } from "@/hooks/useConfirmedWrite";
 import { useOperatorRead } from "@/hooks/useOperatorRead";
@@ -12,9 +13,15 @@ import { TeamInvitations, type InvitationChange } from "./TeamInvitations";
 export function SettingsTeamInvitations({
   orgId,
   onDirtyChange,
+  drawerOpen,
+  onDrawerOpenChange,
+  importPanel,
 }: {
   orgId: string;
   onDirtyChange: (dirty: boolean) => void;
+  drawerOpen: boolean;
+  onDrawerOpenChange: (open: boolean) => void;
+  importPanel?: ReactNode;
 }) {
   const load = useCallback(
     (signal: AbortSignal) => getOrgInvitations({ data: { orgId }, signal }),
@@ -69,8 +76,26 @@ export function SettingsTeamInvitations({
     if (await read.refresh()) writes.discard();
     setReviewing(false);
   };
+  const cancel = async (invitation: TeamInvitation) => {
+    if (locked || !(await confirm({
+      title: "Cancel invitation?",
+      description: `Cancel the invitation for ${invitation.email}? They will no longer be able to join with this invitation.`,
+      confirmLabel: "Cancel invitation",
+      cancelLabel: "Keep invitation",
+    }))) return;
+    void writes.start({
+      label: `Cancel invitation for ${invitation.email}`,
+      write: (requestId, signal) => cancelInvitation({ data: { invitationId: invitation.id, requestId }, signal }),
+      apply: () => read.invalidate(),
+      finish: async (_result, signal) => {
+        const refreshed = await read.refresh();
+        signal.throwIfAborted();
+        if (!refreshed) throw new Error("The invitation was cancelled, but the list could not be refreshed. Retry refresh.");
+      },
+    });
+  };
   return (
-    <div className="mb-5 space-y-3">
+    <div className="flex flex-col gap-3">
       {ConfirmDialogEl}
       <ConfirmedWriteNotice
         collectionLabel="team"
@@ -97,6 +122,11 @@ export function SettingsTeamInvitations({
         refresh={read.retry}
         change={change}
         onDirtyChange={setDraft}
+        variant="a"
+        drawerOpen={drawerOpen}
+        onDrawerOpenChange={onDrawerOpenChange}
+        importPanel={importPanel}
+        cancel={(invitation) => void cancel(invitation)}
       />
     </div>
   );

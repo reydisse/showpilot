@@ -5,18 +5,16 @@ import { ReadFailureNotice } from "@/components/layout/ReadFailureNotice";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { CreatedTokenNotice } from "./CreatedTokenNotice";
 import { useState, useCallback } from "react";
-import { Plus, Trash2, Users, CalendarDays, KeyRound } from "lucide-react";
-import { getKioskTeams, type AdminTeam } from "@/lib/kiosk-admin";
+import { ChevronRight, KeyRound } from "lucide-react";
+import { Panel, SettingRow, SettingsHeader, buttonA, inputA, linkA } from "./settings-a";
 import {
   createKioskToken,
   listKioskTokens,
   revokeKioskToken,
 } from "@/lib/kiosk";
 import { KioskDutyRoster } from "./KioskDutyRoster";
-import { KioskTeamEditor } from "./KioskTeamEditor";
 import { KioskDisplayControl } from "./KioskDisplayControl";
 
-type Member = { id: string; name: string; image: string | null };
 
 // ─── Section entry point (rendered inside the Settings page) ──
 
@@ -31,115 +29,27 @@ export function KioskSection({
   userId: string;
   members: Array<{ user: { id: string; name: string; image: string | null } }>;
 }) {
-  const members: Member[] = rawMembers.map((m) => ({
-    id: m.user.id,
-    name: m.user.name,
-    image: m.user.image,
-  }));
-
-  const [tab, setTab] = useState<"org" | "roster" | "tokens">("org");
-  const readOrganization = useCallback(
-    (signal: AbortSignal) => getKioskTeams({ data: { orgId }, signal }),
-    [orgId],
-  );
-  const organizationRead = useOperatorRead<AdminTeam[] | null>({
-    key: orgId,
-    initialValue: null,
-    read: readOrganization,
-    errorMessage:
-      "Display teams could not be loaded.",
-  });
-  const teams = organizationRead.value ?? [];
-  const loading = organizationRead.value === null && !organizationRead.error;
-  const reload = organizationRead.invalidate;
-
+  void rawMembers;
+  const [rosterOpen, setRosterOpen] = useState(false);
   return (
     <div>
-      <div className="mb-6">
-        <h1 className="text-lg font-semibold text-board-text font-[family-name:var(--font-display)]">
-          Kiosk Displays
-        </h1>
-        <p className="text-xs text-board-muted mt-0.5">
-          Org chart and on-duty roster shown on lobby / booth displays
-        </p>
+      <SettingsHeader title="Kiosk Displays" description="Lobby and booth screens that show your org chart and on-duty roster." />
+      <div className="flex flex-col gap-5">
+        <KioskDisplayControl key={`${orgId}:${userId}`} orgId={orgId} userId={userId} />
+        <Panel title="What kiosks show">
+          <SettingRow title="Org chart" description="Teams and leads, managed in Team & Roles."
+            control={<a href={`/${slug}/settings?section=team`} className={linkA}>Edit in Team &amp; Roles <ChevronRight aria-hidden="true" className="h-3.5 w-3.5" /></a>} />
+          <SettingRow title="On-duty roster" description="Weekly roster roles and who is on duty."
+            control={<button type="button" aria-expanded={rosterOpen} onClick={() => setRosterOpen((open) => !open)} className={linkA}>{rosterOpen ? "Hide roster" : "Open roster"} <ChevronRight aria-hidden="true" className={`h-3.5 w-3.5 transition-transform ${rosterOpen ? "rotate-90" : ""}`} /></button>} />
+        </Panel>
+        {rosterOpen ? <KioskDutyRoster key={`${orgId}:${userId}`} orgId={orgId} userId={userId} /> : null}
+        <Panel title="Access tokens" description="One token per screen. Shown once, revoke any time.">
+          <AccessTokensTab key={orgId} orgId={orgId} slug={slug} />
+        </Panel>
       </div>
-
-      <KioskDisplayControl
-        key={`${orgId}:${userId}`}
-        orgId={orgId}
-        userId={userId}
-      />
-
-      <div className="flex flex-wrap items-center gap-1.5 mb-5">
-        {[
-          { id: "org" as const, label: "Org Chart", icon: Users },
-          {
-            id: "roster" as const,
-            label: "On-Duty Roster",
-            icon: CalendarDays,
-          },
-          { id: "tokens" as const, label: "Access Tokens", icon: KeyRound },
-        ].map((t) => {
-          const Icon = t.icon;
-          return (
-            <button
-              key={t.id}
-              onClick={() => setTab(t.id)}
-              className={`flex min-h-11 items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium transition-colors ${
-                tab === t.id
-                  ? "bg-fire-500/15 text-fire-500 border border-fire-500/25"
-                  : "text-board-muted hover:text-board-text border border-transparent"
-              }`}
-            >
-              <Icon className="w-3.5 h-3.5" />
-              {t.label}
-            </button>
-          );
-        })}
-      </div>
-
-      {tab === "tokens" ? (
-        <AccessTokensTab key={orgId} orgId={orgId} slug={slug} />
-      ) : tab === "roster" ? (
-        <KioskDutyRoster
-          key={`${orgId}:${userId}`}
-          orgId={orgId}
-          userId={userId}
-        />
-      ) : (
-        <>
-          <ReadFailureNotice
-            error={organizationRead.error}
-            refreshing={organizationRead.refreshing}
-            retry={organizationRead.retry}
-            label="Retry kiosk organization"
-          />
-          {loading ? (
-            <QuietActivity label="Loading kiosk organization…" />
-          ) : organizationRead.value === null ? null : (
-            <KioskTeamEditor
-              key={`${orgId}:${userId}`}
-              orgId={orgId}
-              userId={userId}
-              teams={teams}
-              members={members}
-              onChange={reload}
-              readFailed={Boolean(organizationRead.error)}
-            />
-          )}
-        </>
-      )}
-
-      <p className="mt-8 text-[10px] text-board-muted/50">
-        Live at <code className="text-board-muted">/api/v1/kiosk/org</code> and{" "}
-        <code className="text-board-muted">/api/v1/kiosk/roster</code> for org{" "}
-        <span className="font-mono">{slug}</span> (kiosk token required).
-      </p>
     </div>
   );
 }
-
-// ─── Access Tokens ───────────────────────────────────────────
 
 type KioskTokenRow = {
   id: string;
@@ -229,147 +139,82 @@ function AccessTokensTab({ orgId, slug }: { orgId: string; slug: string }) {
     }
   };
 
+  const purposeLabel = (view: string) => view === "timer" ? "Stage / confidence display" : view === "overlay" ? "Lower-thirds overlay" : "Lobby app / data API";
   return (
-    <div className="space-y-4">
-      {error && (
-        <p role="alert" className="text-sm text-red-300">
-          {plainFailure(error)}
-        </p>
-      )}
+    <div className="flex flex-col gap-4">
+      {error && <p role="alert" className="text-[13px] text-[var(--sa-danger)]">{plainFailure(error)}</p>}
       {issuedToken && (
-        <CreatedTokenNotice
-          key={issuedToken.id}
-          label={issuedToken.label}
-          token={issuedToken.token}
-          displayUrl={issuedToken.displayUrl}
-          onDismiss={() => setIssuedToken(null)}
-        />
+        <CreatedTokenNotice key={issuedToken.id} label={issuedToken.label} token={issuedToken.token} displayUrl={issuedToken.displayUrl} onDismiss={() => setIssuedToken(null)} />
       )}
       <ConfirmDialog
         open={removal !== null}
-        onOpenChange={(open) => {
-          if (!open && !busy) setRemoval(null);
-        }}
+        onOpenChange={(open) => { if (!open && !busy) setRemoval(null); }}
         title={`Revoke ${removal?.label ?? "this token"}?`}
         description="Devices using this token will lose access. Generate a replacement before revoking a token still in use."
         confirmLabel="Revoke token"
         loading={busy}
-        onConfirm={() => {
-          void revoke();
-        }}
+        onConfirm={() => { void revoke(); }}
       />
-      <div className="space-y-3 rounded-xl border border-board-border bg-board-card p-3">
-        <label className="block text-sm text-board-text">
+      <div className="grid gap-4 sm:grid-cols-2">
+        <label className="flex flex-col gap-1.5 text-[13px] font-medium text-board-text">
           Token purpose
-          <select
-            value={purpose}
-            disabled={busy || issuedToken !== null}
-            onChange={(event) => {
-              const value = event.target.value;
-              if (value === "board" || value === "timer" || value === "overlay")
-                setPurpose(value);
-            }}
-            className="mt-2 min-h-11 w-full rounded-lg border border-board-border bg-board-bg px-3 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-fire-500"
-          >
+          <select value={purpose} disabled={busy || issuedToken !== null}
+            onChange={(event) => { const value = event.target.value; if (value === "board" || value === "timer" || value === "overlay") setPurpose(value); }}
+            className={inputA}>
             <option value="board">Lobby app / data API</option>
             <option value="timer">Stage / confidence display</option>
             <option value="overlay">Lower-thirds overlay</option>
           </select>
         </label>
-        <p className="text-sm text-board-muted">
-          Stage and overlay tokens include a browser display link. Lobby app
-          tokens connect the lobby display software.
-        </p>
-        <label className="block text-sm text-board-text">
+        <label className="flex flex-col gap-1.5 text-[13px] font-medium text-board-text">
           Token expiry
           <select value={expiresInDays ?? "never"} disabled={busy || issuedToken !== null}
             onChange={(event) => setExpiresInDays(event.target.value === "never" ? null : Number(event.target.value))}
-            className="mt-2 min-h-11 w-full rounded-lg border border-board-border bg-board-bg px-3 text-sm">
+            className={inputA}>
             <option value="30">30 days</option>
             <option value="90">90 days</option>
             <option value="365">365 days</option>
             <option value="never">Never expires</option>
           </select>
         </label>
-        {expiresInDays === null && <p role="alert" className="mt-2 text-sm text-amber-300">This link never expires. Anyone who has it can open this display until you revoke the link.</p>}
-        <div className="flex items-center gap-2">
-          <input
-            value={label}
-            onChange={(e) => setLabel(e.target.value)}
-            onKeyDown={(e) => e.key === "Enter" && generate()}
-            aria-label="Token label"
-            placeholder="Token label (e.g. Lobby rotator)"
-            className="min-w-0 min-h-11 flex-1 px-3 py-2 rounded-lg bg-board-bg border border-board-border text-sm text-board-text placeholder:text-board-muted/50 focus:outline-none focus:border-fire-500"
-          />
-          <button
-            onClick={generate}
-            disabled={busy || !label.trim() || issuedToken !== null}
-            className="min-h-11 shrink-0 flex items-center gap-1.5 px-3 py-2 rounded-lg bg-fire-500 text-white text-xs font-medium hover:bg-fire-600 disabled:opacity-50"
-          >
-            <Plus className="w-3.5 h-3.5" /> Generate
-          </button>
-        </div>
-        <p className="mt-2 text-[11px] text-board-muted/70">
-          Send as{" "}
-          <code className="text-board-muted">
-            Authorization: Bearer &lt;token&gt;
-          </code>{" "}
-          to <code className="text-board-muted">/api/v1/kiosk/*</code> for org{" "}
-          <span className="font-mono">{slug}</span>. Copy it now — store it
-          somewhere safe.
-        </p>
       </div>
-
-      <ReadFailureNotice
-        error={tokenRead.error}
-        refreshing={tokenRead.refreshing}
-        retry={tokenRead.retry}
-        label="Retry kiosk tokens"
-      />
+      {expiresInDays === null && <p role="alert" className="text-[13px] text-[var(--sa-warn)]">This link never expires. Anyone who has it can open this display until you revoke the link.</p>}
+      <div className="flex flex-wrap items-center gap-2">
+        <input value={label} onChange={(e) => setLabel(e.target.value)} onKeyDown={(e) => e.key === "Enter" && generate()}
+          aria-label="Token label" placeholder="Token label (e.g. Lobby rotator)" className={`${inputA} flex-1 basis-[14rem]`} />
+        <button onClick={generate} disabled={busy || !label.trim() || issuedToken !== null} className={`${buttonA} h-10`}>
+          <KeyRound className="h-3.5 w-3.5" /> Generate token
+        </button>
+      </div>
+      <p className="text-xs leading-[1.5] text-[var(--sa-ink-3)]">
+        Stage and overlay tokens include a browser display link. Lobby app tokens connect the lobby display software. Expiry is 30, 90 or 365 days, or never, and is chosen at creation.
+      </p>
+      <ReadFailureNotice error={tokenRead.error} refreshing={tokenRead.refreshing} retry={tokenRead.retry} label="Retry kiosk tokens" />
       {loading ? (
         <QuietActivity label="Loading…" />
       ) : tokenRead.value === null ? null : tokens.length === 0 ? (
-        <div className="text-center py-10 text-sm text-board-muted">
-          No tokens yet — generate one above for your kiosk displays.
-        </div>
+        <p className="py-4 text-center text-[13px] text-[var(--sa-ink-2)]">No tokens yet — generate one above for your kiosk displays.</p>
       ) : (
-        <div className="space-y-2">
-          {tokens.map((row) => {
-            return (
-              <div
-                key={row.id}
-                className="flex items-center gap-2 rounded-xl border border-board-border bg-board-card p-3"
-              >
-                <KeyRound className="w-4 h-4 text-board-muted shrink-0" />
-                <div className="min-w-0 flex-1">
-                  <div className="text-sm font-medium text-board-text truncate">
-                    {row.label}
-                  </div>
-                  <p className="text-xs text-board-muted">
-                    {row.view === "timer"
-                      ? "Stage / confidence display"
-                      : row.view === "overlay"
-                        ? "Lower-thirds overlay"
-                        : "Lobby app / data API"}
-                  </p>
-                  <code className="text-[11px] text-board-muted font-mono break-all">
-                    Token saved. Its value cannot be shown again.
-                  </code>
-                </div>
-                <button
-                  onClick={() => setRemoval(row)}
-                  disabled={busy}
-                  title="Revoke token"
-                  aria-label={`Revoke ${row.label}`}
-                  className="min-h-11 min-w-11 flex items-center justify-center p-2 rounded-lg text-board-muted hover:text-red-400 hover:bg-red-500/10 transition-colors shrink-0"
-                >
-                  <Trash2 className="w-4 h-4" />
-                </button>
+        <ul className="flex flex-col border-t border-[var(--sa-border)]">
+          {tokens.map((row) => (
+            <li key={row.id} className="flex items-center gap-3 border-b border-[var(--sa-border)] py-3">
+              <KeyRound aria-hidden="true" className="h-4 w-4 shrink-0 text-[var(--sa-ink-3)]" />
+              <div className="min-w-0 flex-1">
+                <p className="truncate text-[13px] font-semibold text-board-text">{row.label}</p>
+                <p className="text-xs text-[var(--sa-ink-2)]">{purposeLabel(row.view)}</p>
+                <p className="text-xs text-[var(--sa-ink-3)]">Token saved. Its value cannot be shown again.</p>
               </div>
-            );
-          })}
-        </div>
+              <button onClick={() => setRemoval(row)} disabled={busy} title="Revoke token" aria-label={`Revoke ${row.label}`}
+                className="inline-flex h-8 items-center rounded-lg px-2.5 text-[13px] font-medium text-[var(--sa-ink-2)] hover:bg-[var(--sa-danger)]/10 hover:text-[var(--sa-danger)] disabled:opacity-40 max-lg:h-11">
+                Revoke
+              </button>
+            </li>
+          ))}
+        </ul>
       )}
+      <p className="text-xs leading-[1.5] text-[var(--sa-ink-3)]">
+        Send as <code className="font-mono">Authorization: Bearer &lt;token&gt;</code> to <code className="font-mono">/api/v1/kiosk/*</code> for <span className="font-mono">{slug}</span>. Copy a new token now — it is shown once.
+      </p>
     </div>
   );
 }

@@ -26,16 +26,17 @@ export function TimezoneSetting({
     <div className="space-y-2">
       <label
         htmlFor={`${id}-search`}
-        className="block text-sm text-board-muted"
+        className="sr-only"
       >
         Search timezones by city or region
       </label>
       <input
         id={`${id}-search`}
         type="search"
+        placeholder="Search timezones by city or region"
         value={search}
         onChange={(event) => setSearch(event.target.value)}
-        className="min-h-11 w-full rounded-xl border border-board-border bg-board-bg px-3 text-sm text-board-text focus-visible:outline-2 focus-visible:outline-fire-500"
+        className="h-10 w-full rounded-lg border border-[var(--sa-border-strong)] bg-board-bg px-3 text-[13px] text-board-text outline-none placeholder:text-[var(--sa-ink-3)] focus:border-board-text/60 max-lg:h-11"
       />
       <label htmlFor={`${id}-zone`} className="sr-only">
         Timezone
@@ -46,7 +47,7 @@ export function TimezoneSetting({
         aria-describedby={`${id}-hint`}
         value={value}
         onChange={(event) => onChange(event.target.value)}
-        className="min-h-11 w-full min-w-0 rounded-xl border border-board-border bg-board-bg px-3 text-sm text-board-text focus-visible:outline-2 focus-visible:outline-fire-500"
+        className="h-10 w-full min-w-0 rounded-lg border border-[var(--sa-border-strong)] bg-board-bg px-3 text-[13px] text-board-text outline-none focus:border-board-text/60 max-lg:h-11"
       >
         {!value && (
           <option value="" disabled>
@@ -62,12 +63,12 @@ export function TimezoneSetting({
           </option>
         ))}
       </select>
-      <p id={`${id}-hint`} className="text-xs text-board-muted">
+      <p id={`${id}-hint`} className="text-xs leading-[1.5] text-[var(--sa-ink-3)]">
         Choose the venue's timezone for show dates and times. Selecting a
         timezone saves it automatically.
       </p>
       {query && (
-        <p role="status" className="text-xs text-board-muted">
+        <p role="status" className="text-xs leading-[1.5] text-[var(--sa-ink-3)]">
           {matches.length
             ? `${matches.length} matching timezone${matches.length === 1 ? "" : "s"}.`
             : "No matching timezones. Clear or change your search; your selection is unchanged."}

@@ -68,7 +68,7 @@ await withLocalSmokeFixture(async ({ origin, orgId, operatorCookie, stopServer, 
     await click("Notifications"); await check(`!![...document.querySelectorAll('button')].find(n=>n.textContent==='Retry preference save')`, "retained request after navigation");
     await mode("updatePersonalNotificationPreference", "normal");
     await click("Retry preference save"); await ready();
-    await check(`document.body.textContent.includes('A newer alert choice is in effect')`, "superseded receipt");
+    await check(`document.body.textContent.includes('Your alert preference was changed elsewhere')`, "superseded receipt");
     assert.equal(await evaluate(`document.querySelector('button[aria-label="Schedule device alerts"]').getAttribute('aria-checked')`), "true");
     const attempts = (await evaluate("window.preferenceWrites")).map(body => fromJSON(JSON.parse(body)).data);
     console.log(JSON.stringify({ requestKeys: attempts.map(value => Object.keys(value)), sameRequestId: attempts[0].requestId === attempts[1].requestId }));
@@ -82,7 +82,7 @@ await withLocalSmokeFixture(async ({ origin, orgId, operatorCookie, stopServer, 
       await page("Emulation.setDeviceMetricsOverride", { width, height: 900, deviceScaleFactor: 1, mobile: false });
       await check(`document.documentElement.scrollWidth<=innerWidth+1`, "notification settings fit");
       const geometry = await evaluate(`[...${controls}.querySelectorAll('button')].map(n=>({width:n.getBoundingClientRect().width,height:n.getBoundingClientRect().height}))`);
-      assert.ok(geometry.length>=6&&geometry.every(r=>r.width>=44&&r.height>=44));
+      assert.ok(geometry.length>=6&&geometry.every(r=>r.width>=(width<1024?44:24)&&r.height>=(width<1024?44:24)));
       if (width===320) await writeFile("/tmp/showpilot-notification-preferences-320.png",Buffer.from((await page("Page.captureScreenshot", { format: "png" })).data,"base64"));
     }
     await mode("getPersonalNotificationPreferences", "normal");

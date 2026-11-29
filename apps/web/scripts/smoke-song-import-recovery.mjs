@@ -40,8 +40,8 @@ await withLocalSmokeFixture(async ({origin,orgId,operatorCookie,stopServer,query
       await evaluate(`(()=>{const n=${expression};Object.getOwnPropertyDescriptor(n instanceof HTMLTextAreaElement?HTMLTextAreaElement.prototype:HTMLInputElement.prototype,'value').set.call(n,${JSON.stringify(value)});n.dispatchEvent(new Event('input',{bubbles:true}));})()`);
     };
     await page("Emulation.setDeviceMetricsOverride",{width:1440,height:1000,deviceScaleFactor:1,mobile:false});
-    await page("Page.navigate",{url:`${origin}/${orgId}/settings?section=api`});
-    await fill("document.querySelector('input[placeholder=\"Main room computer\"]')","Import fixture peer");
+    await page("Page.navigate",{url:`${origin}/${orgId}/settings?section=bridge`});
+    await fill("document.querySelector('input[aria-label=\"Installation name\"]')","Import fixture peer");
     await click("Create key");
     const key=await check("[...document.querySelectorAll('code')].map(n=>n.textContent).find(v=>/^sp_[a-f0-9]{64}$/.test(v))","fixture key created");
     await click("Dismiss key");

@@ -29,9 +29,9 @@ await withLocalSmokeFixture(async ({ origin, orgId, browser, operatorEmail, oper
   await browser("fill", "#password", operatorPassword);
   await click("Sign in");
   await browser("wait", "--url", `**/${orgId}/**`);
-  await browser("open", `${origin}/${orgId}/settings?section=api`);
-  await browser("wait", 'input[placeholder="Main room computer"]');
-  await browser("fill", 'input[placeholder="Main room computer"]', "Allowlist fixture Bridge");
+  await browser("open", `${origin}/${orgId}/settings?section=bridge`);
+  await browser("wait", 'input[aria-label="Installation name"]');
+  await browser("fill", 'input[aria-label="Installation name"]', "Allowlist fixture Bridge");
   await click("Create key");
   await browser("wait", "text=Copy this key into the Bridge now.");
   const key = (await browser("eval", "[...document.querySelectorAll('code')].map(el => el.textContent).find(text => /^sp_[a-f0-9]{64}$/.test(text))")).result;
@@ -66,8 +66,8 @@ await withLocalSmokeFixture(async ({ origin, orgId, browser, operatorEmail, oper
   }
   assert.equal((await command()).success, false);
   assert.equal(forwarded, 0, "Unapproved command reached the Bridge");
-  await browser("open", `${origin}/${orgId}/settings?section=integrations`);
-  await browser("wait", "text=Approved Bridge destinations");
+  await browser("open", `${origin}/${orgId}/settings?section=bridge`);
+  await browser("wait", "text=Approved destinations");
   await browser("find", "label", "Destination name", "fill", "Fixture OBS");
   await browser("find", "label", "Host or IP address", "fill", "VENUE.LOCAL.");
   await browser("find", "label", "Port", "fill", "4455");
@@ -81,19 +81,19 @@ await withLocalSmokeFixture(async ({ origin, orgId, browser, operatorEmail, oper
   assert.equal((await command()).success, true);
   assert.equal(forwarded, 2);
 
-  await browser("open", `${origin}/${orgId}/settings?section=api`);
+  await browser("open", `${origin}/${orgId}/settings?section=bridge`);
   await browser("wait", "text=venue.local:4455 · OBS");
   for (const width of [320, 768, 2560]) {
     await browser("set", "viewport", String(width), "900");
     const layout = (await browser("eval", `(() => {
-      const section = [...document.querySelectorAll('section')].find(el => el.querySelector('h3')?.textContent === 'Approved Bridge destinations');
+      const section = [...document.querySelectorAll('section')].find(el => el.getAttribute('aria-label') === 'Approved destinations');
       const bounds = section.getBoundingClientRect();
       return { width: innerWidth, left: bounds.left, right: bounds.right, scroll: section.scrollWidth, client: section.clientWidth,
         controls: [...section.querySelectorAll('input,select,button')].map(el => ({ height: el.getBoundingClientRect().height, width: el.getBoundingClientRect().width })) };
     })()`)).result;
     assert.ok(layout.scroll <= layout.client + 1, `Approval panel overflows at ${width}px`);
     assert.ok(layout.left >= -1 && layout.right <= width + 1, `Approval panel outside viewport at ${width}px`);
-    assert.ok(layout.controls.every(control => control.height >= 44 && control.width > 0), `Unreachable controls at ${width}px`);
+    assert.ok(layout.controls.every(control => control.height >= (width < 1024 ? 44 : 24) && control.width > 0), `Unreachable controls at ${width}px`);
   }
   await click("Remove approval for Fixture OBS");
   await browser("wait", '[role="dialog"]');

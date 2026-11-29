@@ -48,8 +48,8 @@ await withLocalSmokeFixture(async ({ origin, orgId, date, operatorCookie, stopSe
       await page('Input.dispatchMouseEvent',{type:'mousePressed',button:'left',clickCount:1,...box});
       await page('Input.dispatchMouseEvent',{type:'mouseReleased',button:'left',clickCount:1,...box});
     };
-    await page('Page.navigate',{url:`${origin}/${orgId}/settings?section=danger`});
-    await check(`!!document.body&&[...document.querySelectorAll('h1')].some(n=>n.textContent==='Danger Zone')`, 'Danger Zone');
+    await page('Page.navigate',{url:`${origin}/${orgId}/settings?section=organization`});
+    await check(`!!document.body&&[...document.querySelectorAll('h1')].some(n=>n.textContent==='Organization')`, 'Organization (export moved from Danger Zone)');
     await check(`Object.keys(document.querySelector('button')??{}).some(k=>k.startsWith('__reactProps'))`, 'hydration');
     await click('Export show data');
     await check(`window.exportHeld.length===1`, 'withheld show list');
@@ -123,10 +123,10 @@ await withLocalSmokeFixture(async ({ origin, orgId, date, operatorCookie, stopSe
       await check(`[...document.querySelectorAll('h1')].some(n=>n.textContent===${JSON.stringify(title)})`, label+' SPA navigation');
     };
     await section('Integrations','Integrations');
-    const connectNames=await evaluate(`[...document.querySelectorAll('button')].filter(n=>n.textContent.trim()==='Connect').map(n=>n.getAttribute('aria-label'))`);
+    const connectNames=await evaluate(`[...document.querySelectorAll('button[role=radio]')].map(n=>n.getAttribute('aria-label')).filter(n=>n?.startsWith('Connect '))`);
     assert.ok(connectNames.length>2);assert.equal(new Set(connectNames).size,connectNames.length);assert.ok(connectNames.every(n=>n?.startsWith('Connect ')&&n.length>8));
     await section('Production Defaults','Production Defaults');
-    assert.equal(await evaluate(`document.body.textContent.includes('General settings save automatically')&&document.body.textContent.includes('Preview changes here, then apply them to your screens.')`),true);
+    assert.equal(await evaluate(`document.body.textContent.includes('Saved automatically')&&document.body.textContent.includes('Preview changes here, then apply them to your screens.')`),true);
     assert.equal(await evaluate(`[...document.querySelectorAll('button')].find(n=>n.textContent.trim()==='Apply to screens')?.disabled`),true);
     await section('API & Webhooks','API & Webhooks');
     assert.equal(await evaluate(`(()=>{const n=document.querySelector('input[aria-label="Webhook URL"]');return !!n&&[...n.parentElement.querySelectorAll('button')].some(b=>b.textContent==='Save credential')})()`),true);

@@ -95,7 +95,7 @@ export function ClearChatHistory({
   return (
     <section
       aria-label="Clear chat history"
-      className="space-y-3 rounded-xl border border-red-500/20 bg-red-500/5 p-4"
+      className="flex flex-col gap-2 border-t border-[var(--sa-border)] pt-3 first:border-t-0 first:pt-0"
     >
       <Dialog
         open={open}
@@ -104,20 +104,19 @@ export function ClearChatHistory({
           if (!next) setName("");
         }}
       >
-        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2">
           <div>
-            <p className="text-sm font-medium text-board-text">
-              Clear chat history
+            <p className="text-[13px] font-semibold text-board-text">Clear chat history
             </p>
-            <p className="text-xs text-board-muted">
+            <p className="mt-0.5 text-xs leading-[1.5] text-[var(--sa-ink-2)]">
               Remove message history from all ShowPilot chat rooms.
             </p>
           </div>
           <DialogTrigger asChild>
             <Button
               type="button"
-              variant="outline"
-              className="min-h-11 text-red-300"
+              variant="ghost"
+              className="h-8 rounded-lg border border-[var(--sa-danger)]/30 bg-[var(--sa-danger)]/10 px-3 text-[13px] font-semibold text-[var(--sa-danger)] hover:bg-[var(--sa-danger)]/15 hover:text-[var(--sa-danger)] max-lg:h-11"
               disabled={disabled || Boolean(unfinished)}
             >
               Clear chat history
@@ -126,7 +125,7 @@ export function ClearChatHistory({
         </div>
         <DialogContent
           showCloseButton={false}
-          className="max-h-[90dvh] overflow-y-auto bg-board-card text-board-text"
+          className="schedule-a max-h-[90dvh] grid-cols-[minmax(0,1fr)] overflow-y-auto rounded-[14px] border-[var(--sa-border-strong)] bg-[var(--sa-surface)] text-board-text sm:max-w-[480px]"
         >
           <DialogHeader>
             <DialogTitle>Clear all chat history?</DialogTitle>
@@ -139,13 +138,13 @@ export function ClearChatHistory({
           </DialogHeader>
           <label className="space-y-2 text-sm">
             Type the organization name:{" "}
-            <strong className="break-words">{orgName}</strong>
+            <strong className="break-words font-mono font-semibold text-[var(--sa-danger)]">{orgName}</strong>
             <input
               aria-label="Organization name to clear chat"
               value={name}
               onChange={(event) => setName(event.target.value)}
               autoComplete="off"
-              className="mt-2 min-h-11 w-full rounded-lg border border-board-border bg-board-bg px-3 focus-visible:outline-2 focus-visible:outline-fire-500"
+              className="mt-2 h-10 w-full rounded-lg border border-[var(--sa-border-strong)] bg-board-bg px-3 font-mono text-[13px] outline-none focus:border-fire-500 max-lg:h-11"
             />
           </label>
           <div className="flex flex-col gap-3 sm:flex-row sm:justify-end">
@@ -185,7 +184,7 @@ export function ClearChatHistory({
         <QuietActivity />
       ) : null}
       {unfinished && !pending ? (
-        <div role="alert" className="space-y-2 text-sm text-amber-200">
+        <div role="alert" className="space-y-2 text-[13px] text-[var(--sa-warn)]">
           <p>
             {plainFailure((latest?.error instanceof Error
               ? latest.error.message

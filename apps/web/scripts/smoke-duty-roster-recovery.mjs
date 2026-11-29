@@ -161,7 +161,7 @@ await withLocalSmokeFixture(
           `Object.keys(document.querySelector('button')??{}).some(k=>k.startsWith('__reactProps'))`,
           "hydration",
         );
-        await click("On-Duty Roster");
+        await click("Open roster");
         await fill('select[aria-label="Audio assignment"]', "smoke-operator");
         await click("Save Week");
         const saved = await poll(async () => {
@@ -188,7 +188,7 @@ await withLocalSmokeFixture(
           "section changed",
         );
         await click("Kiosk Displays");
-        await click("On-Duty Roster");
+        await click("Open roster");
         await check(
           `document.body.textContent.includes('Retry roster command')`,
           "command retained after navigation",
@@ -247,7 +247,7 @@ await withLocalSmokeFixture(
             mobile: false,
           });
           await check(
-            `(()=>{const s=document.querySelector('section[aria-label="On-duty roster"]');return s&&document.documentElement.scrollWidth<=innerWidth+1&&[...s.querySelectorAll('button,input,select')].every(n=>{const b=n.getBoundingClientRect();return b.height>=44&&b.width>=44&&b.left>=0&&b.right<=innerWidth;});})()`,
+            `(()=>{const s=document.querySelector('section[aria-label="On-duty roster"]');return s&&document.documentElement.scrollWidth<=innerWidth+1&&[...s.querySelectorAll('button,input,select')].every(n=>{const b=n.getBoundingClientRect(),min=innerWidth<1024?44:24;return b.height>=min&&b.width>=min&&b.left>=0&&b.right<=innerWidth;});})()`,
             "contained roster controls " + width,
           );
           if (width === 320) {

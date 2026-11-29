@@ -56,8 +56,8 @@ try {
     await browser("fill", "#device-field-host", "127.0.0.1");
     await browser("click", "form button[type=submit]");
     await browser("wait", "text=Configuration & device details");
-    await browser("open", `${origin}/${orgId}/settings?section=api`);
-    await browser("fill", 'input[placeholder="Main room computer"]', "DMX simulator");
+    await browser("open", `${origin}/${orgId}/settings?section=bridge`);
+    await browser("fill", 'input[aria-label="Installation name"]', "DMX simulator");
     await click("Create key");
     await browser("wait", "text=Copy this key into the Bridge now.");
     const key = (await browser("eval", "[...document.querySelectorAll('code')].map(el => el.textContent).find(text => /^sp_[a-f0-9]{64}$/.test(text))")).result;
@@ -66,7 +66,7 @@ try {
     await browser("find", "label", "Destination name", "fill", "Loopback DMX");
     await browser("find", "label", "Host or IP address", "fill", "127.0.0.1");
     await browser("fill", 'input[placeholder="4455"]', "6454");
-    await browser("select", 'section:has(h3:text-is("Approved Bridge destinations")) select', "dmx-artnet");
+    await browser("select", 'section[aria-label="Approved destinations"] select', "dmx-artnet");
     await click("Approve destination");
     await browser("wait", 'button[aria-label="Remove approval for Loopback DMX"]');
 

@@ -56,7 +56,7 @@ await withLocalSmokeFixture(
       await browser("open", `${origin}/${orgId}/settings?section=integrations`);
       await browser("wait", 'h3:text-is("ProPresenter")');
       await evaluate(
-        `(() => { const heading = [...document.querySelectorAll('h3')].find(el => el.textContent === 'ProPresenter'); [...heading.parentElement.parentElement.querySelectorAll('button')].find(el => el.textContent.trim() === 'Connect').click(); return true; })()`,
+        `(() => { document.querySelector('[aria-label="Connect ProPresenter"]')?.click(); return true; })()`,
       );
       await browser("fill", 'input[placeholder="192.168.1.100"]', "192.0.2.99");
       await browser("press", "Tab");
@@ -64,17 +64,17 @@ await withLocalSmokeFixture(
       await browser("press", "Tab");
       await browser(
         "click",
-        '[role="switch"][aria-label="Allow SP to send cues to ProPresenter"]',
+        '[role="switch"][aria-label="Allow ShowPilot to send cues to ProPresenter"]',
       );
       await browser(
         "wait",
-        '[role="switch"][aria-label="Allow SP to send cues to ProPresenter"][aria-checked="true"]',
+        '[role="switch"][aria-label="Allow ShowPilot to send cues to ProPresenter"][aria-checked="true"]',
       );
-      await browser("open", `${origin}/${orgId}/settings?section=api`);
-      await browser("wait", 'input[placeholder="Main room computer"]');
+      await browser("open", `${origin}/${orgId}/settings?section=bridge`);
+      await browser("wait", 'input[aria-label="Installation name"]');
       await browser(
         "fill",
-        'input[placeholder="Main room computer"]',
+        'input[aria-label="Installation name"]',
         "ProPresenter recovery fixture",
       );
       await click("Create key");

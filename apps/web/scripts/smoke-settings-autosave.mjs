@@ -68,7 +68,7 @@ await withLocalSmokeFixture(async({origin,orgId,operatorCookie,operatorPassword,
     };
     const select=(label,value)=>evaluate(`(()=>{const node=document.querySelector('select[aria-label='+${JSON.stringify(JSON.stringify(label))}+']');if(!node)throw new Error('Missing select');node.value=${JSON.stringify(value)};node.dispatchEvent(new Event('change',{bubbles:true}));return true;})()`);
     const fill=(label,value)=>evaluate(`(()=>{const node=document.querySelector('input[aria-label='+${JSON.stringify(JSON.stringify(label))}+']');if(!node)throw new Error('Missing input');Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(node,${JSON.stringify(value)});node.dispatchEvent(new Event('input',{bubbles:true}));node.dispatchEvent(new Event('change',{bubbles:true}));return true;})()`);
-    const saved=()=>check(`document.body.textContent.includes('General settings save automatically')&&!document.querySelector('button[aria-label^="Retry "]')`,'all Settings writes confirmed');
+    const saved=()=>check(`document.body.textContent.includes('Saved automatically')&&!document.querySelector('button[aria-label^="Retry "]')`,'all Settings writes confirmed');
     await page('Page.navigate',{url:`${origin}/${orgId}/settings?section=organization`});
     await check(`document.querySelector('select[aria-label="Timezone"]')?.value==='America/New_York'`,'initial timezone');
     // Verify navigation after the click helper observes an attached React handler.
@@ -110,11 +110,11 @@ await withLocalSmokeFixture(async({origin,orgId,operatorCookie,operatorPassword,
     assert.equal(await evaluate(`document.querySelector('select[aria-label="Timezone"]').value`),'America/New_York');
     console.log('Two-operator conflict review passed');
     await click('Integrations');await check(`!![...document.querySelectorAll('h3')].find(node=>node.textContent==='ProPresenter')`,'integrations');
-    const card=`[...document.querySelectorAll('h3')].find(node=>node.textContent==='ProPresenter').parentElement.parentElement.parentElement.parentElement`;
-    await click('Connect',card);await check(`!!document.querySelector('input[aria-label="ProPresenter host"]')`,'ProPresenter editor');await saved();
-    await fill('ProPresenter host','venue.local');await mode('reject-once');await click('Apply & test',card);
+    // ProPresenter is a radio row; choosing it connects and opens its settings.
+    await click('Connect ProPresenter');await check(`!!document.querySelector('input[aria-label="ProPresenter host"]')`,'ProPresenter editor');await saved();
+    await fill('ProPresenter host','venue.local');await mode('reject-once');await click('Apply & test');
     await check(`!!document.querySelector('button[aria-label="Retry ProPresenter host"]')`,'host save error');
-    await check(`document.body.textContent.includes('Settings were not confirmed')`,'test blocked by save failure');
+    await check(`document.body.textContent.includes('Last test: This action needs attention.')`,'test blocked by save failure');
     assert.equal(await evaluate('window.settingsCalls.testProPresenterConnection??0'),0);
     await click('Retry ProPresenter host');await saved();
     await fill('ProPresenter host','unsent.local');await click(await evaluate(`([...document.querySelectorAll('button')].find(node=>node.textContent.trim().startsWith('Back to ')&&node.getBoundingClientRect().width>0)).textContent.trim()`));

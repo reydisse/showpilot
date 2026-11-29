@@ -63,7 +63,7 @@ const samples: Record<"lyrics" | "scripture", ConfidenceSlideData[]> = {
   ],
 };
 const fieldClass =
-  "min-h-11 w-full rounded-lg border border-board-border bg-board-bg px-3 text-sm text-board-text";
+  "h-10 w-full min-w-0 rounded-lg border border-[var(--sa-border-strong)] bg-board-bg px-3 text-[13px] text-board-text outline-none focus:border-board-text/60 max-lg:h-11";
 
 export function ConfidenceSection({
   orgId,
@@ -131,21 +131,26 @@ export function ConfidenceSection({
   }
 
   return (
+    <>
     <section
-      className="mt-10 border-t border-board-border pt-8"
+      id="confidence-screen"
+      className="schedule-a scroll-mt-20 rounded-xl border border-[var(--sa-border)] bg-[var(--sa-surface)] px-5 py-5"
       aria-labelledby={headingId}
     >
-      <h2
-        id={headingId}
-        className="text-lg font-semibold text-board-text"
-      >
-        Confidence screen
-      </h2>
-      <p className="mt-1 text-sm text-board-muted">
+      <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2">
+        <h2
+          id={headingId}
+          className="text-[15px] font-semibold text-board-text"
+        >
+          Confidence screen
+        </h2>
+        {dirty ? <span className="inline-flex h-6 items-center rounded-full border border-[var(--sa-warn)]/40 px-2 text-xs font-medium text-[var(--sa-warn)]">Draft · not on screens yet</span> : null}
+      </div>
+      <p className="mt-1 text-[13px] text-[var(--sa-ink-2)]">
         Shape the lyrics and scripture your team sees. Preview changes here,
         then apply them to your screens.
       </p>
-      <label className="mt-5 block max-w-sm text-sm text-board-muted">
+      <label className="mt-5 block text-[13px] font-medium text-board-text">
         Live content layout
         <select
           className={`${fieldClass} mt-1`}
@@ -164,7 +169,7 @@ export function ConfidenceSection({
           <option value="lyrics">Always use lyrics</option>
           <option value="scripture">Always use scripture</option>
         </select>
-        <span className="mt-1 block text-xs">
+        <span className="mt-1.5 block text-xs font-normal text-[var(--sa-ink-3)]">
           Choose a fixed layout if your slides do not include a recognizable
           scripture reference.
         </span>
@@ -410,25 +415,26 @@ export function ConfidenceSection({
           their existing attention period.
         </p>
       </details>
-      <div className="flex flex-wrap items-center gap-3">
-        <Button className="min-h-11" disabled={!dirty || writes.saveState.kind !== "saved"} onClick={() => void apply()}>
-          {saving ? <QuietActivity label="Applying…" /> : "Apply to screens"}
+      <div className={dirty ? "sticky bottom-4 z-10 mt-4 flex flex-wrap items-center gap-3 rounded-xl border border-[var(--sa-border-strong)] bg-[var(--sa-surface)] px-4 py-3 shadow-[0_12px_32px_rgba(0,0,0,0.45)]" : "mt-4 flex flex-wrap items-center gap-3"}>
+        {dirty ? <p className="flex min-w-0 flex-1 basis-[14rem] items-center gap-2.5 text-[13px] font-semibold text-board-text"><span aria-hidden="true" className="h-2 w-2 shrink-0 rounded-full bg-[var(--sa-warn)]" />Unsaved confidence changes<span className="font-normal text-[var(--sa-ink-2)]">Screens keep the old look until you apply.</span></p> : null}
+        <Button
+          className="h-8 rounded-lg px-3 text-[13px] max-lg:h-11"
+          variant="ghost"
+          disabled={writes.saveState.kind !== "saved"}
+          onClick={() => setDraft(DEFAULT_CONFIDENCE_LAYOUT)}
+        >
+          Reset preview
         </Button>
         <Button
-          className="min-h-11"
+          className="h-8 rounded-lg border border-[var(--sa-border-strong)] bg-[var(--sa-surface-2)] px-3 text-[13px] max-lg:h-11"
           variant="ghost"
           disabled={writes.saveState.kind !== "saved"}
           onClick={() => setDraft(readConfidenceLayout(applied))}
         >
           Discard changes
         </Button>
-        <Button
-          className="min-h-11"
-          variant="ghost"
-          disabled={writes.saveState.kind !== "saved"}
-          onClick={() => setDraft(DEFAULT_CONFIDENCE_LAYOUT)}
-        >
-          Reset preview
+        <Button className="h-8 rounded-lg bg-fire-500 px-3 text-[13px] font-semibold text-[#1a1300] hover:bg-fire-400 max-lg:h-11" disabled={!dirty || writes.saveState.kind !== "saved"} onClick={() => void apply()}>
+          {saving ? <QuietActivity label="Applying…" /> : "Apply to screens"}
         </Button>
       </div>
       {feedback && !dirty && (
@@ -437,7 +443,8 @@ export function ConfidenceSection({
         </p>
       )}
       <div className="mt-3"><SettingSaveNotice state={writes.saveState} retry={retry} resolveConflict={resolveConflict} showStatus={false} /></div>
-      {showOutputs && <ConfidenceOutputs slug={slug} />}
     </section>
+    {showOutputs && <section id="confidence-output" aria-label="Confidence output" className="schedule-a scroll-mt-20 rounded-xl border border-[var(--sa-border)] bg-[var(--sa-surface)] px-5 py-5"><ConfidenceOutputs slug={slug} /></section>}
+    </>
   );
 }

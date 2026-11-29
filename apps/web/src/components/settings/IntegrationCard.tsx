@@ -9,6 +9,7 @@ import {
   Unplug,
   FlaskConical,
 } from "lucide-react";
+import { ChevronDown } from "lucide-react";
 
 type ConnectionStatus = "connected" | "disconnected" | "error";
 
@@ -112,111 +113,75 @@ export function IntegrationCard({
     }
   };
 
+  const [expanded, setExpanded] = useState(connected);
+  const open = expanded || (connected && Boolean(children));
+  const failed = status === "error" || testResult === "error";
+  const chip = failed
+    ? <span className="inline-flex h-6 items-center gap-1 rounded-full border border-[var(--sa-danger)]/40 px-2 text-xs font-medium text-[var(--sa-danger)]"><XCircle aria-hidden="true" className="h-3 w-3" />Error</span>
+    : connected
+      ? <span className="inline-flex h-6 items-center gap-1 rounded-full border border-[var(--sa-ok)]/40 px-2 text-xs font-medium text-[var(--sa-ok)]"><CheckCircle aria-hidden="true" className="h-3 w-3" />{statusConfig.label}</span>
+      : <span className="inline-flex h-6 items-center rounded-full border border-[var(--sa-border-strong)] px-2 text-xs font-medium text-[var(--sa-ink-2)]">Not connected</span>;
+  void StatusIcon;
   return (
-    <div
-      className={`rounded-xl border p-4 transition-all ${
-        connected
-          ? "bg-board-card border-green-500/20"
-          : "bg-board-card border-board-border"
-      }`}
-    >
-      <div className="flex items-start gap-3">
-        <div className="w-10 h-10 rounded-lg bg-board-bg border border-board-border flex items-center justify-center shrink-0 text-board-muted">
-          {icon}
+    <div className={`border-b border-[var(--sa-border)] last:border-b-0 ${connected ? "bg-[var(--sa-surface-2)]/50" : ""}`}>
+      <div className="flex items-center gap-3 px-4 py-3.5">
+        <button
+          type="button"
+          role="radio"
+          aria-checked={connected}
+          aria-label={connected ? `${name} selected` : `Connect ${name}`}
+          disabled={connected || disabled || connecting}
+          onClick={() => void handleConnect()}
+          className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full disabled:cursor-default max-lg:h-11 max-lg:w-11"
+        >
+          <span aria-hidden="true" className={`flex h-4 w-4 items-center justify-center rounded-full ${connected ? "bg-board-text" : "shadow-[inset_0_0_0_1.5px_var(--sa-border-strong)]"}`}>
+            {connecting ? <Loader2 className="h-3 w-3 animate-spin text-board-bg" /> : connected ? <span className="h-1.5 w-1.5 rounded-full bg-board-bg" /> : null}
+          </span>
+        </button>
+        <span aria-hidden="true" className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-[var(--sa-border-strong)] text-[var(--sa-ink-2)]">{icon}</span>
+        <div className="min-w-0 flex-1">
+          <h3 className="text-[13px] font-semibold text-board-text">{name}</h3>
+          <p className="text-xs leading-[1.5] text-[var(--sa-ink-2)]">{description}</p>
+          {testError ? <p className="mt-0.5 break-words text-xs text-[var(--sa-danger)]">Last test: {plainFailure(testError)}</p> : null}
         </div>
-
-        <div className="flex-1 min-w-0">
-          <div className="flex items-center gap-2 mb-0.5">
-            <h3 className="text-sm font-semibold text-board-text">{name}</h3>
-
-          </div>
-          <p className="text-xs text-board-muted mb-3">{description}</p>
-
-          {/* Connection status badge */}
-          <div className="flex items-center gap-2 mb-3">
-            <span
-              className={`inline-flex items-center gap-1 text-[10px] font-medium uppercase tracking-wider px-2 py-0.5 rounded border ${statusConfig.color}`}
-            >
-              <StatusIcon className="w-3 h-3" />
-              {statusConfig.label}
-            </span>
-          </div>
-
-          {/* Test error message */}
-          {testError && (
-            <div className="mb-2 px-2.5 py-1.5 rounded-lg bg-red-500/10 border border-red-500/20">
-              <p className="text-[11px] text-red-300 break-all">{plainFailure(testError)}</p>
-            </div>
-          )}
-
-          {/* Action buttons */}
-          <div className="flex flex-wrap items-center gap-2">
-            {!connected ? (
-              <button
-                onClick={handleConnect}
-                aria-label={`Connect ${name}`}
-                disabled={disabled || connecting}
-                className="flex min-h-11 items-center gap-1.5 px-3 py-1.5 rounded-lg bg-fire-500 text-white text-xs font-medium hover:bg-fire-600 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
-              >
-                {connecting ? (
-                  <Loader2 className="w-3 h-3 animate-spin" />
-                ) : (
-                  <Plug className="w-3 h-3" />
-                )}
-                Connect
-              </button>
-            ) : (
+        {chip}
+        {failed && onTest ? (
+          <button type="button" onClick={() => void handleTest()} disabled={testing} className="inline-flex h-8 items-center rounded-lg border border-[var(--sa-border-strong)] bg-[var(--sa-surface-2)] px-3 text-[13px] font-medium text-board-text disabled:opacity-40 max-lg:h-11">{testing ? "Testing…" : "Retry test"}</button>
+        ) : null}
+        {children ? (
+          <button type="button" aria-expanded={open} aria-label={`${open ? "Hide" : "Show"} ${name} settings`} onClick={() => setExpanded(!open)}
+            className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-[var(--sa-ink-3)] hover:bg-[var(--sa-surface-2)] hover:text-board-text max-lg:h-11 max-lg:w-11">
+            <ChevronDown aria-hidden="true" className={`h-4 w-4 transition-transform ${open ? "rotate-180" : ""}`} />
+          </button>
+        ) : null}
+      </div>
+      {open && children ? (
+        <div className="border-t border-[var(--sa-border)] px-4 pb-4 pt-4 sm:pl-[104px]">
+          {children}
+          <div className="mt-4 flex flex-wrap items-center gap-2">
+            {connected ? (
               <>
-                <button
-                  onClick={handleDisconnect}
-                  aria-label={`Disconnect ${name}`}
-                  disabled={connecting}
-                  className="flex min-h-11 items-center gap-1.5 px-3 py-1.5 rounded-lg bg-red-500/20 text-red-400 text-xs font-medium hover:bg-red-500/30 transition-colors disabled:opacity-50"
-                >
-                  {connecting ? (
-                    <Loader2 className="w-3 h-3 animate-spin" />
-                  ) : (
-                    <Unplug className="w-3 h-3" />
-                  )}
-                  Disconnect
-                </button>
-                {onTest && (
-                  <button
-                    onClick={handleTest}
-                    title={testLabel}
-                    disabled={testing}
-                    className={`flex min-h-11 items-center gap-1.5 px-3 py-1.5 rounded-lg border text-xs font-medium transition-colors disabled:opacity-50 ${
-                      testResult === "success"
-                        ? "border-green-500/30 text-green-400 bg-green-500/10"
-                        : testResult === "error"
-                          ? "border-red-500/30 text-red-400 bg-red-500/10"
-                          : "border-board-border text-board-muted hover:text-board-text hover:bg-board-border/50"
-                    }`}
-                  >
-                    {testing ? (
-                      <Loader2 className="w-3 h-3 animate-spin" />
-                    ) : testResult === "success" ? (
-                      <CheckCircle className="w-3 h-3" />
-                    ) : testResult === "error" ? (
-                      <XCircle className="w-3 h-3" />
-                    ) : (
-                      <FlaskConical className="w-3 h-3" />
-                    )}
+                {onTest ? (
+                  <button type="button" onClick={() => void handleTest()} title={testLabel} disabled={testing}
+                    className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-fire-500 px-3 text-[13px] font-semibold text-[#1a1300] hover:bg-fire-400 disabled:opacity-40 max-lg:h-11">
+                    {testing ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : testResult === "success" ? <CheckCircle className="h-3.5 w-3.5" /> : testResult === "error" ? <XCircle className="h-3.5 w-3.5" /> : <FlaskConical className="h-3.5 w-3.5" />}
                     {testResult === "success" ? "Connected" : testResult === "error" ? "Failed" : testLabel}
                   </button>
-                )}
+                ) : null}
+                <button type="button" onClick={() => void handleDisconnect()} aria-label={`Disconnect ${name}`} disabled={connecting}
+                  className="inline-flex h-8 items-center gap-1.5 rounded-lg px-3 text-[13px] font-medium text-[var(--sa-ink-2)] hover:bg-[var(--sa-danger)]/10 hover:text-[var(--sa-danger)] disabled:opacity-40 max-lg:h-11">
+                  {connecting ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Unplug className="h-3.5 w-3.5" />}Disconnect
+                </button>
               </>
+            ) : (
+              <button type="button" onClick={() => void handleConnect()} disabled={disabled || connecting}
+                className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-fire-500 px-3 text-[13px] font-semibold text-[#1a1300] hover:bg-fire-400 disabled:opacity-40 max-lg:h-11">
+                {connecting ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Plug className="h-3.5 w-3.5" />}Use {name}
+              </button>
             )}
           </div>
         </div>
-      </div>
-
-      {/* Children slot for integration-specific settings */}
-      {connected && children && (
-        <div className="mt-4 pt-4 border-t border-board-border/50 pl-[52px]">
-          {children}
-        </div>
-      )}
+      ) : null}
     </div>
   );
 }

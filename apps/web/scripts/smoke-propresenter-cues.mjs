@@ -64,10 +64,10 @@ try {
       await browser("fill", "#password", operatorPassword);
       await click("Sign in");
       await browser("wait", "--url", `**/${orgId}/**`);
-      await browser("open", `${origin}/${orgId}/settings?section=api`);
+      await browser("open", `${origin}/${orgId}/settings?section=bridge`);
       await browser(
         "fill",
-        'input[placeholder="Main room computer"]',
+        'input[aria-label="Installation name"]',
         "Props simulator",
       );
       await click("Create key");
@@ -91,7 +91,7 @@ try {
       await browser("fill", 'input[placeholder="4455"]', String(port));
       await browser(
         "select",
-        'section:has(h3:text-is("Approved Bridge destinations")) select',
+        'section[aria-label="Approved destinations"] select',
         "propresenter",
       );
       await click("Approve destination");

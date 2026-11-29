@@ -16,6 +16,8 @@ import {
 import { withOperationTimeout } from "@/lib/operation-timeout";
 import { useConfirmDialog } from "@/components/ui/confirm-dialog";
 import { Button } from "@/components/ui/button";
+import { MoreHorizontal, Plus } from "lucide-react";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 const COLORS = [
   ["Cyan", "#22d3ee"],
   ["Blue", "#3b82f6"],
@@ -38,7 +40,15 @@ const initial = (): EditorState => ({
   people: {},
 });
 const inputClass =
-  "min-h-11 w-full min-w-0 rounded-lg border border-board-border bg-board-bg px-3 text-sm text-board-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-fire-500";
+  "h-10 w-full min-w-0 rounded-lg border border-[var(--sa-border-strong)] bg-board-bg px-3 text-[13px] text-board-text outline-none placeholder:text-[var(--sa-ink-3)] focus:border-board-text/60 disabled:opacity-60 max-lg:h-11";
+const secondaryClass =
+  "inline-flex h-10 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border border-[var(--sa-border-strong)] bg-[var(--sa-surface-2)] px-3 text-[13px] font-medium text-board-text hover:bg-[var(--sa-surface-3)] disabled:opacity-40 max-lg:h-11";
+const primaryClass =
+  "inline-flex h-8 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg bg-fire-500 px-3 text-[13px] font-semibold text-[#1a1300] hover:bg-fire-400 disabled:opacity-40 max-lg:h-11";
+const quietClass =
+  "inline-flex h-8 items-center justify-center rounded-lg px-2.5 text-[13px] font-medium text-[var(--sa-ink-2)] hover:bg-[var(--sa-surface-2)] hover:text-board-text disabled:opacity-40 max-lg:h-11";
+const iconClass =
+  "flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-[var(--sa-ink-3)] hover:bg-[var(--sa-surface-2)] hover:text-board-text disabled:opacity-40 max-lg:h-11 max-lg:w-11";
 function ColorPicker({
   label,
   value,
@@ -51,25 +61,24 @@ function ColorPicker({
   onChange: (value: string) => void;
 }) {
   return (
-    <fieldset disabled={disabled}>
-      <legend className="mb-1 text-xs text-board-muted">{label}</legend>
+    <fieldset disabled={disabled} className="min-w-0">
+      <legend className="mb-1.5 text-[13px] font-medium text-board-text">{label}</legend>
       <div className="flex flex-wrap gap-1">
         {COLORS.map(([name, color]) => (
-          <Button
+          <button
             key={color}
             type="button"
-            variant="outline"
-            className="h-11 w-11 p-0"
+            className="flex h-10 w-8 items-center justify-center rounded-lg disabled:opacity-40 max-lg:h-11 max-lg:w-11"
             aria-label={name}
             aria-pressed={value === color}
             onClick={() => onChange(color)}
           >
             <span
               aria-hidden
-              className={`h-5 w-5 rounded-full ${value === color ? "ring-2 ring-white ring-offset-2 ring-offset-board-bg" : ""}`}
+              className={`h-6 w-6 rounded-md ${value === color ? "ring-2 ring-board-text ring-offset-2 ring-offset-[var(--sa-surface)]" : ""}`}
               style={{ background: color }}
             />
-          </Button>
+          </button>
         ))}
       </div>
     </fieldset>
@@ -229,13 +238,13 @@ export function KioskTeamEditor({
       edit((previous) => ({ ...previous, editing: null }));
   };
   return (
-    <section aria-label="Kiosk org chart" className="space-y-4">
+    <section aria-label="Kiosk org chart" className="flex flex-col gap-4">
       {ConfirmDialogEl}
       {pending ? (
         <QuietActivity label="Saving team…" />
       ) : null}
       {unfinished && !pending ? (
-        <div role="alert" className="space-y-2 text-sm text-amber-200">
+        <div role="alert" className="space-y-2 text-[13px] text-[var(--sa-warn)]">
           <p>
             {plainFailure((latest?.error instanceof Error
               ? latest.error.message
@@ -262,57 +271,13 @@ export function KioskTeamEditor({
             : ""}
         </p>
       ) : null}
-      <form
-        aria-label="New kiosk team"
-        className="space-y-3 rounded-xl border border-board-border bg-board-card p-4"
-        onSubmit={(event) => {
-          event.preventDefault();
-          if (draft.create.name.trim())
-            send({ ...scope(), action: "create", ...draft.create });
-        }}
-      >
-        <label className="block space-y-1 text-sm text-board-text">
-          <span>New team name</span>
-          <input
-            className={inputClass}
-            maxLength={200}
-            required
-            placeholder="New team name (e.g. Audio)"
-            value={draft.create.name}
-            disabled={disabled}
-            onChange={(e) =>
-              edit((previous) => ({
-                ...previous,
-                create: { ...previous.create, name: e.target.value },
-              }))
-            }
-          />
-        </label>
-        <ColorPicker
-          label="New team color"
-          value={draft.create.color}
-          disabled={disabled}
-          onChange={(color) =>
-            edit((previous) => ({
-              ...previous,
-              create: { ...previous.create, color },
-            }))
-          }
-        />
-        <Button
-          type="submit"
-          className="min-h-11"
-          disabled={disabled || !draft.create.name.trim()}
-        >
-          Add Team
-        </Button>
-      </form>
       {!teams.length ? (
-        <p className="py-6 text-center text-sm text-board-muted">
-          No teams yet. Add one above to build the org chart.
+        <p className="rounded-xl border border-dashed border-[var(--sa-border-strong)] py-6 text-center text-[13px] text-[var(--sa-ink-2)]">
+          No teams yet. Add one below to build the org chart.
         </p>
       ) : (
-        teams.map((team) => {
+        <div className="grid items-start gap-4 md:grid-cols-2">
+        {teams.map((team) => {
           const editing = draft.editing?.id === team.id ? draft.editing : null,
             available = members.filter(
               (person) => !team.members.some((m) => m.userId === person.id),
@@ -323,65 +288,42 @@ export function KioskTeamEditor({
             <article
               key={team.id}
               aria-label={`${team.name} team`}
-              className="min-w-0 space-y-3 rounded-xl border border-board-border bg-board-card p-4"
-              style={{ borderLeft: `3px solid ${team.color}` }}
+              className="min-w-0 overflow-hidden rounded-xl border border-[var(--sa-border)] bg-[var(--sa-surface)]"
             >
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <h3 className="min-w-0 break-words text-sm font-semibold text-board-text">
-                  {team.name}
-                </h3>
-                <div className="flex flex-wrap gap-2">
-                  <Button
-                    className="min-h-11"
-                    variant="outline"
-                    disabled={disabled || Boolean(draft.editing)}
-                    onClick={() =>
+              <div className="flex items-center gap-2.5 border-b border-[var(--sa-border)] px-4 py-3">
+                <span aria-hidden="true" className="h-3 w-3 shrink-0 rounded-[3px]" style={{ background: team.color }} />
+                <h3 className="min-w-0 flex-1 break-words text-[13px] font-semibold text-board-text">{team.name}</h3>
+                <span className="shrink-0 text-xs tabular-nums text-[var(--sa-ink-3)]">{team.members.length} {team.members.length === 1 ? "person" : "people"}</span>
+                <DropdownMenu>
+                  <DropdownMenuTrigger asChild>
+                    <button type="button" aria-label={`Actions for ${team.name}`} disabled={disabled} className={iconClass}><MoreHorizontal className="h-4 w-4" /></button>
+                  </DropdownMenuTrigger>
+                  <DropdownMenuContent align="end" className="schedule-a min-w-[180px]">
+                    <DropdownMenuItem disabled={Boolean(draft.editing)} onSelect={() =>
                       edit((previous) => ({
                         ...previous,
-                        editing: {
-                          id: team.id,
-                          name: team.name,
-                          color: team.color,
-                          revision: team.revision,
-                        },
-                      }))
-                    }
-                  >
-                    Edit team
-                  </Button>
-                  <Button
-                    className="min-h-11"
-                    variant="outline"
-                    title="Delete team"
-                    disabled={disabled}
-                    onClick={() =>
+                        editing: { id: team.id, name: team.name, color: team.color, revision: team.revision },
+                      }))}>Edit team</DropdownMenuItem>
+                    <DropdownMenuItem variant="destructive" onSelect={() =>
                       void guarded(
-                        {
-                          ...scope(),
-                          action: "delete",
-                          id: team.id,
-                          revision: team.revision,
-                        },
+                        { ...scope(), action: "delete", id: team.id, revision: team.revision },
                         `Delete ${team.name}?`,
-                        "This removes the kiosk team and its org-chart membership. Organization accounts and on-duty assignments are kept.",
+                        `It disappears from kiosk org charts. People stay in the organization.`,
                         "Delete team",
-                      )
-                    }
-                  >
-                    Delete team
-                  </Button>
-                </div>
+                      )}>Delete team</DropdownMenuItem>
+                  </DropdownMenuContent>
+                </DropdownMenu>
               </div>
               {editing ? (
                 <form
                   aria-label={`Edit ${team.name}`}
-                  className="space-y-3"
+                  className="flex flex-col gap-3 border-b border-[var(--sa-border)] px-4 py-3"
                   onSubmit={(event) => {
                     event.preventDefault();
                     send({ ...scope(), action: "update", ...editing });
                   }}
                 >
-                  <label className="block space-y-1 text-sm text-board-text">
+                  <label className="flex flex-col gap-1.5 text-[13px] font-medium text-board-text">
                     <span>Team name</span>
                     <input
                       className={inputClass}
@@ -409,19 +351,15 @@ export function KioskTeamEditor({
                     }
                   />
                   {editing.revision !== team.revision ? (
-                    <div
-                      role="alert"
-                      className="space-y-2 text-sm text-amber-200"
-                    >
+                    <div role="alert" className="space-y-2 text-[13px] text-[var(--sa-warn)]">
                       <p>
                         This team changed while you were editing. Your draft is
                         kept. Review the current name, color and membership
                         above before applying it.
                       </p>
-                      <Button
+                      <button
                         type="button"
-                        variant="outline"
-                        className="min-h-11 h-auto whitespace-normal"
+                        className={secondaryClass}
                         disabled={disabled}
                         onClick={async () => {
                           if (
@@ -439,118 +377,64 @@ export function KioskTeamEditor({
                         }}
                       >
                         Review latest team
-                      </Button>
+                      </button>
                     </div>
                   ) : null}
                   <div className="flex flex-wrap gap-2">
-                    <Button
-                      className="min-h-11"
+                    <button
+                      className={primaryClass}
                       type="submit"
-                      disabled={
-                        disabled ||
-                        editing.revision !== team.revision ||
-                        !editing.name.trim()
-                      }
+                      disabled={disabled || editing.revision !== team.revision || !editing.name.trim()}
                     >
                       Save team
-                    </Button>
-                    <Button
-                      className="min-h-11"
-                      variant="outline"
-                      type="button"
-                      disabled={locked}
-                      onClick={() => void discard()}
-                    >
+                    </button>
+                    <button className={quietClass} type="button" disabled={locked} onClick={() => void discard()}>
                       Cancel edits
-                    </Button>
+                    </button>
                   </div>
                 </form>
               ) : null}
-              <ul className="space-y-2">
+              <ul>
                 {team.members.map((person) => (
-                  <li
-                    key={person.userId}
-                    className="flex flex-col gap-2 rounded-lg bg-board-bg p-2 sm:flex-row sm:flex-wrap sm:items-center"
-                  >
-                    <span className="w-full min-w-0 break-words text-sm text-board-text sm:w-auto sm:min-w-32 sm:flex-1">
-                      {person.name}
-                      {person.role === "lead" ? " · Lead" : ""}
-                    </span>
-                    <div className="flex flex-wrap gap-2">
-                      <Button
-                        className="min-h-11 h-auto whitespace-normal"
-                        variant="outline"
-                        disabled={disabled}
-                        onClick={() =>
+                  <li key={person.userId} className="flex min-h-11 items-center gap-2.5 border-b border-[var(--sa-border)] px-4 py-1.5 last:border-b-0">
+                    <span aria-hidden="true" className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-[var(--sa-surface-3)] text-[10px] font-semibold text-[var(--sa-ink-2)] max-sm:hidden">{person.name.split(/\s+/).slice(0, 2).map((part) => part[0]?.toUpperCase() ?? "").join("")}</span>
+                    <span className="min-w-0 flex-1 break-words text-[13px] font-medium text-board-text">{person.name}</span>
+                    {person.role === "lead" ? <span className="inline-flex h-5 items-center rounded-full border border-[var(--sa-border-strong)] px-2 text-xs text-[var(--sa-ink-2)]">Lead</span> : null}
+                    <DropdownMenu>
+                      <DropdownMenuTrigger asChild>
+                        <button type="button" aria-label={`Actions for ${person.name} in ${team.name}`} disabled={disabled} className={iconClass}><MoreHorizontal className="h-4 w-4" /></button>
+                      </DropdownMenuTrigger>
+                      <DropdownMenuContent align="end" className="schedule-a min-w-[200px]">
+                        <DropdownMenuItem onSelect={() =>
                           void guarded(
-                            {
-                              ...scope(),
-                              action: "set-member",
-                              id: team.id,
-                              revision: team.revision,
-                              userId: person.userId,
-                              role: person.role === "lead" ? "member" : "lead",
-                            },
-                            person.role === "lead"
-                              ? `Remove ${person.name} as lead?`
-                              : `Make ${person.name} lead?`,
-                            person.role === "lead"
-                              ? "They remain a member of this kiosk team."
-                              : lead
-                                ? `${lead.name} will become a member. The team has one lead.`
-                                : "This makes them the kiosk team lead.",
-                            person.role === "lead"
-                              ? "Make member"
-                              : "Make lead",
-                          )
-                        }
-                      >
-                        {person.role === "lead" ? "Make member" : "Make lead"}
-                      </Button>
-                      <Button
-                        className="min-h-11 h-auto whitespace-normal"
-                        variant="outline"
-                        disabled={disabled}
-                        aria-label={`Remove ${person.name} from kiosk team`}
-                        onClick={() =>
+                            { ...scope(), action: "set-member", id: team.id, revision: team.revision, userId: person.userId, role: person.role === "lead" ? "member" : "lead" },
+                            person.role === "lead" ? `Remove ${person.name} as lead?` : `Make ${person.name} lead?`,
+                            person.role === "lead" ? "They remain a member of this kiosk team." : lead ? `${lead.name} will become a member. The team has one lead.` : "This makes them the kiosk team lead.",
+                            person.role === "lead" ? "Make member" : "Make lead",
+                          )}>{person.role === "lead" ? "Make member" : "Make lead"}</DropdownMenuItem>
+                        <DropdownMenuItem variant="destructive" aria-label={`Remove ${person.name} from kiosk team`} onSelect={() =>
                           void guarded(
-                            {
-                              ...scope(),
-                              action: "remove-member",
-                              id: team.id,
-                              revision: team.revision,
-                              userId: person.userId,
-                            },
+                            { ...scope(), action: "remove-member", id: team.id, revision: team.revision, userId: person.userId },
                             `Remove ${person.name}?`,
                             `Remove them from ${team.name} on the kiosk org chart. Their organization account is kept.`,
                             "Remove member",
-                          )
-                        }
-                      >
-                        Remove
-                      </Button>
-                    </div>
+                          )}>Remove from team</DropdownMenuItem>
+                      </DropdownMenuContent>
+                    </DropdownMenu>
                   </li>
                 ))}
               </ul>
               {available.length ? (
                 <form
-                  className="flex flex-col gap-2 sm:flex-row sm:items-end"
+                  className="flex items-center gap-2 border-t border-[var(--sa-border)] px-4 py-3"
                   onSubmit={(event) => {
                     event.preventDefault();
                     if (selected)
-                      send({
-                        ...scope(),
-                        action: "set-member",
-                        id: team.id,
-                        revision: team.revision,
-                        userId: selected,
-                        role: "member",
-                      });
+                      send({ ...scope(), action: "set-member", id: team.id, revision: team.revision, userId: selected, role: "member" });
                   }}
                 >
-                  <label className="min-w-0 flex-1 space-y-1 text-sm text-board-text">
-                    <span>Add member to {team.name}</span>
+                  <label className="min-w-0 flex-1">
+                    <span className="sr-only">Add member to {team.name}</span>
                     <select
                       className={inputClass}
                       disabled={disabled}
@@ -558,37 +442,71 @@ export function KioskTeamEditor({
                       onChange={(e) =>
                         edit((previous) => ({
                           ...previous,
-                          people: {
-                            ...previous.people,
-                            [team.id]: e.target.value,
-                          },
+                          people: { ...previous.people, [team.id]: e.target.value },
                         }))
                       }
                     >
-                      <option value="">Choose a person</option>
+                      <option value="">Add a person</option>
                       {available.map((person) => (
-                        <option key={person.id} value={person.id}>
-                          {person.name}
-                        </option>
+                        <option key={person.id} value={person.id}>{person.name}</option>
                       ))}
                     </select>
                   </label>
-                  <Button
-                    type="submit"
-                    className="min-h-11"
-                    disabled={
-                      disabled ||
-                      !available.some((person) => person.id === selected)
-                    }
-                  >
+                  <button type="submit" className={secondaryClass} disabled={disabled || !available.some((person) => person.id === selected)}>
                     Add member
-                  </Button>
+                  </button>
                 </form>
               ) : null}
             </article>
           );
-        })
+        })}
+        </div>
       )}
+      <form
+        aria-label="New kiosk team"
+        className="flex flex-wrap items-end gap-x-4 gap-y-3 rounded-xl border border-[var(--sa-border)] bg-[var(--sa-surface)] px-5 py-4"
+        onSubmit={(event) => {
+          event.preventDefault();
+          if (draft.create.name.trim())
+            send({ ...scope(), action: "create", ...draft.create });
+        }}
+      >
+        <label className="flex min-w-0 flex-1 basis-[12rem] flex-col gap-1.5 text-[13px] font-medium text-board-text">
+          <span>New team name</span>
+          <input
+            className={inputClass}
+            maxLength={200}
+            required
+            placeholder="Team name, e.g. Audio"
+            value={draft.create.name}
+            disabled={disabled}
+            onChange={(e) =>
+              edit((previous) => ({
+                ...previous,
+                create: { ...previous.create, name: e.target.value },
+              }))
+            }
+          />
+        </label>
+        <ColorPicker
+          label="Colour"
+          value={draft.create.color}
+          disabled={disabled}
+          onChange={(color) =>
+            edit((previous) => ({
+              ...previous,
+              create: { ...previous.create, color },
+            }))
+          }
+        />
+        <button
+          type="submit"
+          className={secondaryClass}
+          disabled={disabled || !draft.create.name.trim()}
+        >
+          <Plus aria-hidden="true" className="h-3.5 w-3.5" />Add Team
+        </button>
+      </form>
     </section>
   );
 }

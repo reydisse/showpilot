@@ -136,32 +136,31 @@ export function ShowReportExport({
   }
 
   return (
-    <div className="rounded-xl border border-board-border bg-board-card p-4">
+    <div>
       <Dialog open={open} onOpenChange={changeOpen}>
-        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-          <div>
-            <p className="text-sm font-medium text-board-text">
+        <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2">
+          <div className="min-w-0 flex-1 basis-[16rem]">
+            <p className="text-[13px] font-semibold text-board-text">
               Export show data
             </p>
-            <p className="text-xs text-board-muted">
-              Select a saved show, file format, and sections to download.
+            <p className="mt-0.5 text-xs leading-[1.5] text-[var(--sa-ink-2)]">
+              Select a saved show, file format (JSON, CSV or Excel) and sections to download.
             </p>
           </div>
           <DialogTrigger asChild>
-            <Button
+            <button
               type="button"
-              variant="outline"
               disabled={disabled}
-              className="min-h-11"
+              className="inline-flex h-8 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border border-[var(--sa-border-strong)] bg-[var(--sa-surface-2)] px-3 text-[13px] font-medium text-board-text hover:bg-[var(--sa-surface-3)] disabled:opacity-40 max-lg:h-11"
             >
-              <Download />
+              <Download className="size-3.5" />
               Export show data
-            </Button>
+            </button>
           </DialogTrigger>
         </div>
         <DialogContent
           showCloseButton={false}
-          className="max-h-[90dvh] overflow-y-auto bg-board-card text-board-text sm:max-w-xl"
+          className="schedule-a max-h-[90dvh] overflow-y-auto rounded-[14px] border-[var(--sa-border-strong)] bg-[var(--sa-surface)] text-board-text sm:max-w-xl"
         >
           <DialogHeader className="pr-12 text-left">
             <DialogTitle>Export show data</DialogTitle>

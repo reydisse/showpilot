@@ -51,23 +51,34 @@ function Setup({ orgId, slug }: { orgId: string; slug: string }) {
   };
   useEffect(() => { if (bridgeAction.kind === "complete" || bridgeAction.kind === "failed") bridge.refresh(); }, [bridgeAction, bridge.refresh]);
   const enabled = isDesktopLocalDeviceMode(bridge.status);
-  return <section aria-label="This computer setup" className="space-y-3 rounded-xl border border-board-border bg-board-card p-4">
-    <h2 className="font-semibold">This computer</h2>
-    <p className="text-sm text-board-muted">Choose where equipment is connected before starting a show.</p>
-    <div role="group" aria-label="Equipment computer" className="flex flex-wrap gap-2">
-      <Button variant="outline" disabled={busy || !bridge.status} aria-pressed={!enabled} onClick={() => void choose(false)}>Venue Bridge</Button>
-      <Button variant="outline" disabled={busy || !bridge.status} aria-pressed={enabled} onClick={() => void choose(true)}>Use this computer</Button>
+  return <section aria-label="This computer setup" className="schedule-a flex flex-col gap-4 rounded-xl border border-[var(--sa-border)] bg-[var(--sa-surface)] px-5 py-5">
+    <div className="flex flex-wrap items-start justify-between gap-3">
+      <div className="min-w-0 flex-1 basis-[16rem]"><h2 className="text-[15px] font-semibold text-board-text">This computer</h2>
+        <p className="mt-1 text-[13px] text-[var(--sa-ink-2)]">Choose where equipment is connected before starting a show.</p></div>
+      <span className="inline-flex h-6 items-center rounded-full border border-[var(--sa-border-strong)] px-2 text-xs font-medium text-[var(--sa-ink-2)]">Desktop app only</span>
+    </div>
+    <div>
+      <p className="mb-1.5 text-[13px] font-semibold text-board-text">Equipment computer</p>
+      <div role="group" aria-label="Equipment computer" className="inline-flex rounded-lg border border-[var(--sa-border-strong)] p-0.5">
+        <button type="button" disabled={busy || !bridge.status} aria-pressed={!enabled} onClick={() => void choose(false)} className={`inline-flex h-8 items-center rounded-md px-3 text-[13px] disabled:opacity-40 max-lg:h-11 ${!enabled ? "bg-[var(--sa-surface-3)] font-medium text-board-text" : "text-[var(--sa-ink-2)] hover:text-board-text"}`}>Venue Bridge</button>
+        <button type="button" disabled={busy || !bridge.status} aria-pressed={enabled} onClick={() => void choose(true)} className={`inline-flex h-8 items-center rounded-md px-3 text-[13px] disabled:opacity-40 max-lg:h-11 ${enabled ? "bg-[var(--sa-surface-3)] font-medium text-board-text" : "text-[var(--sa-ink-2)] hover:text-board-text"}`}>Use this computer</button>
+      </div>
     </div>
     {busy || !bridge.status && !bridge.error ? <QuietActivity /> : null}
-    {error || bridge.error ? <div role="alert" className="text-sm text-red-400"><p>This computer could not be set up.</p><Button variant="outline" onClick={bridge.refresh}>Retry</Button></div> : null}
-    <div className="flex flex-wrap gap-2">
-      <Button variant="outline" disabled={busy} onClick={() => actions.localShow.start("Local show", openDesktopLocalShow)}>Open saved show</Button>
-      <Button variant="outline" disabled={busy || !enabled} onClick={() => setPrepare(value => !value)} aria-expanded={prepare}>Prepare offline show</Button>
+    {error || bridge.error ? <div role="alert" className="flex flex-wrap items-center gap-3 text-[13px] text-[var(--sa-danger)]"><p>This computer could not be set up.</p><Button variant="outline" onClick={bridge.refresh}>Retry</Button></div> : null}
+    <div className="border-t border-[var(--sa-border)] pt-4">
+      <p className="mb-1.5 text-[13px] font-semibold text-board-text">Local shows</p>
+      <div className="flex flex-wrap gap-2">
+        <button type="button" disabled={busy} onClick={() => actions.localShow.start("Local show", openDesktopLocalShow)} className={secondary}>Open saved show</button>
+        <button type="button" disabled={busy || !enabled} onClick={() => setPrepare(value => !value)} aria-expanded={prepare} className={secondary}>Prepare offline show</button>
+      </div>
+      <p className="mt-2 text-xs text-[var(--sa-ink-3)]">All of these are disabled while a change is running.</p>
     </div>
     {prepare && <Preparation orgId={orgId} slug={slug} />}
     {ConfirmDialogEl}
   </section>;
 }
+const secondary = "inline-flex h-8 items-center justify-center whitespace-nowrap rounded-lg border border-[var(--sa-border-strong)] bg-[var(--sa-surface-2)] px-3 text-[13px] font-medium text-board-text hover:bg-[var(--sa-surface-3)] disabled:opacity-40 max-lg:h-11";
 function Preparation({ orgId, slug }: { orgId: string; slug: string }) {
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const choices = useQuery({ queryKey: ["desktop-show-setup", orgId], queryFn: ({ signal }) => getRundownOpeningDate({ data: { orgId, today: new Date().toISOString().slice(0, 10) }, signal }), retry: false });

@@ -29,9 +29,9 @@ await withLocalSmokeFixture(async ({ origin, orgId, browser, queryFixture, opera
   await browser("fill", "#password", operatorPassword);
   await click("Sign in");
   await browser("wait", "--url", `**/${orgId}/**`);
-  await browser("open", `${origin}/${orgId}/settings?section=api`);
-  await browser("wait", 'input[placeholder="Main room computer"]');
-  await browser("fill", 'input[placeholder="Main room computer"]', "Fixture main computer");
+  await browser("open", `${origin}/${orgId}/settings?section=bridge`);
+  await browser("wait", 'input[aria-label="Installation name"]');
+  await browser("fill", 'input[aria-label="Installation name"]', "Fixture main computer");
   await click("Create key");
   await browser("wait", "text=Copy this key into the Bridge now.");
   const initialKey = await keyFromPage();
@@ -76,7 +76,7 @@ await withLocalSmokeFixture(async ({ origin, orgId, browser, queryFixture, opera
       assert.equal(response.status, 401, "Bridge key must not authorize member writes");
     }
     await click("Dismiss key");
-    await browser("fill", 'input[placeholder="Main room computer"]', "Fixture second computer");
+    await browser("fill", 'input[aria-label="Installation name"]', "Fixture second computer");
     await click("Create key");
     await browser("wait", "text=Copy this key into the Bridge now.");
     const secondInstallationKey = await keyFromPage();

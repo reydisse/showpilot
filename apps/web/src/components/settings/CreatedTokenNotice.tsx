@@ -31,12 +31,15 @@ export function CreatedTokenNotice({
   return (
     <section
       aria-label="New access token"
-      className="my-4 min-w-0 space-y-3 rounded-xl border border-fire-500/50 bg-board-card p-4"
+      className="schedule-a min-w-0 space-y-3 rounded-xl border border-[var(--sa-border-strong)] bg-board-bg/40 p-4"
     >
-      <p className="text-sm font-semibold text-board-text">
-        Copy the token for {label} now
-      </p>
-      <p className="text-xs text-board-muted">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <p className="text-[13px] font-semibold text-board-text">
+          Copy the token for {label} now
+        </p>
+        <span className="inline-flex h-6 items-center rounded-full border border-[var(--sa-warn)]/40 px-2 text-xs font-medium text-[var(--sa-warn)]">Shown once</span>
+      </div>
+      <p className="text-[13px] text-[var(--sa-ink-2)]">
         This is the only time it will be shown. Save it in your device before
         dismissing it or leaving this page.
       </p>
@@ -44,11 +47,11 @@ export function CreatedTokenNotice({
         aria-label="New token"
         readOnly
         value={token}
-        className="min-h-24 w-full min-w-0 rounded-lg border border-board-border bg-board-bg p-3 font-mono text-xs text-board-text"
+        className="min-h-16 w-full min-w-0 rounded-lg border border-[var(--sa-border-strong)] bg-board-bg p-3 font-mono text-[13px] text-board-text outline-none"
       />
       {displayUrl && (
         <div className="space-y-3">
-          <p className="text-sm text-board-text">
+          <p className="text-[13px] text-board-text">
             Open this link on the display computer. Check that it shows the
             expected output before sharing it.
           </p>
@@ -56,7 +59,7 @@ export function CreatedTokenNotice({
             aria-label="New display link"
             readOnly
             value={displayUrl}
-            className="min-h-24 w-full min-w-0 rounded-lg border border-board-border bg-board-bg p-3 font-mono text-xs text-board-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-fire-500"
+            className="min-h-16 w-full min-w-0 rounded-lg border border-[var(--sa-border-strong)] bg-board-bg p-3 font-mono text-[13px] text-board-text outline-none focus-visible:ring-2 focus-visible:ring-fire-500"
           />
           <div className="flex flex-wrap gap-2">
             <button
@@ -64,7 +67,7 @@ export function CreatedTokenNotice({
               onClick={() => {
                 void copy("link");
               }}
-              className="min-h-11 rounded-lg border border-board-border px-3 text-sm text-board-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-fire-500"
+              className="inline-flex h-8 items-center rounded-lg border border-[var(--sa-border-strong)] bg-[var(--sa-surface-2)] px-3 text-[13px] font-medium text-board-text hover:bg-[var(--sa-surface-3)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-fire-500 max-lg:h-11"
             >
               {copied === "link" ? "Display link copied" : "Copy display link"}
             </button>
@@ -72,7 +75,7 @@ export function CreatedTokenNotice({
               href={displayUrl}
               target="_blank"
               rel="noreferrer"
-              className="inline-flex min-h-11 items-center rounded-lg border border-board-border px-3 text-sm text-board-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-fire-500"
+              className="inline-flex h-8 items-center rounded-lg px-3 text-[13px] font-medium text-board-text underline decoration-[var(--sa-border-strong)] underline-offset-[3px] max-lg:h-11"
             >
               Open display to check
             </a>
@@ -80,7 +83,7 @@ export function CreatedTokenNotice({
         </div>
       )}
       {error && (
-        <p role="alert" className="text-sm text-red-300">
+        <p role="alert" className="text-[13px] text-[var(--sa-danger)]">
           {plainFailure(error)}
         </p>
       )}
@@ -90,14 +93,14 @@ export function CreatedTokenNotice({
           onClick={() => {
             void copy("token");
           }}
-          className="min-h-11 rounded-lg border border-board-border px-3 text-sm text-board-text"
+          className="inline-flex h-8 items-center rounded-lg border border-[var(--sa-border-strong)] bg-[var(--sa-surface-2)] px-3 text-[13px] font-medium text-board-text hover:bg-[var(--sa-surface-3)] max-lg:h-11"
         >
           {copied === "token" ? "Copied" : "Copy new token"}
         </button>
         <button
           type="button"
           onClick={onDismiss}
-          className="min-h-11 rounded-lg border border-board-border px-3 text-sm text-board-text"
+          className="inline-flex h-8 items-center rounded-lg border border-[var(--sa-border-strong)] bg-[var(--sa-surface-2)] px-3 text-[13px] font-medium text-board-text hover:bg-[var(--sa-surface-3)] max-lg:h-11"
         >
           Dismiss token
         </button>

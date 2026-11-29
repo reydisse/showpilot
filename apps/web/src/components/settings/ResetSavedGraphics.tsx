@@ -93,7 +93,7 @@ export function ResetSavedGraphics({
   return (
     <section
       aria-label="Reset saved graphics"
-      className="space-y-3 rounded-xl border border-red-500/20 bg-red-500/5 p-4"
+      className="flex flex-col gap-2 border-t border-[var(--sa-border)] pt-3 first:border-t-0 first:pt-0"
     >
       <Dialog
         open={open}
@@ -102,20 +102,19 @@ export function ResetSavedGraphics({
           if (!next) setName("");
         }}
       >
-        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2">
           <div>
-            <p className="text-sm font-medium text-board-text">
-              Reset saved graphics
+            <p className="text-[13px] font-semibold text-board-text">Reset saved graphics
             </p>
-            <p className="text-xs text-board-muted">
+            <p className="mt-0.5 text-xs leading-[1.5] text-[var(--sa-ink-2)]">
               Delete every saved graphic from this organization.
             </p>
           </div>
           <DialogTrigger asChild>
             <Button
               type="button"
-              variant="outline"
-              className="min-h-11 text-red-300"
+              variant="ghost"
+              className="h-8 rounded-lg border border-[var(--sa-danger)]/30 bg-[var(--sa-danger)]/10 px-3 text-[13px] font-semibold text-[var(--sa-danger)] hover:bg-[var(--sa-danger)]/15 hover:text-[var(--sa-danger)] max-lg:h-11"
               disabled={disabled || Boolean(unfinished)}
             >
               Reset saved graphics
@@ -124,7 +123,7 @@ export function ResetSavedGraphics({
         </div>
         <DialogContent
           showCloseButton={false}
-          className="max-h-[90dvh] grid-cols-[minmax(0,1fr)] overflow-y-auto bg-board-card text-board-text"
+          className="schedule-a max-h-[90dvh] grid-cols-[minmax(0,1fr)] overflow-y-auto rounded-[14px] border-[var(--sa-border-strong)] bg-[var(--sa-surface)] text-board-text sm:max-w-[480px]"
         >
           <DialogHeader>
             <DialogTitle>Reset saved graphics?</DialogTitle>
@@ -135,15 +134,15 @@ export function ResetSavedGraphics({
               Retrying this request will not delete graphics saved after the reset.
             </DialogDescription>
           </DialogHeader>
-          <label className="min-w-0 space-y-2 text-sm">
+          <label className="min-w-0 space-y-2 text-[13px] text-[var(--sa-ink-2)]">
             Type the organization name:{" "}
-            <strong className="break-words">{orgName}</strong>
+            <strong className="break-words font-mono font-semibold text-[var(--sa-danger)]">{orgName}</strong>
             <input
               aria-label="Organization name to reset graphics"
               value={name}
               onChange={(event) => setName(event.target.value)}
               autoComplete="off"
-              className="mt-2 min-h-11 w-full rounded-lg border border-board-border bg-board-bg px-3 focus-visible:outline-2 focus-visible:outline-fire-500"
+              className="mt-2 h-10 w-full rounded-lg border border-[var(--sa-border-strong)] bg-board-bg px-3 font-mono text-[13px] outline-none focus:border-fire-500 max-lg:h-11"
             />
           </label>
           <div className="flex flex-col gap-3 sm:flex-row sm:justify-end">
@@ -185,7 +184,7 @@ export function ResetSavedGraphics({
         </p>
       ) : null}
       {unfinished && !pending ? (
-        <div role="alert" className="space-y-2 text-sm text-amber-200">
+        <div role="alert" className="space-y-2 text-[13px] text-[var(--sa-warn)]">
           <p>
             {plainFailure((latest?.error instanceof Error
               ? latest.error.message

@@ -1,3 +1,4 @@
+import { SettingRow, ToggleA } from "./settings-a";
 import { plainFailure } from "@showpilot/shared/ui-feedback";
 import { QuietActivity } from "@/components/ui/QuietActivity";
 import type { NotificationCategory } from "@showpilot/shared";
@@ -31,17 +32,17 @@ export function NotificationPreferences({
   const controls = useNotificationPreferences(orgId, userId);
   const { query, unfinished, result } = controls;
   return (
-    <section aria-label="Your notification categories" className="space-y-3">
-      <p className="text-sm text-board-muted">
+    <section aria-label="Your notification categories" className="schedule-a flex flex-col gap-2">
+      <p className="text-[13px] leading-[1.55] text-[var(--sa-ink-2)]">
         These choices apply only to your account in this workspace. Everything
-        stays in your inbox. Device alerts also require device permission and
-        the organization's notification policy.
+        stays in your inbox. The toggles control device alerts only; they also
+        need device permission and the organization policy.
       </p>
       {query.isPending && !query.isError && (
         <QuietActivity label="Loading your alert choices…" />
       )}
       {query.isError && (
-        <div role="alert" className="space-y-2 text-sm text-amber-300">
+        <div role="alert" className="space-y-2 text-[13px] text-[var(--sa-warn)]">
           <p>
             Notification choices could not be refreshed.{" "}
             {plainFailure((query.error instanceof Error ? query.error.message : "Try again.") ?? "")}
@@ -59,7 +60,7 @@ export function NotificationPreferences({
         <QuietActivity label="Saving your alert choice…" />
       )}
       {unfinished?.status === "error" && (
-        <div role="alert" className="space-y-2 text-sm text-amber-300">
+        <div role="alert" className="space-y-2 text-[13px] text-[var(--sa-warn)]">
           <p>
             Your alert change needs attention.{" "}
             {plainFailure((unfinished.error instanceof Error
@@ -73,7 +74,7 @@ export function NotificationPreferences({
         </div>
       )}
       {!unfinished && result && (
-        <p role="status" className="text-sm text-board-muted">
+        <p role="status" className="text-xs text-[var(--sa-ink-2)]">
           {result.outcome === "applied"
             ? "Alert choice saved."
             : result.outcome === "conflict"
@@ -81,39 +82,16 @@ export function NotificationPreferences({
               : "Your alert preference was changed elsewhere."}
         </p>
       )}
-      {query.data?.map((preference) => (
-        <div
-          key={preference.category}
-          className="flex min-h-16 items-center gap-3 border-b border-board-border py-2 last:border-b-0"
-        >
-          <div className="min-w-0 flex-1">
-            <p className="text-sm font-medium text-board-text">
-              {copy[preference.category].label}
-            </p>
-            <p className="text-xs leading-5 text-board-muted">
-              {copy[preference.category].description}
-            </p>
-          </div>
-          <button
-            type="button"
-            role="switch"
-            aria-label={`${copy[preference.category].label} device alerts`}
-            aria-checked={preference.deviceAlerts}
-            disabled={controls.locked}
-            onClick={() => controls.change(preference)}
-            className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg focus-visible:outline-2 focus-visible:outline-fire-500 disabled:opacity-50"
-          >
-            <span
-              aria-hidden="true"
-              className={`relative h-6 w-11 rounded-full ${preference.deviceAlerts ? "bg-fire-500" : "bg-board-border"}`}
-            >
-              <span
-                className={`absolute left-0.5 top-0.5 size-5 rounded-full bg-white transition-transform ${preference.deviceAlerts ? "translate-x-5" : ""}`}
-              />
-            </span>
-          </button>
-        </div>
-      ))}
+      <div className="flex flex-col">
+        {query.data?.map((preference) => (
+          <SettingRow
+            key={preference.category}
+            title={copy[preference.category].label}
+            description={copy[preference.category].description}
+            control={<ToggleA checked={preference.deviceAlerts} label={`${copy[preference.category].label} device alerts`} disabled={controls.locked} onChange={() => controls.change(preference)} />}
+          />
+        ))}
+      </div>
     </section>
   );
 }
