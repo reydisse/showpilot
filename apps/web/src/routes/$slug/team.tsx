@@ -1,6 +1,6 @@
 import { QuietActivity } from "@/components/ui/QuietActivity";
 import { TeamInvitations, type InvitationChange } from "@/components/admin/TeamInvitations";
-import { createFileRoute, useBlocker } from "@tanstack/react-router";
+import { Link, createFileRoute, useBlocker } from "@tanstack/react-router";
 import { RouteError } from "@/components/ui/RouteRecovery";
 import {
   Dialog,
@@ -20,7 +20,12 @@ import {
   Trash2,
   KeyRound,
   Flag,
+  Crown,
+  ExternalLink,
+  MoreHorizontal,
 } from "lucide-react";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import { tmEyebrow, tmSecondary } from "@/components/dashboard/tm-a";
 import { getCrewMembers } from "@/lib/data";
 import {
   getOrgMembers,
@@ -83,7 +88,14 @@ async function loadTeam(
   };
 }
 
+const TABS = ["crew", "access", "moderation", "members"] as const;
+function parseTab(value: unknown): Tab | undefined {
+  return TABS.find((tab) => tab === value);
+}
+
 export const Route = createFileRoute("/$slug/team")({
+  // Invite and ownership links open Workspace members directly.
+  validateSearch: (search: Record<string, unknown>): { tab?: Tab } => ({ tab: parseTab(search.tab) }),
   pendingComponent: () => <PageSkeleton />,
   errorComponent: RouteError,
   loader: async ({ context, abortController }) => {
@@ -117,21 +129,27 @@ export const Route = createFileRoute("/$slug/team")({
 type TeamInitial = Awaited<ReturnType<typeof loadTeam>>;
 type OrgMember = TeamInitial["orgMembers"][number];
 type PendingInvitation = TeamInitial["invitations"][number];
-type Tab = "members" | "access" | "crew" | "moderation";
+type Tab = (typeof TABS)[number];
 type TeamChange<T> = {
   label: string;
   write: (requestId: string, signal: AbortSignal) => Promise<T>;
   apply?: (result: T) => void;
 };
-const controlClass =
-  "min-h-11 min-w-11 rounded-lg border border-board-border px-3 py-2 text-sm font-medium text-board-text outline-none hover:bg-board-bg focus-visible:ring-2 focus-visible:ring-fire-500 disabled:opacity-40";
+const TAB_INTRO: Record<Tab, string> = {
+  members: "People who can sign in to this workspace. Invitations and roles control their access.",
+  access: "Extra permissions for workspace members, limited by date or ongoing.",
+  crew: "Production profiles for assignments, badges and check-in. A crew profile does not grant workspace sign-in access.",
+  moderation: "Reports about chat messages and other member content. Show reports and handoff notes are in Reports & Notes.",
+};
 
 function TeamPage() {
   const initial = Route.useLoaderData();
-  return <TeamWorkspace key={initial.orgId} initial={initial} />;
+  const { slug } = Route.useParams();
+  const { tab } = Route.useSearch();
+  return <TeamWorkspace key={initial.orgId} initial={initial} slug={slug} initialTab={tab} />;
 }
 
-export function TeamWorkspace({ initial }: { initial: TeamInitial }) {
+export function TeamWorkspace({ initial, slug, initialTab }: { initial: TeamInitial; slug?: string; initialTab?: Tab }) {
   // Router invalidation by the Access/Crew editors provides a new initial
   // snapshot. Reset that read, but keep an unfinished Team command across tabs.
   const readTeam = useCallback(
@@ -206,14 +224,15 @@ export function TeamWorkspace({ initial }: { initial: TeamInitial }) {
     if (await read.refresh()) writes.discard();
     setReviewing(false);
   };
+  // Crew roster opens first; the on-duty TM's job here is access grants.
   const [activeTab, setActiveTab] = useState<Tab>(() =>
-    accessManagement.authority.kind === "on-duty-tm"
+    initialTab ?? (accessManagement.authority.kind === "on-duty-tm"
       ? "access"
-      : canManageMembers
-        ? "members"
-        : accessManagement.authority.canManage
-          ? "access"
-          : "crew",
+      : canViewCrew
+        ? "crew"
+        : canManageMembers
+          ? "members"
+          : "access"),
   );
   const tabs: {
     id: Tab;
@@ -221,34 +240,15 @@ export function TeamWorkspace({ initial }: { initial: TeamInitial }) {
     count: number;
     icon: React.ReactNode;
   }[] = [];
-  if (canManageMembers)
-    tabs.push({
-      id: "members",
-      label: "Workspace members",
-      count: orgMembers.length,
-      icon: <Shield className="size-4" />,
-    });
-  if (accessManagement.authority.canManage)
-    tabs.push({
-      id: "access",
-      label: "Access grants",
-      count: accessManagement.grants.length,
-      icon: <KeyRound className="size-4" />,
-    });
   if (canViewCrew)
-    tabs.push({
-      id: "crew",
-      label: "Crew roster",
-      count: crewMembers.length,
-      icon: <Users className="size-4" />,
-    });
+    tabs.push({ id: "crew", label: "Crew roster", count: crewMembers.length, icon: <Users className="h-3.5 w-3.5" /> });
+  if (accessManagement.authority.canManage)
+    tabs.push({ id: "access", label: "Access grants", count: accessManagement.grants.length, icon: <KeyRound className="h-3.5 w-3.5" /> });
   if (canManageMembers)
-    tabs.push({
-      id: "moderation",
-      label: "Content reports",
-      count: contentReports.length,
-      icon: <Flag className="size-4" />,
-    });
+    tabs.push({ id: "moderation", label: "Content reports", count: contentReports.length, icon: <Flag className="h-3.5 w-3.5" /> });
+  // Duplicates Settings › Team & Roles; kept until that page owns role changes.
+  if (canManageMembers)
+    tabs.push({ id: "members", label: "Workspace members", count: orgMembers.length, icon: <Shield className="h-3.5 w-3.5" /> });
   const visibleTab =
     tabs.find((tab) => tab.id === activeTab)?.id ?? tabs[0]?.id;
   const tabPrefix = useId();
@@ -346,9 +346,19 @@ export function TeamWorkspace({ initial }: { initial: TeamInitial }) {
     });
   };
   return (
-    <div className="mx-auto min-h-0 w-full max-w-4xl space-y-4 p-4 sm:p-6">
-      <h1 className="text-2xl font-bold text-board-text">Team</h1>
-      <p className="text-sm text-board-muted">Manage workspace access and crew profiles. Assignments and attendance are in Schedule and Crew Check-in.</p>
+    <div className="schedule-a min-h-0 w-full bg-board-bg">
+    <div className="mx-auto flex w-full max-w-[880px] flex-col gap-4 px-4 pb-12 pt-6 md:px-8 min-[1800px]:max-w-[1200px]">
+      <header className="flex flex-wrap items-start justify-between gap-x-6 gap-y-2">
+        <div className="min-w-0 flex-1 basis-[20rem]">
+          <h1 className="text-[26px] font-semibold leading-[1.15] tracking-[-0.02em] text-board-text">Team</h1>
+          <p className="mt-1.5 max-w-[600px] text-[13px] leading-[1.55] text-[var(--sa-ink-2)]">Manage workspace access and crew profiles. Assignments and attendance are in Schedule and Crew Check-in.</p>
+        </div>
+        {canManageMembers && slug ? (
+          <Link to="/$slug/settings" params={{ slug }} search={{ section: "team" }} className="inline-flex min-h-8 items-center gap-1.5 text-[13px] font-medium text-[var(--sa-ink-2)] hover:text-board-text max-lg:min-h-11">
+            <ExternalLink aria-hidden="true" className="h-3.5 w-3.5" />Roles &amp; invitations in Settings
+          </Link>
+        ) : null}
+      </header>
       {ConfirmDialogEl}
       <ConfirmedWriteNotice
         collectionLabel="team"
@@ -370,7 +380,7 @@ export function TeamWorkspace({ initial }: { initial: TeamInitial }) {
         ref={tabList}
         role="tablist"
         aria-label="Team sections"
-        className="flex gap-1 overflow-x-auto border-b border-board-border"
+        className="flex gap-1 overflow-x-auto border-b border-[var(--sa-border)] hide-scrollbar"
         onKeyDown={(event) => {
           if (
             !["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key) ||
@@ -406,11 +416,11 @@ export function TeamWorkspace({ initial }: { initial: TeamInitial }) {
             aria-selected={visibleTab === tab.id}
             tabIndex={visibleTab === tab.id ? 0 : -1}
             onClick={() => setActiveTab(tab.id)}
-            className={`${controlClass} flex shrink-0 items-center gap-2 rounded-b-none border-0 border-b-2 ${visibleTab === tab.id ? "border-fire-500 text-fire-500" : "border-transparent text-board-muted"}`}
+            className={`-mb-px flex h-10 shrink-0 items-center gap-2 border-b-2 px-3 text-[13px] outline-none focus-visible:ring-2 focus-visible:ring-fire-500 max-lg:h-11 ${visibleTab === tab.id ? "border-board-text font-semibold text-board-text" : "border-transparent font-medium text-[var(--sa-ink-2)] hover:text-board-text"}`}
           >
             {tab.icon}
             {tab.label}
-            <span className="rounded-full bg-board-border px-2 text-xs tabular-nums">
+            <span className="inline-flex h-5 min-w-5 items-center justify-center rounded-md bg-[var(--sa-surface-2)] px-1.5 text-xs font-medium tabular-nums text-[var(--sa-ink-2)]">
               {tab.count}
             </span>
           </button>
@@ -424,15 +434,9 @@ export function TeamWorkspace({ initial }: { initial: TeamInitial }) {
           aria-labelledby={`${tabPrefix}-${tab.id}`}
           hidden={visibleTab !== tab.id}
           tabIndex={0}
-          className="rounded-lg outline-none focus-visible:ring-2 focus-visible:ring-fire-500"
+          className="rounded-lg pt-1 outline-none focus-visible:ring-2 focus-visible:ring-fire-500"
         >
-          <p className="mb-4 text-sm text-board-muted">{tab.id === "members"
-            ? "People who can sign in to this workspace. Invitations and roles control their access."
-            : tab.id === "access"
-              ? "Extra permissions for workspace members, limited by date or ongoing."
-              : tab.id === "crew"
-                ? "Production profiles for assignments, badges and check-in. A crew profile does not grant workspace sign-in access."
-                : "Reports about chat messages and other member content. Show reports and handoff notes are in Reports & Notes."}</p>
+          {tab.id === "members" || tab.id === "moderation" ? <p className="mb-4 text-[13px] leading-[1.55] text-[var(--sa-ink-2)]">{TAB_INTRO[tab.id]}</p> : null}
           {tab.id === "members" ? (
             <MembersTab
               members={orgMembers}
@@ -463,6 +467,7 @@ export function TeamWorkspace({ initial }: { initial: TeamInitial }) {
               disabled={disabled}
               change={change => void startChange(change)}
               onDirtyChange={setAccessDirty}
+              intro={TAB_INTRO.access}
             />
           ) : tab.id === "crew" ? (
             <MemberTable
@@ -472,6 +477,7 @@ export function TeamWorkspace({ initial }: { initial: TeamInitial }) {
               disabled={disabled}
               change={change => void startChange(change)}
               onDirtyChange={setCrewDirty}
+              intro={TAB_INTRO.crew}
             />
           ) : null}
         </section>
@@ -484,21 +490,21 @@ export function TeamWorkspace({ initial }: { initial: TeamInitial }) {
       >
         <DialogContent
           showCloseButton={false}
-          className="border-board-border bg-board-card text-board-text"
+          className="schedule-a rounded-[14px] border-[var(--sa-border-strong)] bg-[var(--sa-surface)] text-board-text"
         >
           <DialogTitle>Leave Team?</DialogTitle>
           <DialogDescription>
             Leaving discards your unsaved drafts and retry controls. An unconfirmed change may still complete. Review the team when you return.
           </DialogDescription>
-          <div className="flex flex-wrap gap-2">
+          <div className="flex flex-wrap justify-end gap-2">
             <button
-              className={controlClass}
+              className={tmSecondary}
               onClick={() => blocker.status === "blocked" && blocker.reset()}
             >
               Stay
             </button>
             <button
-              className={controlClass}
+              className={tmSecondary}
               onClick={() => blocker.status === "blocked" && blocker.proceed()}
             >
               Leave Team
@@ -506,6 +512,7 @@ export function TeamWorkspace({ initial }: { initial: TeamInitial }) {
           </div>
         </DialogContent>
       </Dialog>
+    </div>
     </div>
   );
 }
@@ -521,58 +528,39 @@ function ModerationTab({
 }) {
   if (!reports.length)
     return (
-      <div className="rounded-xl border border-dashed border-board-border px-4 py-12 text-center">
-        <Flag className="mx-auto size-6 text-board-muted" />
-        <p className="mt-3 text-sm font-medium text-board-text">
-          No open content reports
-        </p>
-        <p className="mt-1 text-xs text-board-muted">
-          New reports from chat and incident discussions appear here.
-        </p>
+      <div className="rounded-xl border border-dashed border-[var(--sa-border-strong)] px-4 py-12 text-center">
+        <Flag aria-hidden="true" className="mx-auto h-5 w-5 text-[var(--sa-ink-3)]" />
+        <p className="mt-3 text-[13px] font-semibold text-board-text">No open content reports</p>
+        <p className="mt-1 text-xs text-[var(--sa-ink-2)]">New reports from chat and incident discussions appear here.</p>
       </div>
     );
   return (
-    <div className="space-y-3">
+    <div className="flex flex-col gap-3">
       {reports.map((report) => (
-        <article
-          key={report.id}
-          className="rounded-xl border border-board-border bg-board-card p-4"
-        >
+        <article key={report.id} className="rounded-xl border border-[var(--sa-border)] bg-[var(--sa-surface)] p-4">
           <div className="flex flex-wrap items-start justify-between gap-3">
-            <div>
-              <p className="text-sm font-semibold capitalize text-board-text">
+            <div className="min-w-0">
+              <p className="text-[13px] font-semibold capitalize text-board-text">
                 {report.reason} · {report.targetType.replace("-", " ")}
               </p>
-              <p className="mt-1 text-xs text-board-muted">
+              <p className="mt-0.5 text-xs text-[var(--sa-ink-2)]">
                 Reported by {report.reporterName}
-                {report.targetAuthorName
-                  ? ` · content by ${report.targetAuthorName}`
-                  : ""}{" "}
+                {report.targetAuthorName ? ` · content by ${report.targetAuthorName}` : ""}{" "}
                 · <TeamDate value={report.createdAt} includeTime />
               </p>
             </div>
-            <span className="rounded-full border border-amber-500/25 bg-amber-500/10 px-2 py-1 text-xs font-semibold uppercase text-amber-300">
+            <span className="rounded-md border border-[var(--sa-warn)]/35 bg-[var(--sa-warn)]/10 px-1.5 py-0.5 text-[11px] font-semibold uppercase tracking-[0.06em] text-[var(--sa-warn)]">
               {report.status === "reviewing" ? "Reviewing" : "Open"}
             </span>
           </div>
           {report.details && (
-            <p className="mt-3 whitespace-pre-wrap break-words rounded-lg bg-board-bg px-3 py-2 text-sm leading-5 text-board-muted">
-              {report.details}
-            </p>
+            <p className="mt-3 whitespace-pre-wrap break-words rounded-lg bg-[var(--sa-surface-2)] px-3 py-2 text-[13px] leading-5 text-[var(--sa-ink-2)]">{report.details}</p>
           )}
           <div className="mt-3 flex flex-wrap justify-end gap-2">
-            <button
-              disabled={disabled}
-              onClick={() => close(report, "dismissed")}
-              className={controlClass}
-            >
+            <button disabled={disabled} onClick={() => close(report, "dismissed")} className="inline-flex h-8 items-center rounded-lg px-3 text-[13px] font-medium text-[var(--sa-ink-2)] hover:bg-[var(--sa-surface-2)] hover:text-board-text disabled:opacity-40 max-lg:h-11">
               Dismiss
             </button>
-            <button
-              disabled={disabled}
-              onClick={() => close(report, "resolved")}
-              className={`${controlClass} bg-fire-500 text-black`}
-            >
+            <button disabled={disabled} onClick={() => close(report, "resolved")} className={tmSecondary}>
               Mark resolved
             </button>
           </div>
@@ -587,24 +575,30 @@ function MembersTab({ members, invitations, orgId, disabled, refresh, invitation
   refresh: () => void; invitationChange: (change: InvitationChange) => void; invitationDirty: (dirty: boolean) => void;
   changeRole: (member: OrgMember, role: string) => void; remove: (member: OrgMember) => void; cancel: (invitation: PendingInvitation) => void;
 }) {
-  return (<div className="space-y-6">
+  return (<div className="flex flex-col gap-6">
     <TeamInvitations orgId={orgId} invitations={invitations} disabled={disabled} refresh={refresh} change={invitationChange} onDirtyChange={invitationDirty} cancel={cancel} />
-      <div>
-        <h2 className="mb-3 text-sm font-medium text-board-muted">
+      <section aria-label="Members" className="flex flex-col gap-2">
+        <h2 className={tmEyebrow}>
           {members.length} Member{members.length === 1 ? "" : "s"}
         </h2>
-        <div className="space-y-2">
-          {members.map((member) => (
-            <OrgMemberRow
-              key={member.id}
-              member={member}
-              disabled={disabled}
-              onRoleChange={(role) => changeRole(member, role)}
-              onRemove={() => remove(member)}
-            />
-          ))}
+        <div className="overflow-hidden rounded-xl border border-[var(--sa-border)] bg-[var(--sa-surface)]">
+          <div className="grid grid-cols-[minmax(0,1fr)_auto] gap-3 px-4 py-2.5 sm:grid-cols-[minmax(0,1fr)_240px_32px]">
+            <span className={tmEyebrow}>Person</span>
+            <span className={`${tmEyebrow} max-sm:hidden`}>Role</span>
+          </div>
+          <ul>
+            {members.map((member) => (
+              <OrgMemberRow
+                key={member.id}
+                member={member}
+                disabled={disabled}
+                onRoleChange={(role) => changeRole(member, role)}
+                onRemove={() => remove(member)}
+              />
+            ))}
+          </ul>
         </div>
-      </div>
+      </section>
     </div>
   );
 }
@@ -627,37 +621,28 @@ function OrgMemberRow({
   const roleLabel =
     Object.entries(ROLE_META).find(([role]) => role === member.role)?.[1]
       .label ?? member.role;
+  const initials = member.user.name.split(/\s+/).filter(Boolean).slice(0, 2).map((part) => part[0]?.toUpperCase()).join("") || "?";
   return (
-    <div className="flex flex-wrap items-center gap-3 rounded-xl border border-board-border bg-board-card p-3">
-      <div className="flex size-10 shrink-0 items-center justify-center overflow-hidden rounded-full bg-fire-500/15 text-sm font-semibold text-fire-400">
-        {member.user.image ? (
-          <img
-            src={member.user.image}
-            alt=""
-            className="size-full object-cover"
-          />
-        ) : (
-          member.user.name.charAt(0)
-        )}
-      </div>
-      <div className="min-w-0 flex-1 basis-40">
-        <p className="break-words text-sm font-medium text-board-text">
-          {member.user.name}
-        </p>
-        <p className="break-words text-xs text-board-muted">
-          {member.user.email}
-        </p>
+    <li className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-2 border-t border-[var(--sa-border)] px-4 py-2.5 sm:grid-cols-[minmax(0,1fr)_240px_32px]">
+      <div className="flex min-w-0 items-center gap-3">
+        <span className="flex h-8 w-8 shrink-0 items-center justify-center overflow-hidden rounded-full bg-[var(--sa-surface-3)] text-[11px] font-semibold text-[var(--sa-ink-2)]">
+          {member.user.image ? <img src={member.user.image} alt="" className="h-full w-full object-cover" /> : initials}
+        </span>
+        <div className="min-w-0">
+          <p className="break-words text-[13px] font-semibold text-board-text">{member.user.name}</p>
+          <p className="break-words text-xs text-[var(--sa-ink-2)]">{member.user.email}</p>
+        </div>
       </div>
       {owner ? (
-        <span className="text-sm font-medium text-fire-400">{roleLabel}</span>
+        <span className="col-start-1 inline-flex items-center gap-1.5 text-[13px] text-[var(--sa-ink-2)] sm:col-start-2"><Crown aria-hidden="true" className="h-3.5 w-3.5" />{roleLabel}</span>
       ) : (
-        <div className="flex min-w-0 max-w-full flex-wrap items-center gap-2">
+        <>
           <select
             aria-label={`Role for ${member.user.name}`}
             value={member.role}
             disabled={disabled}
             onChange={(event) => onRoleChange(event.target.value)}
-            className={`${controlClass} max-w-full bg-board-bg`}
+            className="col-start-1 h-9 w-full min-w-0 rounded-lg border border-[var(--sa-border-strong)] bg-board-bg px-2.5 text-[13px] text-board-text outline-none focus-visible:ring-2 focus-visible:ring-fire-500 disabled:opacity-40 max-lg:h-11 sm:col-start-2"
           >
             {!ASSIGNABLE_ROLES.some((role) => role === member.role) && (
               <option value={member.role}>{roleLabel}</option>
@@ -668,18 +653,19 @@ function OrgMemberRow({
               </option>
             ))}
           </select>
-          <button
-            type="button"
-            onClick={onRemove}
-            disabled={disabled}
-            aria-label={`Remove ${member.user.name}`}
-            className={`${controlClass} text-red-400`}
-          >
-            <Trash2 className="size-4" />
-          </button>
-        </div>
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <button type="button" disabled={disabled} aria-label={`Actions for ${member.user.name}`} className="col-start-2 row-start-1 flex h-8 w-8 items-center justify-center rounded-lg text-[var(--sa-ink-3)] hover:bg-[var(--sa-surface-2)] hover:text-board-text disabled:opacity-40 max-lg:h-11 max-lg:w-11 sm:col-start-3">
+                <MoreHorizontal className="h-4 w-4" />
+              </button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end" className="schedule-a w-[220px]">
+              <DropdownMenuItem variant="destructive" aria-label={`Remove ${member.user.name}`} onSelect={onRemove}><Trash2 className="h-3.5 w-3.5" />Remove member</DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
+        </>
       )}
-    </div>
+    </li>
   );
 }
 

@@ -44,7 +44,7 @@ await withLocalSmokeFixture(async ({ origin, orgId, operatorCookie, stopServer, 
     const fill = email => evaluate(`(()=>{const n=[...document.querySelectorAll('form input[type=email]')].find(n=>n.getBoundingClientRect().height>0);Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(n,${JSON.stringify(email)});n.dispatchEvent(new Event('input',{bubbles:true}));})()`);
     const rowText = (email, text) => check(`[...document.querySelectorAll('article')].some(n=>n.getAttribute('aria-label')==='Invitation for '+${JSON.stringify(email)}&&n.textContent.includes(${JSON.stringify(text)}))`, `${email}: ${text}`);
     await page("Emulation.setDeviceMetricsOverride", { width: 1440, height: 1000, deviceScaleFactor: 1, mobile: false });
-    await page("Page.navigate", { url: `${origin}/${orgId}/team` });
+    await page("Page.navigate", { url: `${origin}/${orgId}/team?tab=members` });
     await check("!!document.querySelector('[role=tablist]')", "Team rendered"); await ready();
     await click("Invite Member"); await fill("first@display-smoke.invalid");
     await click("Close invitation form"); await click("Resume invitation");

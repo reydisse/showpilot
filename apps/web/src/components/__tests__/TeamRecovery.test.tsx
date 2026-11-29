@@ -131,6 +131,11 @@ async function open() {
   await act(async () => {});
 }
 
+function rowAction(person: string, name: string) {
+  fireEvent.pointerDown(screen.getByRole("button", { name: `Actions for ${person}` }), { button: 0, ctrlKey: false, pointerType: "mouse" });
+  fireEvent.click(screen.getByRole("menuitem", { name }));
+}
+
 it("keeps the exact failed role command available after switching tabs", async () => {
   api.role.mockRejectedValueOnce(new Error("Reply lost"));
   await open();
@@ -184,7 +189,7 @@ it("retries only the read after a confirmed change whose refresh fails", async (
 
 it("confirms removal by name and sends the membership ID and displayed revision", async () => {
   await open();
-  fireEvent.click(screen.getByRole("button", { name: "Remove Casey Crew" }));
+  rowAction("Casey Crew", "Remove Casey Crew");
   expect(api.remove).not.toHaveBeenCalled();
   const dialog = screen.getByRole("dialog");
   expect(dialog.textContent).toContain("casey@example.test");
@@ -284,6 +289,7 @@ it("bounds a hanging write and retains a failed team read without showing an emp
 
 it("supports arrow, Home and End navigation with one focusable selected tab", async () => {
   await open();
+  // Content reports comes before Workspace members, which is kept last.
   const members = screen.getByRole("tab", { name: /Workspace members/ }),
     reports = screen.getByRole("tab", { name: /Content reports/ });
   members.focus();
@@ -294,11 +300,11 @@ it("supports arrow, Home and End navigation with one focusable selected tab", as
   expect(screen.getByRole("tabpanel").getAttribute("aria-labelledby")).toBe(
     reports.id,
   );
-  fireEvent.keyDown(reports, { key: "Home" });
+  fireEvent.keyDown(reports, { key: "End" });
   expect(document.activeElement).toBe(members);
-  fireEvent.keyDown(members, { key: "End" });
+  fireEvent.keyDown(members, { key: "Home" });
   expect(document.activeElement).toBe(reports);
-  fireEvent.keyDown(reports, { key: "ArrowRight" });
+  fireEvent.keyDown(reports, { key: "ArrowLeft" });
   expect(document.activeElement).toBe(members);
 });
 

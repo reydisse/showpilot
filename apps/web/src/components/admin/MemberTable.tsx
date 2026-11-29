@@ -1,7 +1,9 @@
 import { workspaceCopy } from "@showpilot/shared";
 import { useTerms as useWorkspaceTerms } from "@/components/workspace/WorkspaceProvider";
 import { useState, useMemo, useRef } from "react";
-import { Pencil, Trash2, UserPlus, Users, Search, X } from "lucide-react";
+import { KeyRound, MoreHorizontal, Pencil, Trash2, UserPlus, Users, Search, X } from "lucide-react";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import { tmEyebrow, tmPrimary, tmSecondary } from "@/components/dashboard/tm-a";
 import { issueCheckInSecret, deleteCrewMember } from "@/lib/data";
 import { MemberForm, type CrewChange } from "./MemberForm";
 import { useConfirmDialog } from "@/components/ui/confirm-dialog";
@@ -15,6 +17,7 @@ import {
   type RoleDepartment,
   type DepartmentConfig,
 } from "@/types";
+import type React from "react";
 
 type ViewFilter = "all" | RoleDepartment;
 
@@ -30,7 +33,23 @@ const DEPARTMENT_ORDER: RoleDepartment[] = [
   "other",
 ];
 
-function MemberCard({
+const DEPT_DOT: Record<RoleDepartment, string> = {
+  leadership: "bg-fire-400",
+  production: "bg-orange-400",
+  camera: "bg-purple-400",
+  audio: "bg-blue-400",
+  visuals: "bg-pink-400",
+  lighting: "bg-yellow-400",
+  streaming: "bg-green-400",
+  technical: "bg-cyan-400",
+  other: "bg-[var(--sa-ink-3)]",
+};
+
+function initials(name: string) {
+  return name.split(/\s+/).filter(Boolean).slice(0, 2).map((part) => part[0]?.toUpperCase()).join("") || "?";
+}
+
+function MemberRow({
   member,
   orgId,
   onEdit,
@@ -47,78 +66,68 @@ function MemberCard({
 }) {
   const [issued, setIssued] = useState<string | null>(null);
   const [issueError, setIssueError] = useState("");
+  const [issuing, setIssuing] = useState(false);
   const dept = getDepartment(member.role);
   const config = DEPARTMENTS[dept];
+  const issue = async () => {
+    if (issuing) return;
+    setIssuing(true); setIssued(null); setIssueError("");
+    try { const result = await issueCheckInSecret({ data: { orgId, id: member.id } }); setIssued(result.secret); }
+    catch { setIssueError("Unable to issue check-in secret."); }
+    finally { setIssuing(false); }
+  };
 
   return (
-    <div className="group flex flex-wrap items-center gap-3 p-3 rounded-xl bg-board-card border border-board-border hover:border-fire-500/20 transition-all duration-200">
-      <div className="relative w-11 h-11 rounded-full overflow-hidden bg-board-border shrink-0">
-        {member.photoUrl ? (
-          <img
-            src={member.photoUrl}
-            alt={member.name}
-            className="w-full h-full object-cover"
-          />
-        ) : (
-          <div className="w-full h-full flex items-center justify-center bg-gradient-to-br from-fire-500/20 to-fire-700/20 text-fire-400 text-base font-semibold">
-            {member.name.charAt(0)}
-          </div>
-        )}
-        <div
-          className={`absolute bottom-0 right-0 w-3 h-3 rounded-full border-2 border-board-card ${
-            member.isOnline ? "bg-green-500" : "bg-gray-500"
-          }`}
-        />
-      </div>
-
-      <div className="flex-1 min-w-24">
-        <div className="flex flex-wrap items-center gap-2">
-          <p className="font-medium text-sm text-board-text break-words">
-            {member.name}
-          </p>
-          {member.memberId && (
-            <span className="text-xs font-mono text-board-muted bg-board-bg px-1.5 py-0.5 rounded border border-board-border tracking-wider">
-              {member.memberId}
+    <li className="border-t border-[var(--sa-border)]">
+      <div className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1.5 px-4 py-2.5 sm:grid-cols-[minmax(0,1fr)_minmax(0,0.8fr)_auto]">
+        <div className="flex min-w-0 items-center gap-3">
+          <span className="relative h-8 w-8 shrink-0">
+            <span className="flex h-full w-full items-center justify-center overflow-hidden rounded-full bg-[var(--sa-surface-3)] text-[11px] font-semibold text-[var(--sa-ink-2)]">
+              {member.photoUrl ? <img src={member.photoUrl} alt={member.name} className="h-full w-full object-cover" /> : initials(member.name)}
             </span>
-          )}
-        </div>
-        <div className="flex items-center gap-2 mt-0.5">
-          <span
-            className={`text-xs font-medium uppercase tracking-wider px-1.5 py-0.5 rounded border ${config.color}`}
-          >
-            {member.role}
+            <span aria-hidden="true" className={`absolute -bottom-0.5 -right-0.5 h-2.5 w-2.5 rounded-full ring-2 ring-[var(--sa-surface)] ${member.isOnline ? "bg-[var(--sa-ok)]" : "bg-[var(--sa-ink-3)]"}`} />
+            <span className="sr-only">{member.isOnline ? "Online" : "Offline"}</span>
           </span>
+          <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5">
+            <p className="break-words text-[13px] font-semibold text-board-text">{member.name}</p>
+            {member.memberId && (
+              <span className="rounded border border-[var(--sa-border-strong)] px-1.5 font-mono text-[11px] tracking-wider text-[var(--sa-ink-2)]">{member.memberId}</span>
+            )}
+          </div>
         </div>
+        <span className={`col-start-1 row-start-2 justify-self-start rounded-md border px-1.5 py-0.5 text-[11px] font-semibold uppercase tracking-[0.06em] sm:col-start-2 sm:row-start-1 ${config.color}`}>
+          {member.role}
+        </span>
+        {canManage ? (
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <button type="button" disabled={deleting} aria-label={`Actions for ${member.name}`} className="col-start-2 row-span-2 row-start-1 flex h-8 w-8 items-center justify-center rounded-lg text-[var(--sa-ink-3)] hover:bg-[var(--sa-surface-2)] hover:text-board-text disabled:opacity-40 max-lg:h-11 max-lg:w-11 sm:col-start-3 sm:row-span-1">
+                <MoreHorizontal className="h-4 w-4" />
+              </button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end" className="schedule-a w-[260px]">
+              <DropdownMenuItem aria-label={`Edit ${member.name}`} onSelect={() => onEdit(member)}><Pencil className="h-3.5 w-3.5" />Edit crew member</DropdownMenuItem>
+              <DropdownMenuItem disabled={issuing} onSelect={() => void issue()}><KeyRound className="h-3.5 w-3.5" />Issue check-in secret</DropdownMenuItem>
+              <DropdownMenuLabel className="text-xs font-normal leading-[1.45] text-[var(--sa-ink-3)]">Issuing a new secret replaces the previous one.</DropdownMenuLabel>
+              <DropdownMenuSeparator />
+              <DropdownMenuItem variant="destructive" aria-label={`Remove ${member.name}`} onSelect={() => onDelete(member)}><Trash2 className="h-3.5 w-3.5" />Remove crew member</DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
+        ) : null}
       </div>
-
-      {issued && <div role="dialog" aria-label="Check-in secret"><p>This secret will not be shown again.</p><code>{issued}</code><button onClick={() => void navigator.clipboard.writeText(issued)}>Copy</button><button onClick={() => setIssued(null)}>Close</button></div>}
-      {issueError && <p role="alert">{issueError}</p>}
-      {canManage && <button onClick={async () => { try { setIssued(null); setIssueError(""); const result = await issueCheckInSecret({ data: { orgId, id: member.id } }); setIssued(result.secret); } catch { setIssueError("Unable to issue check-in secret."); } }}>Issue/Rotate check-in secret</button>}
-      {canManage ? (
-        <div className="flex shrink-0 items-center gap-1">
-          <button
-            type="button"
-            disabled={deleting}
-            onClick={() => onEdit(member)}
-            aria-label={`Edit ${member.name}`}
-            title={`Edit ${member.name}`}
-            className="min-h-11 min-w-11 flex items-center justify-center p-2 rounded-lg disabled:opacity-40 focus-visible:ring-2 focus-visible:ring-fire-500 hover:bg-board-border transition-colors text-board-muted hover:text-board-text"
-          >
-            <Pencil className="w-3.5 h-3.5" />
-          </button>
-          <button
-            type="button"
-            onClick={() => onDelete(member)}
-            aria-label={`Remove ${member.name}`}
-            title={`Remove ${member.name}`}
-            disabled={deleting}
-            className="min-h-11 min-w-11 flex items-center justify-center p-2 rounded-lg disabled:opacity-40 focus-visible:ring-2 focus-visible:ring-fire-500 hover:bg-red-500/20 transition-colors text-board-muted hover:text-red-400 disabled:opacity-50"
-          >
-            <Trash2 className="w-3.5 h-3.5" />
-          </button>
+      {issued && (
+        <div role="dialog" aria-label="Check-in secret" className="mx-4 mb-3 flex flex-wrap items-center gap-3 rounded-lg border border-[var(--sa-warn)]/30 bg-[var(--sa-warn)]/[0.06] px-3.5 py-3">
+          <KeyRound aria-hidden="true" className="h-4 w-4 shrink-0 text-[var(--sa-warn)]" />
+          <div className="min-w-0 flex-1">
+            <p className="text-[13px] font-semibold text-board-text">This secret will not be shown again.</p>
+            <code className="mt-1 block break-all font-mono text-[13px] text-board-text">{issued}</code>
+          </div>
+          <button type="button" onClick={() => void navigator.clipboard.writeText(issued)} className={tmSecondary}>Copy</button>
+          <button type="button" onClick={() => setIssued(null)} className={tmSecondary}>Close</button>
         </div>
-      ) : null}
-    </div>
+      )}
+      {issueError && <p role="alert" className="mx-4 mb-3 text-[13px] text-[var(--sa-danger)]">{issueError}</p>}
+    </li>
   );
 }
 
@@ -131,66 +140,33 @@ function EmptyState({
 }) {
   const workspaceTerms = useWorkspaceTerms();
   return (
-    <div className="flex flex-col items-center py-20">
-      <div className="relative mb-8">
-        <div className="absolute inset-0 rounded-full bg-fire-500/10 blur-2xl scale-150" />
-        <div className="relative w-24 h-24 rounded-2xl bg-gradient-to-br from-fire-500/20 to-fire-800/10 border border-fire-500/20 flex items-center justify-center">
-          <Users className="w-10 h-10 text-fire-500/60" />
-        </div>
-        <div className="absolute -top-2 -right-2 w-4 h-4 rounded-full bg-fire-500/20 border border-fire-500/30" />
-        <div className="absolute -bottom-1 -left-3 w-3 h-3 rounded-full bg-fire-500/15 border border-fire-500/20" />
-      </div>
-
-      <h2 className="text-xl font-semibold font-[family-name:var(--font-display)] text-board-text mb-2">
-        Build your production team
-      </h2>
-      <p className="text-board-muted text-sm text-center max-w-xs mb-8 leading-relaxed">
-        Add the people who run your show — sound techs, camera ops, stage
-        managers, and everyone in between.
+    <div className="flex flex-col items-center gap-3 rounded-xl border border-dashed border-[var(--sa-border-strong)] px-6 py-14 text-center">
+      <span aria-hidden="true" className="flex h-9 w-9 items-center justify-center rounded-[10px] bg-[var(--sa-surface-2)] text-[var(--sa-ink-2)]"><Users className="h-4 w-4" /></span>
+      <h2 className="text-[15px] font-semibold text-board-text">Build your production team</h2>
+      <p className="max-w-[420px] text-[13px] leading-[1.6] text-[var(--sa-ink-2)]">
+        Add the people who run your show — sound techs, camera ops, stage managers, and everyone in between.
       </p>
-
       {canManage ? (
-        <button
-          onClick={onAdd}
-          className="flex items-center gap-2.5 px-6 py-3 rounded-xl font-[family-name:var(--font-display)] font-semibold text-black transition-all duration-200 hover:shadow-lg hover:shadow-fire-500/20 active:scale-[0.98]"
-          style={{
-            background: "linear-gradient(135deg, #FFC107 0%, #FF8F00 100%)",
-          }}
-        >
-          <UserPlus className="w-5 h-5" />
+        <button onClick={onAdd} className={`${tmPrimary} mt-1`}>
+          <UserPlus className="h-3.5 w-3.5" />
           Add your first crew member
         </button>
       ) : null}
-
-      <div className="mt-12 grid grid-cols-1 sm:grid-cols-3 gap-3 w-full max-w-lg">
+      <ol className="mt-4 grid w-full max-w-lg grid-cols-1 gap-2 text-left sm:grid-cols-3">
         {[
           { step: "1", title: "Add members", desc: "Name, role, and a photo" },
           { step: "2", title: "They check in", desc: "Scan a badge or tap in" },
-          {
-            step: "3",
-            title: "Go live",
-            desc: workspaceCopy(
-              "See who's serving in real time",
-              workspaceTerms,
-            ),
-          },
+          { step: "3", title: "Go live", desc: workspaceCopy("See who's serving in real time", workspaceTerms) },
         ].map((item) => (
-          <div
-            key={item.step}
-            className="flex items-start gap-3 p-3 rounded-xl border border-board-border/60 bg-board-card/50"
-          >
-            <span className="shrink-0 w-6 h-6 rounded-full bg-fire-500/15 text-fire-500 text-xs font-bold flex items-center justify-center">
-              {item.step}
-            </span>
+          <li key={item.step} className="flex items-start gap-2.5 rounded-lg border border-[var(--sa-border)] bg-[var(--sa-surface)] p-3">
+            <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-[var(--sa-surface-3)] text-[11px] font-semibold tabular-nums text-[var(--sa-ink-2)]">{item.step}</span>
             <div>
-              <p className="text-xs font-medium text-board-text">
-                {item.title}
-              </p>
-              <p className="text-sm text-board-muted">{item.desc}</p>
+              <p className="text-[13px] font-medium text-board-text">{item.title}</p>
+              <p className="text-xs text-[var(--sa-ink-2)]">{item.desc}</p>
             </div>
-          </div>
+          </li>
         ))}
-      </div>
+      </ol>
     </div>
   );
 }
@@ -202,6 +178,8 @@ interface MemberTableProps {
   disabled: boolean;
   change: (change: CrewChange) => void;
   onDirtyChange: (dirty: boolean) => void;
+  /** One-line description shown beside the roster counts. */
+  intro?: React.ReactNode;
 }
 
 export function MemberTable({
@@ -211,6 +189,7 @@ export function MemberTable({
   disabled,
   change,
   onDirtyChange,
+  intro,
 }: MemberTableProps) {
   const returnFocus = useRef<HTMLElement | null>(null);
   const root = useRef<HTMLDivElement | null>(null);
@@ -347,175 +326,113 @@ export function MemberTable({
   const onlineCount = members.filter((m) => m.isOnline).length;
 
   return (
-    <div ref={root} tabIndex={-1}>
+    <div ref={root} tabIndex={-1} className="flex flex-col gap-4 outline-none">
       {editor && !showForm && (
-        <div className="mb-4 flex flex-wrap items-center gap-3 rounded-xl border border-board-border p-3">
-          <p className="text-sm text-board-text">
-            Crew draft: {editor.member?.name || "New crew member"}
-          </p>
-          <button
-            type="button"
-            onClick={openForm}
-            className="min-h-11 min-w-11 rounded-lg border border-board-border px-3 text-sm text-board-text focus-visible:ring-2 focus-visible:ring-fire-500"
-          >
-            Resume draft
-          </button>
-          <button
-            type="button"
-            disabled={disabled}
-            onClick={() => void discard()}
-            className="min-h-11 min-w-11 rounded-lg border border-board-border px-3 text-sm text-board-text disabled:opacity-40 focus-visible:ring-2 focus-visible:ring-fire-500"
-          >
-            Discard draft
-          </button>
+        <div className="flex flex-wrap items-center gap-3 rounded-lg border border-[var(--sa-border-strong)] px-3.5 py-2.5">
+          <p className="min-w-0 flex-1 text-[13px] text-board-text">Crew draft: {editor.member?.name || "New crew member"}</p>
+          <button type="button" onClick={openForm} className={tmSecondary}>Resume draft</button>
+          <button type="button" disabled={disabled} onClick={() => void discard()} className={tmSecondary}>Discard draft</button>
         </div>
       )}
-      {/* Header */}
-      <div className="flex flex-wrap items-start justify-between gap-3 mb-6">
-        <div>
-          <h1 className="text-2xl font-bold font-[family-name:var(--font-display)] text-board-text">
-            Crew roster
-          </h1>
+      <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
+        {intro ? <p className="min-w-0 max-w-[560px] flex-1 basis-[18rem] text-[13px] leading-[1.55] text-[var(--sa-ink-2)]">{intro}</p> : <span />}
+        <div className="flex flex-wrap items-center gap-3">
           {members.length > 0 && (
-            <p className="text-board-muted text-sm mt-1 flex items-center gap-2">
-              <span>
-                {members.length} member{members.length !== 1 ? "s" : ""}
-              </span>
-              <span className="text-board-border">&middot;</span>
-              <span className="flex items-center gap-1.5">
-                <span className="w-2 h-2 rounded-full bg-green-500 inline-block" />
-                {onlineCount} online
-              </span>
+            <p className="flex items-center gap-1.5 text-[13px] text-[var(--sa-ink-2)]">
+              <span className="tabular-nums">{members.length} {members.length === 1 ? "person" : "people"}</span>
+              <span aria-hidden="true">·</span>
+              <span aria-hidden="true" className="h-2 w-2 rounded-full bg-[var(--sa-ok)]" />
+              <span className="tabular-nums">{onlineCount} online</span>
             </p>
           )}
+          {canManage && members.length > 0 && (
+            <button onClick={handleAdd} disabled={disabled} className={tmPrimary}>
+              <UserPlus className="h-3.5 w-3.5" />
+              Add crew member
+            </button>
+          )}
         </div>
-        {canManage && members.length > 0 && (
-          <button
-            onClick={handleAdd}
-            disabled={disabled}
-            className="min-h-11 min-w-11 focus-visible:ring-2 focus-visible:ring-fire-500 flex items-center gap-2 px-4 py-2.5 rounded-xl font-semibold text-sm text-black transition-all duration-200 hover:shadow-lg hover:shadow-fire-500/20 active:scale-[0.98]"
-            style={{
-              background: "linear-gradient(135deg, #FFC107 0%, #FF8F00 100%)",
-            }}
-          >
-            <UserPlus className="w-4 h-4" />
-            Add crew member
-          </button>
-        )}
       </div>
 
       {members.length === 0 ? (
         <EmptyState onAdd={handleAdd} canManage={canManage && !disabled} />
       ) : (
         <>
-          {/* Search + filters */}
-          <div className="space-y-3 mb-5">
-            <div className="relative">
-              <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-board-muted pointer-events-none" />
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+            <div className="relative min-w-0 flex-1 basis-[16rem] lg:max-w-[340px]">
+              <Search aria-hidden="true" className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[var(--sa-ink-3)]" />
               <input
                 type="text"
                 aria-label="Search crew by name, role, or badge ID"
                 placeholder="Search by name, role, or ID..."
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
-                className="w-full pl-10 pr-10 py-2.5 rounded-xl bg-board-card border border-board-border text-sm text-board-text placeholder:text-board-muted/50 outline-none transition-all duration-200 focus:border-fire-500/50 focus:ring-1 focus:ring-fire-500/20"
+                className="h-9 w-full rounded-lg border border-[var(--sa-border-strong)] bg-[var(--sa-surface)] pl-9 pr-10 text-[13px] text-board-text outline-none placeholder:text-[var(--sa-ink-3)] focus-visible:ring-2 focus-visible:ring-fire-500 max-lg:h-11"
               />
               {search && (
-                <button
-                  type="button"
-                  onClick={() => setSearch("")}
-                  aria-label="Clear crew search"
-                  title="Clear crew search"
-                  className="absolute right-1 top-1/2 -translate-y-1/2 min-h-11 min-w-11 flex items-center justify-center rounded-md hover:bg-board-border transition-colors text-board-muted"
-                >
-                  <X className="w-3.5 h-3.5" />
+                <button type="button" onClick={() => setSearch("")} aria-label="Clear crew search" title="Clear crew search"
+                  className="absolute right-0.5 top-1/2 flex h-8 w-8 -translate-y-1/2 items-center justify-center rounded-md text-[var(--sa-ink-3)] hover:text-board-text max-lg:h-11 max-lg:w-11">
+                  <X className="h-3.5 w-3.5" />
                 </button>
               )}
             </div>
-
-            <div className="flex items-center gap-1.5 overflow-x-auto hide-scrollbar pb-1">
+            <div className="flex items-center gap-1 overflow-x-auto hide-scrollbar">
               {filterTabs.map((tab) => (
                 <button
                   key={tab.key}
                   onClick={() => setActiveFilter(tab.key)}
                   aria-pressed={activeFilter === tab.key}
-                  className={`min-h-11 min-w-11 focus-visible:ring-2 focus-visible:ring-fire-500 flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium whitespace-nowrap transition-all duration-150 ${
+                  className={`inline-flex h-8 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg border px-2.5 text-[13px] max-lg:h-11 ${
                     activeFilter === tab.key
-                      ? "bg-fire-500/15 text-fire-500 border border-fire-500/25"
-                      : "text-board-muted hover:text-board-text hover:bg-board-border/50 border border-transparent"
+                      ? "border-[var(--sa-border-strong)] bg-[var(--sa-surface-2)] font-medium text-board-text"
+                      : "border-transparent text-[var(--sa-ink-2)] hover:text-board-text"
                   }`}
                 >
                   {tab.label}
-                  <span
-                    className={`text-xs tabular-nums px-1.5 py-0.5 rounded-full ${
-                      activeFilter === tab.key
-                        ? "bg-fire-500/20 text-fire-400"
-                        : "bg-board-border text-board-muted"
-                    }`}
-                  >
-                    {counts[tab.key]}
-                  </span>
+                  <span className="text-xs tabular-nums text-[var(--sa-ink-3)]">{counts[tab.key]}</span>
                 </button>
               ))}
             </div>
           </div>
 
-          {/* Members list */}
-          {search && filteredMembers.length === 0 ? (
-            <div className="text-center py-12">
-              <Search className="w-8 h-8 text-board-muted/30 mx-auto mb-3" />
-              <p className="text-sm text-board-muted">
-                No members matching &ldquo;{search}&rdquo;
-              </p>
+          <section aria-label="Crew roster" className="overflow-hidden rounded-xl border border-[var(--sa-border)] bg-[var(--sa-surface)]">
+            <div className="grid grid-cols-[minmax(0,1fr)_auto] gap-3 px-4 py-2.5 sm:grid-cols-[minmax(0,1fr)_minmax(0,0.8fr)_auto]">
+              <span className={tmEyebrow}>Person</span>
+              <span className={`${tmEyebrow} max-sm:hidden`}>Crew role</span>
+              <span className="w-8" />
             </div>
-          ) : activeFilter === "all" && !search ? (
-            <div className="space-y-6">
-              {DEPARTMENT_ORDER.map((dept) => {
+            {search && filteredMembers.length === 0 ? (
+              <div className="border-t border-[var(--sa-border)] px-4 py-10 text-center">
+                <Search aria-hidden="true" className="mx-auto mb-2 h-5 w-5 text-[var(--sa-ink-3)]" />
+                <p className="text-[13px] text-[var(--sa-ink-2)]">No members matching &ldquo;{search}&rdquo;</p>
+              </div>
+            ) : activeFilter === "all" && !search ? (
+              DEPARTMENT_ORDER.map((dept) => {
                 const deptMembers = grouped[dept];
                 if (deptMembers.length === 0) return null;
-                const config = DEPARTMENTS[dept];
                 return (
                   <div key={dept}>
-                    <div className="flex items-center gap-2 mb-2 pl-1">
-                      <span
-                        className={`text-xs font-medium uppercase tracking-widest px-2 py-0.5 rounded-md border ${config.color}`}
-                      >
-                        {config.label}
-                      </span>
-                      <span className="text-xs text-board-muted tabular-nums">
-                        {deptMembers.length}
-                      </span>
-                    </div>
-                    <div className="grid gap-2">
+                    <h3 className="flex items-center gap-2 border-t border-[var(--sa-border)] bg-board-bg/40 px-4 py-2 text-xs font-medium uppercase tracking-[0.08em] text-[var(--sa-ink-2)]">
+                      <span aria-hidden="true" className={`h-1.5 w-1.5 rounded-full ${DEPT_DOT[dept]}`} />
+                      {DEPARTMENTS[dept].label}
+                      <span className="tabular-nums text-[var(--sa-ink-3)]">{deptMembers.length}</span>
+                    </h3>
+                    <ul>
                       {deptMembers.map((member) => (
-                        <MemberCard orgId={orgId}
-                          key={member.id}
-                          member={member}
-                          onEdit={handleEdit}
-                          onDelete={handleDelete}
-                          deleting={disabled}
-                          canManage={canManage}
-                        />
+                        <MemberRow orgId={orgId} key={member.id} member={member} onEdit={handleEdit} onDelete={handleDelete} deleting={disabled} canManage={canManage} />
                       ))}
-                    </div>
+                    </ul>
                   </div>
                 );
-              })}
-            </div>
-          ) : (
-            <div className="grid gap-2">
-              {filteredMembers.map((member) => (
-                <MemberCard orgId={orgId}
-                  key={member.id}
-                  member={member}
-                  onEdit={handleEdit}
-                  onDelete={handleDelete}
-                  deleting={disabled}
-                  canManage={canManage}
-                />
-              ))}
-            </div>
-          )}
+              })
+            ) : (
+              <ul>
+                {filteredMembers.map((member) => (
+                  <MemberRow orgId={orgId} key={member.id} member={member} onEdit={handleEdit} onDelete={handleDelete} deleting={disabled} canManage={canManage} />
+                ))}
+              </ul>
+            )}
+          </section>
         </>
       )}
 

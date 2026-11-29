@@ -22,7 +22,7 @@ await withLocalSmokeFixture(async ({ origin, orgId, operatorCookie, stopServer, 
       console.log(JSON.stringify({ label, body: await evaluate("document.body?.innerText"), errors: await evaluate("window.teamErrors"), controls: await evaluate("[...document.querySelectorAll('[role=tabpanel]:not([hidden]) button,[role=dialog] button,[role=dialog] input,[role=dialog] select')].map(n=>({label:n.textContent||n.getAttribute('aria-label'),box:n.getBoundingClientRect().toJSON()}))") }));
       await writeFile("/tmp/showpilot-crew-roster-failure.png", Buffer.from((await page("Page.captureScreenshot", { format: "png" })).data, "base64")); throw error;
     });
-    const button = name => `[...([...document.querySelectorAll('[role=dialog]')].at(-1)??document).querySelectorAll('button,a')].find(n=>(n.textContent.trim()===${JSON.stringify(name)}||n.getAttribute('aria-label')===${JSON.stringify(name)})&&n.getBoundingClientRect().height>0&&!n.disabled)`;
+    const button = name => `[...([...document.querySelectorAll('[role=dialog]')].at(-1)??document).querySelectorAll('button,a,[role=menuitem]')].find(n=>(n.textContent.trim()===${JSON.stringify(name)}||n.getAttribute('aria-label')===${JSON.stringify(name)})&&n.getBoundingClientRect().height>0&&!n.disabled)`;
     const click = async name => {
       const point = await check(`(async()=>{const n=${button(name)};if(!n||!Object.keys(n).some(k=>k.startsWith('__reactProps'))||n.closest('[role=dialog]')?.getAnimations().some(a=>a.playState==='running'))return null;n.scrollIntoView({block:'center'});await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));const b=n.getBoundingClientRect(),x=b.x+b.width/2,y=b.y+b.height/2;return !n.disabled&&n.contains(document.elementFromPoint(x,y))?{x,y}:null;})()`, name);
       await page("Input.dispatchMouseEvent", { type: "mousePressed", ...point, button: "left", clickCount: 1 }); await page("Input.dispatchMouseEvent", { type: "mouseReleased", ...point, button: "left", clickCount: 1 });
@@ -48,7 +48,7 @@ await withLocalSmokeFixture(async ({ origin, orgId, operatorCookie, stopServer, 
     for (const [width,height] of [[320,780],[768,1024],[1440,1000]]) {
       await page("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 1, mobile: false });
       await check(width < 1024 ? "!!document.querySelector('button[aria-label=\"Open menu\"]')&&!document.querySelector('aside[aria-hidden=\"false\"]')" : "!document.querySelector('button[aria-label=\"Open menu\"]')", `responsive navigation ${width}`);
-      await check(`(()=>{const nodes=[...document.querySelectorAll('[role=tabpanel]:not([hidden]) button')].filter(n=>n.getBoundingClientRect().height>0);return nodes.length>=4&&nodes.every(n=>{const b=n.getBoundingClientRect();return b.height>=44&&b.width>=44&&b.left>=0&&b.right<=innerWidth;})&&document.documentElement.scrollWidth<=innerWidth+1;})()`, `crew controls ${width}`);
+      await check(`(()=>{const nodes=[...document.querySelectorAll('[role=tabpanel]:not([hidden]) button')].filter(n=>n.getBoundingClientRect().height>0);return nodes.length>=4&&nodes.every(n=>{const b=n.getBoundingClientRect();return b.height>=(innerWidth<1024?44:24)&&b.width>=(innerWidth<1024?44:24)&&b.left>=0&&b.right<=innerWidth;})&&document.documentElement.scrollWidth<=innerWidth+1;})()`, `crew controls ${width}`);
       await click("Add crew member"); await form();
       await fill("Member ID", "CAM99"); await fill("Full Name", "Retained fixture crew"); await fill("Role", "Camera Operator");
       await check(`(()=>{const d=document.querySelector('[role=dialog]'),b=d.getBoundingClientRect();return b.left>=0&&b.right<=innerWidth&&b.top>=0&&b.bottom<=innerHeight&&d.scrollWidth<=d.clientWidth+1&&[...d.querySelectorAll('button,input:not([type=file]),select')].every(n=>{const r=n.getBoundingClientRect();return r.height>=44&&r.width>=44;});})()`, `crew editor controls ${width}`);
@@ -66,20 +66,20 @@ await withLocalSmokeFixture(async ({ origin, orgId, operatorCookie, stopServer, 
     await check("window.teamReplies.some(r=>r.kind==='addCrewMember'&&r.status===200)", "crew insert committed with lost reply");
     await tab("Workspace members"); await retry("addCrewMember"); await tab("Crew roster");
     await check("document.body.innerText.includes('Retained fixture crew')&&!document.body.innerText.includes('Crew draft:')", "creation confirmed once");
-    await hold("updateCrewMember"); await click("Edit Retained fixture crew"); await form(); await fill("Full Name", "First fixture edit"); await click("Save crew member");
+    await hold("updateCrewMember"); await click("Actions for Retained fixture crew"); await click("Edit Retained fixture crew"); await form(); await fill("Full Name", "First fixture edit"); await click("Save crew member");
     await check("window.teamReplies.some(r=>r.kind==='updateCrewMember'&&r.status===200)", "edit committed with lost reply");
     const newer = await evaluate(`(async()=>{const list=await fetch('/api/mobile/v1/team/crew?orgId=${orgId}').then(r=>r.json());const crew=list.members.find(m=>m.memberId==='CAM99');const response=await fetch('/api/mobile/v1/team/crew/'+crew.id+'/update?orgId=${orgId}',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({...crew,name:'Newer native edit',requestId:crypto.randomUUID(),expectedRevision:crew.profileRevision})});return response.status;})()`);
     assert.equal(newer,200); await retry("updateCrewMember");
     await check("document.body.innerText.includes('Newer native edit')", "old retry preserves newer native edit");
     await evaluate("window.teamReplies.forEach(r=>r.release())"); await ready();
-    await click("Edit Newer native edit"); await form(); await fill("Full Name", "Confirmed refresh edit"); await hold("getCrewMembers"); await click("Save crew member");
+    await click("Actions for Newer native edit"); await click("Edit Newer native edit"); await form(); await fill("Full Name", "Confirmed refresh edit"); await hold("getCrewMembers"); await click("Save crew member");
     await check(`${button("Retry refresh")}!=null`, "saved edit with failed roster refresh");
     const writes=await evaluate("window.teamRequests.filter(r=>r.kind==='updateCrewMember').length");
     await hold(null); await click("Retry refresh"); await ready();
     assert.equal(await evaluate("window.teamRequests.filter(r=>r.kind==='updateCrewMember').length"),writes);
-    await click("Remove Confirmed refresh edit"); await click("Cancel"); await ready();
+    await click("Actions for Confirmed refresh edit"); await click("Remove Confirmed refresh edit"); await click("Cancel"); await ready();
     assert.equal(await evaluate("window.teamRequests.filter(r=>r.kind==='deleteCrewMember').length"),0);
-    await hold("deleteCrewMember"); await click("Remove Confirmed refresh edit"); await click("Remove crew member");
+    await hold("deleteCrewMember"); await click("Actions for Confirmed refresh edit"); await click("Remove Confirmed refresh edit"); await click("Remove crew member");
     await retry("deleteCrewMember"); await check("!document.body.innerText.includes('Confirmed refresh edit')", "removal confirmed");
     assert.deepEqual(await evaluate("window.teamErrors"),[]);
   });

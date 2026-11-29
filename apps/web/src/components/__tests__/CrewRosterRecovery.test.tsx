@@ -189,6 +189,11 @@ async function submit(label: string) {
   await act(async () => {});
 }
 
+function rowAction(person: string, name: string) {
+  fireEvent.pointerDown(screen.getByRole("button", { name: `Actions for ${person}` }), { button: 0, ctrlKey: false, pointerType: "mouse" });
+  fireEvent.click(screen.getByRole("menuitem", { name }));
+}
+
 it("retains a creation draft after closing and switching tabs, then retries the exact lost request", async () => {
   api.createCrew.mockRejectedValueOnce(new Error("Reply lost"));
   await open();
@@ -220,7 +225,7 @@ it("retains a creation draft after closing and switching tabs, then retries the 
 
 it("sends the displayed profile revision and retries only the read after confirmed save", async () => {
   await open();
-  fireEvent.click(screen.getByRole("button", { name: "Edit Casey Crew" }));
+  rowAction("Casey Crew", "Edit Casey Crew");
   await act(async () => {});
   fireEvent.change(screen.getByLabelText("Full Name"), {
     target: { value: "Casey Updated" },
@@ -244,7 +249,7 @@ it("sends the displayed profile revision and retries only the read after confirm
 it("requires named removal confirmation and retains the exact delete after a lost reply", async () => {
   api.deleteCrew.mockRejectedValueOnce(new Error("Delete reply lost"));
   await open();
-  fireEvent.click(screen.getByRole("button", { name: "Remove Casey Crew" }));
+  rowAction("Casey Crew", "Remove Casey Crew");
   expect(api.deleteCrew).not.toHaveBeenCalled();
   expect(screen.getByRole("dialog").textContent).toContain("Casey Crew");
   await submit("Remove crew member");
@@ -259,7 +264,7 @@ it("requires explicit discard before replacing an unsaved draft", async () => {
   await open();
   await fillNew();
   await submit("Close editor");
-  fireEvent.click(screen.getByRole("button", { name: "Edit Casey Crew" }));
+  rowAction("Casey Crew", "Edit Casey Crew");
   await submit("Keep draft");
   fireEvent.click(screen.getByRole("button", { name: "Resume draft" }));
   expect(screen.getByLabelText("Full Name")).toHaveProperty(
@@ -267,7 +272,7 @@ it("requires explicit discard before replacing an unsaved draft", async () => {
     "New Camera",
   );
   await submit("Close editor");
-  fireEvent.click(screen.getByRole("button", { name: "Edit Casey Crew" }));
+  rowAction("Casey Crew", "Edit Casey Crew");
   await submit("Discard draft");
   expect(screen.getByLabelText("Full Name")).toHaveProperty(
     "value",
