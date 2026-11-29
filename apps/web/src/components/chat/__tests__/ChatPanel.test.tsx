@@ -524,3 +524,35 @@ it("closes the reaction picker on chat scrolling and window resizing", () => {
   fireEvent(window, new Event("resize"));
   expect(screen.queryByTestId("reaction-picker")).toBeNull();
 });
+
+describe("ChatPanel connection states", () => {
+  it.each([
+    ["connecting", "Connecting"],
+    ["reconnecting", "Reconnecting"],
+    ["error", "Offline"],
+  ] as const)("names the %s state next to the dot", (status, word) => {
+    render(<ChatPanel messages={[]} connectionStatus={status} unreadCount={0} subtitle="Crew channel" onSendMessage={vi.fn()} />);
+    const header = screen.getByRole("status", { name: `Chat: ${word}` });
+    expect(header.textContent).toBe(word);
+  });
+
+  it("shows the room subtitle once connected and appends a gateway failure", () => {
+    render(<ChatPanel messages={[]} connectionStatus="connected" unreadCount={0} subtitle="Crew channel" gatewayStatus={{ status: "error", platform: "slack", error: "token revoked" }} onSendMessage={vi.fn()} />);
+    expect(screen.getByRole("status", { name: "Chat: Connected, Slack is not connected" }).textContent).toBe("Crew channel · Slack is not connected");
+  });
+
+  it("waits 800 ms before showing loading rows, then hides them once hydrated", () => {
+    vi.useFakeTimers();
+    try {
+      const view = render(<ChatPanel messages={[]} connectionStatus="connecting" unreadCount={0} hydrated={false} onSendMessage={vi.fn()} />);
+      expect(screen.queryByRole("status", { name: "Loading messages" })).toBeNull();
+      act(() => { vi.advanceTimersByTime(800); });
+      expect(screen.getByRole("status", { name: "Loading messages" })).toBeTruthy();
+      view.rerender(<ChatPanel messages={[]} connectionStatus="connected" unreadCount={0} hydrated onSendMessage={vi.fn()} />);
+      expect(screen.queryByRole("status", { name: "Loading messages" })).toBeNull();
+      expect(screen.getByText("No messages yet")).toBeTruthy();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});

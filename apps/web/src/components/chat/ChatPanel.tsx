@@ -91,10 +91,17 @@ function MessageTypeSelector({
 
 // -- Connection status dot --
 
+// Words beside the dot, so state never relies on colour alone. Once connected
+// the header shows the room's subtitle instead.
+const connectionWord = {
+  ...connectionLabel,
+  error: "Offline",
+} satisfies Record<ConnectionStatus, string>;
+
 function ConnectionDot({ status }: { status: ConnectionStatus }) {
   return (
     <span
-      aria-label={`Chat: ${connectionLabel[status]}`}
+      aria-hidden="true"
       className={cn(
         "w-2 h-2 rounded-full shrink-0 transition-colors",
         status === "connected" && "bg-[var(--sa-ok)]",
@@ -103,6 +110,31 @@ function ConnectionDot({ status }: { status: ConnectionStatus }) {
         status === "error" && "bg-[var(--sa-danger)]",
       )}
     />
+  );
+}
+
+// -- Loading rows --
+
+/** Calm placeholder rows while the room loads; nothing shows for the first 800 ms. */
+export function ChatLoadingRows() {
+  const [visible, setVisible] = useState(false);
+  useEffect(() => {
+    const timer = setTimeout(() => setVisible(true), 800);
+    return () => clearTimeout(timer);
+  }, []);
+  if (!visible) return null;
+  return (
+    <div role="status" aria-label="Loading messages" className="flex flex-col gap-5 px-4 py-4">
+      {[0.55, 0.4, 0.62].map((width, index) => (
+        <div key={index} aria-hidden="true" className="flex items-start gap-3">
+          <span className="h-8 w-8 shrink-0 rounded-full bg-[var(--sa-surface-2)]" />
+          <div className="flex min-w-0 flex-1 flex-col gap-2 pt-1">
+            <span className="h-2.5 w-28 rounded bg-[var(--sa-surface-2)]" />
+            <span className="h-2.5 rounded bg-[var(--sa-surface-2)]" style={{ width: `${width * 100}%` }} />
+          </div>
+        </div>
+      ))}
+    </div>
   );
 }
 
@@ -862,9 +894,14 @@ export function ChatPanel({
               {dockedLiveTimestamp && <span className="shrink-0 tabular-nums text-[var(--sa-ink-3)]">{formatTimestamp(dockedLiveTimestamp)}</span>}
             </span>
           )}
-          {subtitle || gatewaySummary ? (
-            <p className={cn("flex min-w-0 items-center gap-1.5 truncate text-xs", gatewayStatus?.status === "error" ? "text-[var(--sa-danger)]" : "text-[var(--sa-ink-3)]")} title={gatewayStatus?.error}><ConnectionDot status={connectionStatus} />{subtitle}{gatewaySummary ? ` · ${gatewaySummary}` : ""}</p>
-          ) : null}
+          {(() => {
+            const word = connectionStatus === "connected" ? subtitle || connectionWord.connected : connectionWord[connectionStatus];
+            return (
+              <p role="status" aria-label={`Chat: ${connectionWord[connectionStatus]}${gatewaySummary ? `, ${gatewaySummary}` : ""}`} className={cn("flex min-w-0 items-center gap-1.5 truncate text-xs", gatewayStatus?.status === "error" ? "text-[var(--sa-danger)]" : "text-[var(--sa-ink-3)]")} title={gatewayStatus?.error}>
+                <ConnectionDot status={connectionStatus} /><span className="truncate">{word}{gatewaySummary ? ` · ${gatewaySummary}` : ""}</span>
+              </p>
+            );
+          })()}
           {headerActions && <div className="flex shrink-0 items-center">{headerActions}</div>}
           {onClose && (
             <button
@@ -926,6 +963,7 @@ export function ChatPanel({
               {olderMessagesError && <p role="alert" className="text-[11px] text-[var(--sa-danger)]">{plainFailure(olderMessagesError)}</p>}
             </div>
           )}
+          {displayMessages.length === 0 && !hydrated && <ChatLoadingRows />}
           {displayMessages.length === 0 && hydrated && connectionStatus === "connected" && (
             <div className="flex h-full flex-col items-center justify-center gap-2 px-6 py-10 text-center">
               <span className="mb-1 flex h-10 w-10 items-center justify-center rounded-[10px] bg-[var(--sa-surface-2)] text-[var(--sa-ink-2)]"><MessageSquare className="h-4 w-4" /></span>
