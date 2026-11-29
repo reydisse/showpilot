@@ -2,7 +2,7 @@ import { plainFailure } from "@showpilot/shared/ui-feedback";
 import { QuietActivity } from "@/components/ui/QuietActivity";
 import { workspaceCopy } from "@showpilot/shared";
 import { useTerms as useWorkspaceTerms } from "@/components/workspace/WorkspaceProvider";
-import { createFileRoute, useBlocker } from "@tanstack/react-router";
+import { Link as RouterLink, createFileRoute, useBlocker } from "@tanstack/react-router";
 import { PageSkeleton } from "@/components/ui/Skeleton";
 import { useState, useCallback, useEffect } from "react";
 import { useOperatorRead } from "@/hooks/useOperatorRead";
@@ -13,15 +13,20 @@ import {
   Plus,
   Pencil,
   Trash2,
-  ToggleLeft,
-  ToggleRight,
   Zap,
   ZapOff,
   Loader2,
   X,
   Link,
+  Activity,
+  MoreHorizontal,
+  Youtube,
+  Facebook,
+  Twitch,
+  Server,
 } from "lucide-react";
-import { EmptyState, EmptyStateButton } from "@/components/ui/empty-state";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import { ToggleA, buttonA as secondaryA, dangerA, eyebrowA, inputA, primaryA, quietA } from "@/components/settings/settings-a";
 import {
   getStreamDestinations,
   addStreamDestination,
@@ -48,22 +53,22 @@ const PLATFORM_CONFIG: Record<
 > = {
   youtube: {
     label: "YouTube",
-    color: "bg-red-500/15 text-red-400 border-red-500/25",
+    color: "border-red-500/35 bg-red-500/10 text-red-300",
     defaultRtmp: "rtmp://a.rtmp.youtube.com/live2",
   },
   facebook: {
     label: "Facebook",
-    color: "bg-blue-500/15 text-blue-400 border-blue-500/25",
+    color: "border-blue-500/35 bg-blue-500/10 text-blue-300",
     defaultRtmp: "rtmps://live-api-s.facebook.com:443/rtmp/",
   },
   twitch: {
     label: "Twitch",
-    color: "bg-purple-500/15 text-purple-400 border-purple-500/25",
+    color: "border-purple-500/35 bg-purple-500/10 text-purple-300",
     defaultRtmp: "rtmp://live.twitch.tv/app",
   },
   custom: {
     label: "Custom RTMP",
-    color: "bg-board-border text-board-muted border-board-border",
+    color: "border-[var(--sa-border-strong)] text-[var(--sa-ink-2)]",
     defaultRtmp: "",
   },
 };
@@ -86,16 +91,17 @@ export const Route = createFileRoute("/$slug/streaming/platforms")({
 type Destination = Awaited<ReturnType<typeof getStreamDestinations>>[number];
 type PlatformInitial = { destinations: Destination[]; inputs: Awaited<ReturnType<typeof getLiveInputs>>; orgId: string };
 type DestinationDraft = { name: string; platform: Platform; rtmpUrl: string; streamKey: string };
-const controlClass = "min-h-11 rounded-lg border border-board-border px-3 py-2 text-sm text-board-text outline-none hover:bg-board-bg focus-visible:ring-2 focus-visible:ring-fire-500 disabled:opacity-40";
+const PLATFORM_ICONS: Record<Platform, React.ElementType> = { youtube: Youtube, facebook: Facebook, twitch: Twitch, custom: Server };
 function platformName(value: string): Platform {
   return value === "youtube" || value === "facebook" || value === "twitch" ? value : "custom";
 }
 
 function PlatformsPage() {
   const initial = Route.useLoaderData();
-  return <PlatformsWorkspace key={initial.orgId} initial={initial} />;
+  const { slug } = Route.useParams();
+  return <PlatformsWorkspace key={initial.orgId} initial={initial} slug={slug} />;
 }
-export function PlatformsWorkspace({ initial }: { initial: PlatformInitial }) {
+export function PlatformsWorkspace({ initial, slug = "" }: { initial: PlatformInitial; slug?: string }) {
   const { orgId } = initial;
   const readConfiguration = useCallback(async (signal: AbortSignal) => {
     const [destinations, inputs] = await Promise.all([
@@ -236,185 +242,163 @@ export function PlatformsWorkspace({ initial }: { initial: PlatformInitial }) {
     });
   };
 
+  const outputChecked = Object.keys(outputStatuses).length > 0;
+  const enabledOutputs = Object.values(outputStatuses).filter(state => state.status === "enabled").length;
+  const liveInput = readyInputs[0] ?? null;
+  const goLiveReason = !hasInputs ? "Create a live input on Stream first" : activeCount === 0 ? "Enable at least one destination" : undefined;
+  const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
+  const outputWord = (dest: Destination) => {
+    const status = outputStatuses[dest.id]?.status;
+    if (!dest.cfOutputId) return dest.enabled ? { tone: "muted" as const, filled: true, label: "Selected for Go Live" } : { tone: "muted" as const, filled: false, label: "Not selected" };
+    if (status === "enabled") return { tone: "ok" as const, filled: true, label: "Output enabled" };
+    if (status === "disabled") return { tone: "muted" as const, filled: false, label: "Output disabled" };
+    if (status === "missing") return { tone: "danger" as const, filled: true, label: "Output missing at provider" };
+    if (status === "unconfirmed") return { tone: "warn" as const, filled: true, label: "Connection unconfirmed" };
+    return { tone: "warn" as const, filled: true, label: "Output details could not be loaded." };
+  };
+  const toneDot = { ok: "bg-[var(--sa-ok)]", warn: "bg-[var(--sa-warn)]", danger: "bg-[var(--sa-danger)]", muted: "bg-[var(--sa-ink-3)]" };
+
   return (
-    <div className="h-full min-w-0 overflow-auto">
+    <div className="schedule-a h-full min-w-0 overflow-auto bg-board-bg">
       {ConfirmDialogEl}
-      <div className="sticky top-0 z-10 bg-board-bg/80 backdrop-blur-xl border-b border-board-border px-4 md:px-6 py-4">
-        <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
-          <div>
-            <h1 className="text-lg font-semibold text-board-text font-[family-name:var(--font-display)]">
-              Multi-Platform
-            </h1>
-            <p className="text-xs text-board-muted mt-0.5">
-              Simulcast to multiple streaming platforms
-            </p>
+      <div className="mx-auto flex w-full max-w-[880px] flex-col gap-5 px-4 pb-12 pt-6 md:px-8 min-[1800px]:max-w-[1200px]">
+        <header className="flex flex-wrap items-start justify-between gap-x-6 gap-y-3">
+          <div className="min-w-0">
+            <h1 className="text-[26px] font-semibold leading-[1.15] tracking-[-0.02em] text-board-text">Multi-Platform</h1>
+            <p className="mt-1.5 text-[13px] text-[var(--sa-ink-2)]">Simulcast to multiple streaming platforms</p>
           </div>
           {destinations.length > 0 && (
             <div className="flex flex-wrap items-center gap-2">
-              <button onClick={handleGoLive} disabled={controlsDisabled || !hasInputs || activeCount === 0}
-                className="flex min-h-11 items-center gap-1.5 rounded-lg bg-fire-500 px-4 py-2 text-sm font-medium text-white outline-none hover:bg-fire-600 focus-visible:ring-2 focus-visible:ring-fire-500 disabled:opacity-50"
-                title={!hasInputs ? "Create a live input on Stream first" : activeCount === 0 ? "Enable at least one destination" : ""}>
-                <Zap className="h-4 w-4" />Go Live
+              <button onClick={handleGoLive} disabled={controlsDisabled || !hasInputs || activeCount === 0} title={goLiveReason ?? ""}
+                className={connectedCount > 0 ? secondaryA : primaryA}>
+                <Zap className="h-3.5 w-3.5" />Go Live
               </button>
-              <button onClick={handleStopAll} disabled={stopping || (activeCount === 0 && connectedCount === 0)}
-                className="flex min-h-11 items-center gap-1.5 rounded-lg bg-red-500/20 px-4 py-2 text-sm font-medium text-red-400 outline-none hover:bg-red-500/30 focus-visible:ring-2 focus-visible:ring-fire-500 disabled:opacity-50">
-                {stopping && outputWrites.state.status === "saving" ? <Loader2 className="h-4 w-4 animate-spin" /> : <ZapOff className="h-4 w-4" />}Disconnect all destinations
+              <button onClick={handleStopAll} disabled={stopping || (activeCount === 0 && connectedCount === 0)} className={dangerA}>
+                {stopping && outputWrites.state.status === "saving" ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <ZapOff className="h-3.5 w-3.5" />}Disconnect all destinations
               </button>
-              <button
-                onClick={() => openEditor(null)} disabled={controlsDisabled}
-                className="flex min-h-[44px] items-center gap-1.5 px-3 py-1.5 rounded-lg border border-board-border text-board-muted text-xs font-medium hover:text-board-text hover:bg-board-border/50 transition-colors"
-              >
-                <Plus className="w-3 h-3" />
-                Add Destination
+              <button onClick={() => openEditor(null)} disabled={controlsDisabled} className={connectedCount > 0 ? quietA : secondaryA}>
+                <Plus className="h-3.5 w-3.5" />Add Destination
               </button>
             </div>
           )}
-        </div>
-      </div>
+        </header>
 
-      <div className="p-4 md:p-6 max-w-3xl mx-auto space-y-5">
         <ReadFailureNotice error={read.error} refreshing={read.refreshing} retry={read.retry} label="Retry destinations" />
         {!editor?.open && notice}
         <ConfirmedWriteNotice collectionLabel="outputs" state={outputWrites.state} retry={() => void outputWrites.retry()} review={() => void reviewOutputs()} reviewing={reviewingOutputs} />
-        {editor && !editor.open && <button className={controlClass} onClick={() => setEditor({ ...editor, open: true })}>Review destination draft</button>}
+        {editor && !editor.open && <button className={`${secondaryA} self-start`} onClick={() => setEditor({ ...editor, open: true })}>Review destination draft</button>}
         {read.refreshing && <QuietActivity />}
         <ReadFailureNotice error={outputFailure} refreshing={outputRead.refreshing} retry={outputRead.retry} label="Retry output status" />
-        {connectedCount > 0 && (() => {
-          const enabled = Object.values(outputStatuses).filter(state => state.status === "enabled").length;
-          const checked = Object.keys(outputStatuses).length > 0;
-          return <section aria-label="Output status" className="space-y-2 rounded-xl border border-board-border bg-board-card px-4 py-3 text-sm text-board-text">
-            <p>{outputRead.error ? "" : ""}{checked ? `${enabled} output${enabled === 1 ? "" : "s"} enabled${unknownCount ? ` · ${unknownCount} status${unknownCount === 1 ? "" : "es"} unavailable` : ""}` : outputRead.refreshing ? <QuietActivity label="" /> : "Output details could not be loaded."}</p>
-            <p className="text-xs text-board-muted">Enabled means forwarding is configured. Verify the broadcast on each destination platform.</p>
-            {outputRead.confirmedAt !== null && null}
-          </section>;
-        })()}
 
-        {/* No input warning */}
         {!hasInputs && destinations.length > 0 && (
-          <div className="flex items-center gap-2 px-4 py-3 rounded-xl bg-yellow-500/10 border border-yellow-500/20">
-            <Link className="w-4 h-4 text-yellow-400 shrink-0" />
-            <p className="text-xs text-yellow-400">
-              No live input configured. Create one on the Stream page to enable simulcasting.
-            </p>
+          <div className="flex flex-wrap items-center gap-3 rounded-xl border border-[var(--sa-warn)]/30 bg-[var(--sa-warn)]/[0.06] px-4 py-3">
+            <Link aria-hidden="true" className="h-4 w-4 shrink-0 text-[var(--sa-warn)]" />
+            <p className="min-w-0 flex-1 text-[13px] text-board-text">No live input configured. Create one on the Stream page to enable simulcasting.</p>
+            <RouterLink to="/$slug/streaming/health" params={{ slug }} className={secondaryA}><Activity className="h-3.5 w-3.5" />Open Stream</RouterLink>
           </div>
         )}
 
-        {/* Summary */}
-        <div className="flex items-center gap-4">
-          <div className="flex items-center gap-2">
-            <Radio className="w-4 h-4 text-fire-500" />
-            <span className="text-sm font-medium text-board-text">
-              {destinations.length} destination{destinations.length !== 1 ? "s" : ""}
-            </span>
-          </div>
-          <span className="text-xs text-board-muted">
-            {activeCount} enabled
-          </span>
-          {connectedCount > 0 && (
-            <span className="text-xs text-fire-500 font-medium">
-              {connectedCount} configured output{connectedCount !== 1 ? "s" : ""}
-            </span>
-          )}
-        </div>
+        {destinations.length > 0 ? (
+          <section aria-label="Summary" className="flex flex-wrap items-center gap-x-6 gap-y-3 rounded-xl border border-[var(--sa-border)] bg-[var(--sa-surface)] px-4 py-3">
+            {[
+              { label: "Live input", value: liveInput ? <span className="inline-flex items-center gap-1.5"><span aria-hidden="true" className="h-2 w-2 rounded-full bg-[var(--sa-ok)]" />{liveInput.name}{connectedCount === 0 ? <span className="text-[var(--sa-ink-2)]">Ready</span> : null}</span> : <span className="text-[var(--sa-warn)]">None ready</span> },
+              { label: "Destinations", value: plural(destinations.length, "destination") },
+              { label: "Enabled", value: `${activeCount} enabled` },
+              ...(connectedCount > 0 ? [{ label: "Configured outputs", value: plural(connectedCount, "configured output") }] : []),
+            ].map((stat, index) => (
+              <div key={stat.label} className={`min-w-0 ${index ? "sm:border-l sm:border-[var(--sa-border)] sm:pl-6" : ""}`}>
+                <p className={eyebrowA}>{stat.label}</p>
+                <p className="mt-0.5 text-[13px] font-medium text-board-text">{stat.value}</p>
+              </div>
+            ))}
+            {connectedCount === 0 ? <RouterLink to="/$slug/streaming/health" params={{ slug }} className={`${quietA} ml-auto`}><Activity className="h-3.5 w-3.5" />Open Stream</RouterLink> : null}
+          </section>
+        ) : null}
 
-        {/* Destinations list */}
+        {connectedCount > 0 && (
+          <section aria-label="Output status" className="rounded-xl border border-[var(--sa-border)] bg-[var(--sa-surface)] px-4 py-3">
+            <p className="text-[13px] font-medium text-board-text">{outputChecked ? `${plural(enabledOutputs, "output")} enabled${unknownCount ? ` · ${unknownCount} status${unknownCount === 1 ? "" : "es"} unavailable` : ""}` : outputRead.refreshing ? <QuietActivity label="" /> : "Output details could not be loaded."}</p>
+            <p className="mt-0.5 text-xs text-[var(--sa-ink-2)]">Enabled means forwarding is configured. Verify the broadcast on each destination platform.</p>
+          </section>
+        )}
+
         {destinations.length === 0 ? (
-          <EmptyState
-            icon={Radio}
-            title="No streaming destinations"
-            description="Add YouTube, Facebook, Twitch, or custom RTMP destinations to simulcast your live input."
-            action={
-              <EmptyStateButton
-                onClick={() => openEditor(null)} disabled={controlsDisabled}
-              >
-                Add Destination
-              </EmptyStateButton>
-            }
-          />
+          <>
+            <div className="flex flex-col items-center gap-3 rounded-xl border border-dashed border-[var(--sa-border-strong)] px-6 py-14 text-center">
+              <span aria-hidden="true" className="flex h-9 w-9 items-center justify-center rounded-[10px] bg-[var(--sa-surface-2)] text-[var(--sa-ink-2)]"><Radio className="h-4 w-4" /></span>
+              <h2 className="text-[15px] font-semibold text-board-text">No streaming destinations</h2>
+              <p className="max-w-[420px] text-[13px] leading-[1.6] text-[var(--sa-ink-2)]">Add YouTube, Facebook, Twitch, or custom RTMP destinations to simulcast your live input.</p>
+              <button onClick={() => openEditor(null)} disabled={controlsDisabled} className={`${primaryA} mt-1`}><Plus className="h-3.5 w-3.5" />Add Destination</button>
+            </div>
+            <section aria-label="How it works" className="rounded-xl border border-[var(--sa-border)] bg-[var(--sa-surface)] px-5 py-4">
+              <p className={eyebrowA}>How it works</p>
+              <ol className="mt-2 list-decimal space-y-1 pl-4 text-[13px] text-[var(--sa-ink-2)]">
+                <li>Add your streaming platform credentials (RTMP URL + stream key).</li>
+                <li>Enable the destinations you want to stream to.</li>
+                <li>Hit <strong className="text-board-text">Go Live</strong> to start simulcasting via Cloudflare Stream Connect.</li>
+              </ol>
+              <p className="mt-2 text-xs text-[var(--sa-ink-3)]">Make sure you have a live input configured on the Stream page and your encoder is sending to it.</p>
+            </section>
+          </>
         ) : (
-          <div className="space-y-3">
-            {destinations.map((dest) => {
-              const platformCfg =
-                PLATFORM_CONFIG[platformName(dest.platform)] ?? PLATFORM_CONFIG.custom;
-              const isConnected = !!dest.cfOutputId;
-              const outputStatus = outputStatuses[dest.id];
-              const outputLabel = outputStatus?.status === "enabled" ? "Output enabled"
-                : outputStatus?.status === "disabled" ? "Output disabled"
-                : outputStatus?.status === "missing" ? "Output missing at provider"
-                : outputStatus?.status === "unconfirmed" ? "Connection unconfirmed"
-                : outputStatus?.status === "unknown" || outputRead.error ? "Output details could not be loaded."
-                : outputRead.confirmedAt !== null || !outputRead.refreshing ? "Output details could not be loaded." : "";
-              const outputError = outputStatus?.status === "unknown" ? outputStatus.error : null;
-
-              return (
-                <div key={dest.id} className={`rounded-xl border p-5 ${dest.enabled ? "bg-board-card border-board-border" : "bg-board-card/50 border-board-border/50"}`}>
-                  <div className="mb-3 flex flex-wrap items-start justify-between gap-3">
-                    <div className="min-w-0 flex-1 space-y-2">
-                      <span className={`inline-block rounded border px-2 py-1 text-xs font-medium ${platformCfg.color}`}>{platformCfg.label}</span>
-                      <p className="break-words text-sm font-semibold text-board-text">{dest.name}</p>
-                      {isConnected && <p className="text-xs text-board-muted">{outputRead.error && outputStatus ? "" : ""}{outputLabel}</p>}
-                      {outputError && <p className="text-xs text-amber-200">{plainFailure(outputError)}</p>}
+          <section aria-label="Destinations" className="overflow-hidden rounded-xl border border-[var(--sa-border)] bg-[var(--sa-surface)]">
+            <div className="grid grid-cols-[minmax(0,1fr)_auto] gap-3 border-b border-[var(--sa-border)] px-4 py-2.5 sm:grid-cols-[minmax(0,1fr)_200px_96px]">
+              <span className={eyebrowA}>Destination</span>
+              <span className={`${eyebrowA} max-sm:hidden`}>{connectedCount > 0 ? "Output" : "Before Go Live"}</span>
+              <span className={eyebrowA}>Go Live</span>
+            </div>
+            <ul>
+              {destinations.map((dest) => {
+                const platform = platformName(dest.platform);
+                const config = PLATFORM_CONFIG[platform] ?? PLATFORM_CONFIG.custom;
+                const PlatformIcon = PLATFORM_ICONS[platform];
+                const word = outputWord(dest);
+                const status = outputStatuses[dest.id];
+                const outputError = status?.status === "unknown" ? status.error : null;
+                const providerError = status?.status === "missing" ? "The provider rejected this output request. Review its configuration before retrying." : null;
+                return (
+                  <li key={dest.id} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-2 border-b border-[var(--sa-border)] px-4 py-3 last:border-b-0 sm:grid-cols-[minmax(0,1fr)_200px_96px]">
+                    <div className={`flex min-w-0 items-start gap-3 ${dest.enabled ? "" : "opacity-60"}`}>
+                      <span aria-hidden="true" className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-[var(--sa-border-strong)] text-[var(--sa-ink-2)]"><PlatformIcon className="h-3.5 w-3.5" /></span>
+                      <div className="min-w-0">
+                        <p className="flex flex-wrap items-center gap-2"><span className={`rounded-md border px-1.5 py-0.5 text-xs font-medium ${config.color}`}>{config.label}</span><span className="break-words text-[13px] font-semibold text-board-text">{dest.name}</span></p>
+                        {dest.rtmpUrl ? <p className="mt-0.5 truncate font-mono text-xs text-[var(--sa-ink-2)]">{dest.rtmpUrl}</p> : null}
+                        {dest.hasStreamKey ? <p className="text-xs text-[var(--sa-ink-3)]">Stream key saved · enter a new key to replace it</p> : null}
+                        {outputError ? <p className="mt-0.5 text-xs text-[var(--sa-warn)]">{plainFailure(outputError)}</p> : providerError ? <p className="mt-0.5 text-xs text-[var(--sa-warn)]">{providerError}</p> : null}
+                      </div>
                     </div>
-                    <div className="flex shrink-0 items-center gap-1">
-                      <button disabled={controlsDisabled} onClick={() => handleToggle(dest)} className="min-h-11 min-w-11 rounded-lg p-2 text-board-muted outline-none hover:bg-board-border/50 focus-visible:ring-2 focus-visible:ring-fire-500" aria-label={`${dest.enabled ? "Disable" : "Enable"} ${dest.name}`}>
-                        {dest.enabled ? <ToggleRight className="h-5 w-5" /> : <ToggleLeft className="h-5 w-5" />}
-                      </button>
-                      <button type="button" disabled={controlsDisabled} onClick={() => openEditor(dest)} aria-label={`Edit ${dest.name}`} className="min-h-11 min-w-11 rounded-lg p-2 text-board-muted outline-none hover:bg-board-border/50 focus-visible:ring-2 focus-visible:ring-fire-500"><Pencil className="h-4 w-4" /></button>
-                      <button type="button" disabled={controlsDisabled} onClick={() => handleDelete(dest)} aria-label={`Delete ${dest.name}`} className="min-h-11 min-w-11 rounded-lg p-2 text-red-400 outline-none hover:bg-red-500/10 focus-visible:ring-2 focus-visible:ring-fire-500"><Trash2 className="h-4 w-4" /></button>
+                    <p className="flex items-center gap-2 text-[13px] text-board-text max-sm:col-start-1 max-sm:row-start-2 max-sm:pl-11"><span aria-hidden="true" className={`h-2 w-2 shrink-0 rounded-full ${word.filled ? toneDot[word.tone] : "shadow-[inset_0_0_0_1.5px_var(--sa-ink-3)]"}`} /><span className={word.tone === "muted" && !word.filled ? "text-[var(--sa-ink-3)]" : ""}>{word.label}</span></p>
+                    <div className="flex items-center justify-end gap-1 max-sm:col-start-2 max-sm:row-start-1 sm:justify-between">
+                      <ToggleA checked={dest.enabled} disabled={controlsDisabled} label={`${dest.enabled ? "Disable" : "Enable"} ${dest.name}`} onChange={() => void handleToggle(dest)} />
+                      <DropdownMenu>
+                        <DropdownMenuTrigger asChild>
+                          <button type="button" disabled={controlsDisabled} aria-label={`Actions for ${dest.name}`} className="flex h-8 w-8 items-center justify-center rounded-lg text-[var(--sa-ink-3)] hover:bg-[var(--sa-surface-2)] hover:text-board-text disabled:opacity-40 max-lg:h-11 max-lg:w-11"><MoreHorizontal className="h-4 w-4" /></button>
+                        </DropdownMenuTrigger>
+                        <DropdownMenuContent align="end" className="schedule-a w-[250px]">
+                          <DropdownMenuItem aria-label={`Edit ${dest.name}`} onSelect={() => openEditor(dest)}><Pencil className="h-3.5 w-3.5" />Edit {dest.name}</DropdownMenuItem>
+                          {dest.cfOutputId ? <DropdownMenuLabel className="text-xs font-normal leading-[1.45] text-[var(--sa-ink-3)]">Disable a connected destination before replacing its credentials.</DropdownMenuLabel> : null}
+                          <DropdownMenuSeparator />
+                          <DropdownMenuItem variant="destructive" aria-label={`Delete ${dest.name}`} onSelect={() => void handleDelete(dest)}><Trash2 className="h-3.5 w-3.5" />Delete {dest.name}</DropdownMenuItem>
+                        </DropdownMenuContent>
+                      </DropdownMenu>
                     </div>
-                  </div>
-
-                  {dest.rtmpUrl && (
-                    <p className="text-[11px] text-board-muted font-mono truncate mb-1">
-                      {dest.rtmpUrl}
-                    </p>
-                  )}
-
-                  {dest.hasStreamKey && (
-                    <p className="text-[11px] text-board-muted/60">
-                      Stream key saved · enter a new key to replace it
-                    </p>
-                  )}
-                </div>
-              );
-            })}
-          </div>
+                  </li>
+                );
+              })}
+            </ul>
+          </section>
         )}
 
-        {/* YouTube timing note — show when YouTube destination exists */}
         {connectedCount > 0 && destinations.some((d) => d.platform === "youtube") && (
-          <div className="px-4 py-3 rounded-xl bg-blue-500/5 border border-blue-500/15">
-            <p className="text-[10px] font-semibold uppercase tracking-wider text-blue-400 mb-1">YouTube Timing</p>
-            <p className="text-xs text-board-muted">
-              An enabled output confirms the forwarding configuration. Check the incoming video and broadcast state in YouTube Studio before telling viewers the stream is live.
-            </p>
-          </div>
+          <section aria-label="YouTube timing" className="rounded-xl border border-[var(--sa-border)] bg-[var(--sa-surface)] px-4 py-3">
+            <p className="flex items-center gap-2 text-[13px] font-semibold text-board-text"><Youtube aria-hidden="true" className="h-3.5 w-3.5 text-[var(--sa-ink-3)]" />YouTube Timing</p>
+            <p className="mt-1 text-[13px] leading-[1.55] text-[var(--sa-ink-2)]">An enabled output confirms the forwarding configuration. Check the incoming video and broadcast state in YouTube Studio before telling viewers the stream is live.</p>
+          </section>
         )}
-
-        {/* Info */}
-        <div className="rounded-xl border border-board-border bg-board-card/50 p-4">
-          <p className="text-[10px] font-medium uppercase tracking-widest text-board-muted/50 mb-2">
-            How It Works
-          </p>
-          <div className="space-y-1.5 text-xs text-board-muted">
-            <p>
-              <strong className="text-board-text">1.</strong> Add your streaming platform credentials (RTMP URL + stream key).
-            </p>
-            <p>
-              <strong className="text-board-text">2.</strong> Enable the destinations you want to stream to.
-            </p>
-            <p>
-              <strong className="text-board-text">3.</strong> Hit <strong className="text-fire-500">Go Live</strong> to start simulcasting via Cloudflare Stream Connect.
-            </p>
-            <p className="text-board-muted/50 mt-2">
-              Make sure you have a live input configured on the Stream page and your encoder is sending to it.
-            </p>
-          </div>
-        </div>
 
         {editor && <DestinationFormModal key={editor.key} existing={editor.existing} open={editor.open} locked={locked} busy={busy} controlsDisabled={controlsDisabled} onClose={() => void closeEditor()} onSave={saveDraft} onDirty={setFormDirty} notice={notice} />}
         <Dialog open={blocker.status === "blocked"} onOpenChange={open => { if (!open && blocker.status === "blocked") blocker.reset(); }}>
-          <DialogContent aria-modal="true" showCloseButton={false} className="border-board-border bg-board-card text-board-text"><DialogTitle>Leave Multi-Platform?</DialogTitle><DialogDescription>Unsaved drafts and retry controls will be discarded. An unconfirmed save or output command may still complete. Use Disconnect all destinations to cancel Go Live before leaving. Review stored destinations when you return.</DialogDescription><div className="flex flex-wrap gap-2"><button className={controlClass} onClick={() => blocker.status === "blocked" && blocker.reset()}>Stay</button><button className={controlClass} onClick={() => blocker.status === "blocked" && blocker.proceed()}>Leave Multi-Platform</button></div></DialogContent>
+          <DialogContent aria-modal="true" showCloseButton={false} className="schedule-a rounded-[14px] border-[var(--sa-border-strong)] bg-[var(--sa-surface)] text-board-text"><DialogTitle>Leave Multi-Platform?</DialogTitle><DialogDescription>Unsaved drafts and retry controls will be discarded. An unconfirmed save or output command may still complete. Use Disconnect all destinations to cancel Go Live before leaving. Review stored destinations when you return.</DialogDescription><div className="flex flex-wrap justify-end gap-2"><button className={secondaryA} onClick={() => blocker.status === "blocked" && blocker.reset()}>Stay</button><button className={secondaryA} onClick={() => blocker.status === "blocked" && blocker.proceed()}>Leave Multi-Platform</button></div></DialogContent>
         </Dialog>
       </div>
     </div>
@@ -432,28 +416,28 @@ function DestinationFormModal({ existing, open, locked, busy, controlsDisabled, 
   const [streamKey, setStreamKey] = useState("");
   const dirty = name !== (existing?.name ?? "") || platform !== (existing ? platformName(existing.platform) : "youtube") || rtmpUrl !== (existing?.rtmpUrl ?? PLATFORM_CONFIG.youtube.defaultRtmp) || !!streamKey;
   useEffect(() => onDirty(dirty), [dirty, onDirty]);
-  const fieldClass = "min-h-11 w-full rounded-lg border border-board-border bg-board-bg px-3 py-2 text-sm text-board-text outline-none focus-visible:ring-2 focus-visible:ring-fire-500 disabled:opacity-50";
+  const fieldClass = inputA;
   const changePlatform = (next: Platform) => {
     setPlatform(next);
     if (!existing) { setRtmpUrl(PLATFORM_CONFIG[next].defaultRtmp); if (!name) setName(PLATFORM_CONFIG[next].label); }
   };
   return <Dialog open={open} onOpenChange={next => { if (!next && !busy) onClose(); }}>
-    <DialogContent aria-modal="true" showCloseButton={false} className="flex max-h-[90dvh] flex-col gap-0 overflow-hidden border-board-border bg-board-card p-0 text-board-text">
-      <div className="flex shrink-0 items-start justify-between gap-3 border-b border-board-border p-4">
-        <div className="space-y-2"><DialogTitle>{existing ? "Edit Destination" : "Add Destination"}</DialogTitle><DialogDescription>Save the destination credentials. Enable it and use Go Live separately to start forwarding.</DialogDescription></div>
-        <button type="button" disabled={busy} onClick={onClose} aria-label="Close destination editor" className={`${controlClass} min-w-11`}><X className="size-4" /></button>
+    <DialogContent aria-modal="true" showCloseButton={false} className="schedule-a flex max-h-[90dvh] flex-col gap-0 overflow-hidden rounded-[14px] border-[var(--sa-border-strong)] bg-[var(--sa-surface)] p-0 text-board-text sm:max-w-[480px]">
+      <div className="flex shrink-0 items-start justify-between gap-3 px-5 pb-2 pt-5">
+        <div className="space-y-1"><DialogTitle className="text-base font-semibold">{existing ? "Edit Destination" : "Add Destination"}</DialogTitle><DialogDescription className="text-[13px] text-[var(--sa-ink-2)]">Save the destination credentials. Enable it and use Go Live separately to start forwarding.</DialogDescription></div>
+        <button type="button" disabled={busy} onClick={onClose} aria-label="Close destination editor" className="-mr-1.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-md text-[var(--sa-ink-3)] hover:bg-[var(--sa-surface-2)] hover:text-board-text max-lg:h-11 max-lg:w-11"><X className="size-4" /></button>
       </div>
       <form className="flex min-h-0 flex-1 flex-col" onSubmit={event => { event.preventDefault(); if (!controlsDisabled) onSave({ name: name.trim(), platform, rtmpUrl: rtmpUrl.trim(), streamKey: streamKey.trim() }); }}>
-        <div className="min-h-0 space-y-4 overflow-y-auto p-4">
+        <div className="min-h-0 space-y-4 overflow-y-auto px-5 pb-5 pt-3">
           {notice}
           <fieldset disabled={locked} className="space-y-4">
-            <fieldset><legend className="mb-2 text-sm text-board-muted">Platform</legend><div className="grid grid-cols-2 gap-2">{(["youtube", "facebook", "twitch", "custom"] satisfies Platform[]).map(value => <button type="button" key={value} aria-pressed={platform === value} onClick={() => changePlatform(value)} className={`${controlClass} ${platform === value ? "border-fire-500 bg-fire-500/10 text-fire-500" : ""}`}>{PLATFORM_CONFIG[value].label}</button>)}</div></fieldset>
-            <div className="space-y-2"><label htmlFor="destination-name" className="text-sm text-board-muted">Display Name</label><input id="destination-name" required maxLength={200} value={name} onChange={event => setName(event.target.value)} placeholder={workspaceCopy("e.g. Church YouTube", workspaceTerms)} className={fieldClass} /></div>
-            <div className="space-y-2"><label htmlFor="destination-url" className="text-sm text-board-muted">RTMP URL</label><input id="destination-url" required maxLength={500} pattern="[rR][tT][mM][pP][sS]?://.*" value={rtmpUrl} onChange={event => setRtmpUrl(event.target.value)} placeholder="rtmps://…" className={`${fieldClass} font-mono`} /></div>
-            <div className="space-y-2"><label htmlFor="destination-key" className="text-sm text-board-muted">{existing ? "New stream key" : "Stream key"}</label><input id="destination-key" type="password" autoComplete="new-password" required={!existing} maxLength={500} value={streamKey} onChange={event => setStreamKey(event.target.value)} aria-describedby="destination-key-help" className={`${fieldClass} font-mono`} /><p id="destination-key-help" className="text-xs text-board-muted">{existing ? "Leave blank to keep the stored key. Disable a connected destination before replacing its credentials." : "Enter the stream key from your destination platform."}</p></div>
+            <fieldset><legend className="mb-1.5 text-[13px] font-medium">Platform</legend><div className="grid grid-cols-2 gap-2">{(["youtube", "facebook", "twitch", "custom"] satisfies Platform[]).map(value => { const Icon = PLATFORM_ICONS[value]; return <button type="button" key={value} aria-pressed={platform === value} onClick={() => changePlatform(value)} className={`flex h-11 items-center gap-2.5 rounded-lg border px-3 text-[13px] ${platform === value ? "border-board-text/60 bg-[var(--sa-surface-2)] font-medium text-board-text" : "border-[var(--sa-border-strong)] text-[var(--sa-ink-2)] hover:text-board-text"}`}><Icon aria-hidden="true" className="h-3.5 w-3.5" />{PLATFORM_CONFIG[value].label}</button>; })}</div></fieldset>
+            <div className="space-y-1.5"><label htmlFor="destination-name" className="text-[13px] font-medium">Display Name</label><input id="destination-name" required maxLength={200} value={name} onChange={event => setName(event.target.value)} placeholder={workspaceCopy("e.g. Church YouTube", workspaceTerms)} className={fieldClass} /></div>
+            <div className="space-y-1.5"><label htmlFor="destination-url" className="text-[13px] font-medium">RTMP URL</label><input id="destination-url" required maxLength={500} pattern="[rR][tT][mM][pP][sS]?://.*" value={rtmpUrl} onChange={event => setRtmpUrl(event.target.value)} placeholder="rtmps://…" className={`${fieldClass} font-mono`} /></div>
+            <div className="space-y-1.5"><label htmlFor="destination-key" className="text-[13px] font-medium">{existing ? "New stream key" : "Stream key"}</label><input id="destination-key" type="password" autoComplete="new-password" required={!existing} maxLength={500} value={streamKey} onChange={event => setStreamKey(event.target.value)} aria-describedby="destination-key-help" className={`${fieldClass} font-mono`} /><p id="destination-key-help" className="text-xs text-[var(--sa-ink-3)]">{existing ? "Leave blank to keep the stored key. Disable a connected destination before replacing its credentials." : "Enter the stream key from your destination platform."}</p></div>
           </fieldset>
         </div>
-        <div className="flex shrink-0 flex-wrap justify-end gap-2 border-t border-board-border p-4"><button type="button" disabled={busy} onClick={onClose} className={controlClass}>{locked ? "Close editor" : "Cancel"}</button><button type="submit" disabled={controlsDisabled || !name.trim() || !rtmpUrl.trim() || (!existing && !streamKey.trim())} className={`${controlClass} bg-fire-500 text-black`} aria-label={busy ? "Saving…" : existing ? "Update destination" : "Add destination"}>{busy ? <QuietActivity label="Saving…" /> : existing ? "Update destination" : "Add destination"}</button></div>
+        <div className="flex shrink-0 flex-wrap items-center justify-end gap-2 border-t border-[var(--sa-border)] bg-board-bg px-5 py-3.5"><button type="button" disabled={busy} onClick={onClose} className={quietA}>{locked ? "Close editor" : "Cancel"}</button><button type="submit" disabled={controlsDisabled || !name.trim() || !rtmpUrl.trim() || (!existing && !streamKey.trim())} className={primaryA} aria-label={busy ? "Saving…" : existing ? "Update destination" : "Add destination"}>{busy ? <QuietActivity label="Saving…" /> : existing ? "Update destination" : "Add destination"}</button></div>
       </form>
     </DialogContent>
   </Dialog>;

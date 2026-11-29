@@ -13,7 +13,8 @@ vi.mock("@/lib/stream-destinations", () => ({
 }));
 vi.mock("@/lib/stream", () => ({ getLiveInputs: async () => api.initial.inputs }));
 vi.mock("@tanstack/react-router", () => ({
-  createFileRoute: () => (options: object) => ({ options, useLoaderData: () => api.initial }),
+  createFileRoute: () => (options: object) => ({ options, useLoaderData: () => api.initial, useParams: () => ({ slug: "fixture" }) }),
+  Link: ({ children, className }: { children: React.ReactNode; className?: string }) => <a className={className}>{children}</a>,
   useRouter: () => ({ invalidate: api.invalidate }),
   useBlocker: () => ({ status: "idle" }),
 }));
