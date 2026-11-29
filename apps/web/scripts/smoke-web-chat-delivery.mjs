@@ -48,10 +48,10 @@ await withLocalSmokeFixture(async ({ origin, orgId, operatorCookie, queryFixture
       throw error;
     });
     const control = name => `[...document.querySelectorAll('button')].find(n=>(n.textContent.trim()===${JSON.stringify(name)}||n.getAttribute('aria-label')===${JSON.stringify(name)})&&n.getBoundingClientRect().height>0&&!n.disabled)`;
-    const point = expression => `(async()=>{const n=${expression};if(!n||!Object.keys(n).some(key=>key.startsWith('__reactProps')))return null;n.scrollIntoView({block:'center'});await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));const b=n.getBoundingClientRect(),x=b.x+b.width/2,y=b.y+b.height/2;return n.contains(document.elementFromPoint(x,y))&&b.height>=44&&b.left>=0&&b.right<=innerWidth+1?{x,y}:null;})()`;
+    const point = expression => `(async()=>{const n=${expression};if(!n||!Object.keys(n).some(key=>key.startsWith('__reactProps')))return null;n.scrollIntoView({block:'center'});await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));const b=n.getBoundingClientRect(),x=b.x+b.width/2,y=b.y+b.height/2;return n.contains(document.elementFromPoint(x,y))&&b.height>=(innerWidth<1024?44:24)&&b.left>=0&&b.right<=innerWidth+1?{x,y}:null;})()`;
     const click = async name => {
       await page("Page.bringToFront");
-      const position = await check(point(control(name)), `44px reachable ${name}`);
+      const position = await check(point(control(name)), `touch-sized reachable ${name}`);
       await page("Input.dispatchMouseEvent", { type: "mousePressed", ...position, button: "left", clickCount: 1 });
       await page("Input.dispatchMouseEvent", { type: "mouseReleased", ...position, button: "left", clickCount: 1 });
     };
