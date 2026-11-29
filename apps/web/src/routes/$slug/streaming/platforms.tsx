@@ -365,11 +365,10 @@ export function PlatformsWorkspace({ initial, slug = "" }: { initial: PlatformIn
                         {dest.rtmpUrl ? <p className="mt-0.5 truncate font-mono text-xs text-[var(--sa-ink-2)]">{dest.rtmpUrl}</p> : null}
                         {dest.hasStreamKey ? <p className="text-xs text-[var(--sa-ink-3)]">Stream key saved · enter a new key to replace it</p> : null}
                         {outputError ? <p className="mt-0.5 text-xs text-[var(--sa-warn)]">{plainFailure(outputError)}</p> : providerError ? <p className="mt-0.5 text-xs text-[var(--sa-warn)]">{providerError}</p> : null}
-                        <p className="mt-1 flex items-center gap-2 text-[13px] text-board-text sm:hidden"><span aria-hidden="true" className={`h-2 w-2 rounded-full ${word.filled ? toneDot[word.tone] : "shadow-[inset_0_0_0_1.5px_var(--sa-ink-3)]"}`} />{word.label}</p>
                       </div>
                     </div>
-                    <p className="flex items-center gap-2 text-[13px] text-board-text max-sm:hidden"><span aria-hidden="true" className={`h-2 w-2 shrink-0 rounded-full ${word.filled ? toneDot[word.tone] : "shadow-[inset_0_0_0_1.5px_var(--sa-ink-3)]"}`} /><span className={word.tone === "muted" && !word.filled ? "text-[var(--sa-ink-3)]" : ""}>{word.label}</span></p>
-                    <div className="flex items-center justify-end gap-1 sm:justify-between">
+                    <p className="flex items-center gap-2 text-[13px] text-board-text max-sm:col-start-1 max-sm:row-start-2 max-sm:pl-11"><span aria-hidden="true" className={`h-2 w-2 shrink-0 rounded-full ${word.filled ? toneDot[word.tone] : "shadow-[inset_0_0_0_1.5px_var(--sa-ink-3)]"}`} /><span className={word.tone === "muted" && !word.filled ? "text-[var(--sa-ink-3)]" : ""}>{word.label}</span></p>
+                    <div className="flex items-center justify-end gap-1 max-sm:col-start-2 max-sm:row-start-1 sm:justify-between">
                       <ToggleA checked={dest.enabled} disabled={controlsDisabled} label={`${dest.enabled ? "Disable" : "Enable"} ${dest.name}`} onChange={() => void handleToggle(dest)} />
                       <DropdownMenu>
                         <DropdownMenuTrigger asChild>

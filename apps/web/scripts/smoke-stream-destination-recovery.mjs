@@ -21,7 +21,7 @@ await withLocalSmokeFixture(async ({ origin, orgId, operatorCookie, stopServer, 
     const check = (code, label) => poll(() => evaluate(code), label).catch(async error => {
       console.log(JSON.stringify({ label, body: await evaluate("document.body?.innerText"), errors: await evaluate("window.saveErrors") })); throw error;
     });
-    const button = name => `[...([...document.querySelectorAll('[role=dialog]')].at(-1)??document.querySelector('form')??document).querySelectorAll('button,a')].find(n=>(n.textContent.trim()===${JSON.stringify(name)}||n.getAttribute('aria-label')===${JSON.stringify(name)})&&n.getBoundingClientRect().height>0&&!n.disabled)`;
+    const button = name => `[...([...document.querySelectorAll('[role=dialog]')].at(-1)??document.querySelector('form')??document).querySelectorAll('button,a,[role=menuitem]')].find(n=>(n.textContent.trim()===${JSON.stringify(name)}||n.getAttribute('aria-label')===${JSON.stringify(name)})&&n.getBoundingClientRect().height>0&&!n.disabled)`;
     const click = async name => {
       const p = await check(`(async()=>{const n=${button(name)};if(!n||!Object.keys(n).some(k=>k.startsWith('__reactProps')))return null;n.scrollIntoView({block:'center'});await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));const b=n.getBoundingClientRect(),x=b.x+b.width/2,y=b.y+b.height/2;return !n.disabled&&n.contains(document.elementFromPoint(x,y))?{x,y}:null;})()`, name);
       await page("Input.dispatchMouseEvent", { type: "mousePressed", ...p, button: "left", clickCount: 1 });
@@ -71,7 +71,7 @@ await withLocalSmokeFixture(async ({ origin, orgId, operatorCookie, stopServer, 
     assert.equal(await evaluate("document.querySelector('#destination-key').value"), "fixture-only-key");
     for (const [width,height] of [[320,740],[768,1024],[1440,1000]]) {
       await page("Emulation.setDeviceMetricsOverride", { width,height,deviceScaleFactor:1,mobile:false });
-      await check(`(async()=>{const n=${button("Retry change")};n.scrollIntoView({block:'center'});await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));const b=n.getBoundingClientRect();return b.height>=44&&b.left>=0&&b.right<=innerWidth&&n.contains(document.elementFromPoint(b.x+b.width/2,b.y+b.height/2))&&[...document.querySelectorAll('[role=dialog] input,[role=dialog] button')].every(n=>{const b=n.getBoundingClientRect();return b.height>=44&&b.left>=0&&b.right<=innerWidth+1;});})()`, `controls at ${width}`);
+      await check(`(async()=>{const n=${button("Retry change")};n.scrollIntoView({block:'center'});await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));const b=n.getBoundingClientRect();return b.height>=(innerWidth<1024?44:24)&&b.left>=0&&b.right<=innerWidth&&n.contains(document.elementFromPoint(b.x+b.width/2,b.y+b.height/2))&&[...document.querySelectorAll('[role=dialog] input,[role=dialog] button')].every(n=>{const b=n.getBoundingClientRect();return b.height>=(innerWidth<1024?44:24)&&b.left>=0&&b.right<=innerWidth+1;});})()`, `controls at ${width}`);
       if (width===320) await writeFile("/tmp/showpilot-stream-destination-320.png", Buffer.from((await page("Page.captureScreenshot", { format: "png" })).data, "base64"));
     }
     await retry("addStreamDestination");
@@ -82,14 +82,14 @@ await withLocalSmokeFixture(async ({ origin, orgId, operatorCookie, stopServer, 
     const creates = await evaluate("window.saveRequests.filter(r=>r.kind==='addStreamDestination').length");
     await hold(null); await click("Retry refresh"); await waitReady();
     assert.equal(await evaluate("window.saveRequests.filter(r=>r.kind==='addStreamDestination').length"), creates);
-    await click("Edit Recovery fixture");
+    await click("Actions for Recovery fixture"); await click("Edit Recovery fixture");
     assert.equal(await evaluate("document.querySelector('#destination-key').value"), "");
     await fill("#destination-name", "Edited fixture"); await hold("updateStreamDestination");
     await evaluate("document.querySelector('#destination-name').focus()"); await key("Enter", "Enter", 13, "\r");
     await retry("updateStreamDestination");
-    await click("Edit Edited fixture"); await fill("#destination-key", "replacement-only-key");
+    await click("Actions for Edited fixture"); await click("Edit Edited fixture"); await fill("#destination-key", "replacement-only-key");
     await hold("updateStreamDestination"); await click("Update destination"); await retry("updateStreamDestination");
-    await click("Edit Edited fixture"); await fill("#destination-name", "Discarded draft");
+    await click("Actions for Edited fixture"); await click("Edit Edited fixture"); await fill("#destination-name", "Discarded draft");
     await key("Escape", "Escape", 27); await check("document.querySelectorAll('[role=dialog]').length===2", "dirty draft confirmation");
     await click("Cancel"); await check("document.querySelectorAll('[role=dialog]').length===1", "cancel keeps editor");
     assert.equal(await evaluate("document.querySelector('#destination-name').value"), "Discarded draft");

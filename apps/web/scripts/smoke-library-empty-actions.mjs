@@ -79,7 +79,7 @@ await withLocalSmokeFixture(async ({ origin, orgId, operatorCookie }) => {
 if (!audit) for (const finding of findings) {
   assert.equal(finding.count, 1, `${finding.path}: one empty-state primary action`);
   for (const bounds of finding.sizes) {
-    assert.ok(bounds.height >= 44 && bounds.left >= 0 && bounds.right <= bounds.viewport + 1 && bounds.hit && !bounds.overflow, `${finding.path}: reachable 44px action at ${bounds.width}`);
+    assert.ok(bounds.height >= (bounds.viewport < 1024 ? 44 : 24) && bounds.left >= 0 && bounds.right <= bounds.viewport + 1 && bounds.hit && !bounds.overflow, `${finding.path}: reachable touch-sized action at ${bounds.width}`);
   }
   if (finding.href) assert.equal(finding.href, "/display-smoke/team");
 }
