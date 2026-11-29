@@ -53,7 +53,7 @@ await withLocalSmokeFixture(async ({ origin, orgId, date, operatorCookie }) => {
     await check(`!!(${button('Layout: Default')})`, 'layout has an explicit purpose');
     const owner = await evaluate(`(()=>{const n=[...document.querySelectorAll('aside p')].find(n=>n.textContent==='Owner');return {color:getComputedStyle(n).color,theme:getComputedStyle(n).getPropertyValue('--board-text').trim()};})()`);
     assert.notEqual(owner.color, 'rgb(220, 38, 38)', 'Owner must not use error red');
-    assert.equal(await evaluate(`document.querySelector('.show-page-header').textContent.includes('Native')`), false);
+    assert.equal(await evaluate(`document.querySelector('main').textContent.includes('Native')`), false);
     for (const viewport of [1440,768]) {
       await width(viewport);
       await click(button('Layout: Default'));

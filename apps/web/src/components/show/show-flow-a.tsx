@@ -367,7 +367,7 @@ export function OfflineBanner({ onRetry }: { onRetry: () => void }) {
       <p className="text-[13px] font-semibold text-board-text">You're offline. Reconnecting…</p>
       <p className="mt-1 text-[13px] leading-[1.5] text-[var(--sa-ink-2)]">The timer on this screen may lag until you're back. Messages you send will go out when you reconnect.</p>
     </div>
-    <button type="button" onClick={onRetry} className="inline-flex h-7 shrink-0 items-center rounded-md border border-[var(--sa-border-strong)] bg-[var(--sa-surface-2)] px-2.5 text-xs font-medium text-board-text hover:bg-[var(--sa-surface-3)]">Retry now</button>
+    <button type="button" onClick={onRetry} className="inline-flex h-7 shrink-0 items-center rounded-md border border-[var(--sa-border-strong)] bg-[var(--sa-surface-2)] px-2.5 text-xs font-medium text-board-text hover:bg-[var(--sa-surface-3)] max-lg:h-11 max-lg:px-3.5">Retry now</button>
   </div>;
 }
 
