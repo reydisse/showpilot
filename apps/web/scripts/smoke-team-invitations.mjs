@@ -57,7 +57,12 @@ await withLocalSmokeFixture(async ({ origin, orgId, operatorCookie, stopServer, 
     assert.equal(await evaluate("document.querySelector('input[type=email]').value"), "first@display-smoke.invalid");
     await hold("inviteMember"); await click("Create invitation");
     await check("window.teamReplies.some(r=>r.kind==='inviteMember'&&r.status===200)", "creation committed with reply withheld");
-    await closeDrawer(); await retry("inviteMember");
+    // Retry is offered inside the open drawer, not hidden behind it.
+    await check(`!!document.querySelector('[role=dialog]')&&${button("Retry change")}?.closest('[role=dialog]')!=null`, "Retry inside drawer");
+    await hold(null); await click("Retry change");
+    await check("!document.querySelector('[aria-label=\"Team change\"]')", "retried inside drawer");
+    { const bodies = await evaluate("window.teamRequests.filter(r=>r.kind==='inviteMember').map(r=>r.body)"); assert.equal(bodies.at(-1), bodies.at(-2), "inviteMember retains its exact retry payload"); }
+    await closeDrawer(); await ready();
     await evaluate("window.teamReplies.forEach(r=>r.release())"); await ready();
     assert.equal((await capturedEmails()).length, 1);
     await accepted("first@display-smoke.invalid");

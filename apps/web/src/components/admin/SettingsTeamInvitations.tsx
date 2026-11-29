@@ -94,16 +94,20 @@ export function SettingsTeamInvitations({
       },
     });
   };
+  // One notice: inside the drawer while it is open, on the page otherwise.
+  const notice = (
+    <ConfirmedWriteNotice
+      collectionLabel="team"
+      state={writes.state}
+      retry={() => void writes.retry()}
+      review={() => void review()}
+      reviewing={reviewing}
+    />
+  );
   return (
     <div className="flex flex-col gap-3">
       {ConfirmDialogEl}
-      <ConfirmedWriteNotice
-        collectionLabel="team"
-        state={writes.state}
-        retry={() => void writes.retry()}
-        review={() => void review()}
-        reviewing={reviewing}
-      />
+      {drawerOpen ? null : notice}
       <ReadFailureNotice
         error={read.error}
         refreshing={read.refreshing}
@@ -126,6 +130,7 @@ export function SettingsTeamInvitations({
         drawerOpen={drawerOpen}
         onDrawerOpenChange={onDrawerOpenChange}
         importPanel={importPanel}
+        drawerNotice={drawerOpen ? notice : null}
         cancel={(invitation) => void cancel(invitation)}
       />
     </div>

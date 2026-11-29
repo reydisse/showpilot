@@ -118,6 +118,7 @@ export function TeamInvitations({
   drawerOpen = false,
   onDrawerOpenChange,
   importPanel,
+  drawerNotice,
 }: {
   orgId: string;
   invitations: TeamInvitation[];
@@ -132,6 +133,8 @@ export function TeamInvitations({
   onDrawerOpenChange?: (open: boolean) => void;
   /** Second drawer tab (Import CSV). */
   importPanel?: ReactNode;
+  /** Pending-change notice shown inside the drawer, so Retry is never hidden behind it. */
+  drawerNotice?: ReactNode;
 }) {
   const [open, setOpen] = useState(false);
   const [drawerTab, setDrawerTab] = useState<"invite" | "import">("invite");
@@ -209,6 +212,7 @@ export function TeamInvitations({
               <button type="button" aria-label="Close invitation form" onClick={() => onDrawerOpenChange?.(false)} className="flex h-8 w-8 items-center justify-center rounded-md text-[var(--sa-ink-3)] hover:bg-[var(--sa-surface-2)] hover:text-board-text max-lg:h-11 max-lg:w-11"><X className="h-4 w-4" /></button>
             </header>
             <div className="min-h-0 flex-1 overflow-y-auto px-5 pb-6">
+              {drawerNotice ? <div className="mb-4 empty:hidden">{drawerNotice}</div> : null}
               {importPanel ? <TabsA<"invite" | "import"> label="Invite people" value={drawerTab} onChange={setDrawerTab} tabs={[{ id: "invite" as const, label: "Invite" }, { id: "import" as const, label: "Import CSV" }]} /> : null}
               {drawerTab === "import" && importPanel ? importPanel : (
                 <form
