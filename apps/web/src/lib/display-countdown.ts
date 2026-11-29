@@ -118,3 +118,15 @@ export function formatServiceDate(serviceDate?: string | null): string {
   return new Intl.DateTimeFormat("en-US", { weekday: "long", month: "short", day: "numeric", timeZone: "UTC" })
     .format(new Date(Date.UTC(year, month - 1, day)));
 }
+
+/**
+ * One display, two modes, chosen by the pass (handoff, decided Nov 29):
+ * 1. A kiosk token is always stage; no address parameter can raise it.
+ * 2. output=clean (the desktop Confidence output window) is stage.
+ * 3. A member pass is operator unless the address lowers it with view=stage.
+ *    view=minimal retired into stage. Unknown view values fall back to the pass.
+ */
+export function displayMode(input: { audience: DisplayAudience; view: string | null; clean: boolean }): DisplayAudience {
+  if (input.audience === "stage" || input.clean) return "stage";
+  return input.view === "stage" || input.view === "minimal" ? "stage" : "operator";
+}

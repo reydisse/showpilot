@@ -46,11 +46,9 @@ import {
   Layers,
   RotateCcw,
   Send,
-  Copy,
   Check,
   MessageSquare,
   X,
-  Monitor,
   FolderOpen,
   Save,
   CalendarDays,
@@ -118,6 +116,7 @@ import { ShowOptionsModal } from "@/components/rundown/ShowOptionsModal";
 import { getServiceTiming, readPhaseSettings } from "@/lib/service-phase";
 import { ACTIVE_RUNDOWN_CHANGED_EVENT } from "@/components/layout/LiveRundownBar";
 import { decodeStageMessage, encodeStageMessage } from "@showpilot/shared";
+import { useDisplayLinkMenu } from "@/components/display/DisplayLinkMenuItems";
 
 type ItemType =
   | "segment"
@@ -826,7 +825,7 @@ function RundownPage() {
     syncedTimer,
   ]);
 
-  const [copiedUrl, setCopiedUrl] = useState(false);
+  const displayLinks = useDisplayLinkMenu(slug);
   const [customAdjust, setCustomAdjust] = useState("1:00");
   const [ppEnabled, setPpEnabled] = useState(false);
   const ppConfiguration = useOperatorRead<Record<string, string>>({
@@ -1738,27 +1737,7 @@ function RundownPage() {
                     </button>
                   </DropdownMenuTrigger>
                   <DropdownMenuContent align="end" className="min-w-[240px]">
-                    <DropdownMenuItem
-                      onSelect={() => {
-                        void (async () => {
-                          try {
-                            const { createDisplayLink } = await import("@/lib/display-access");
-                            const link = await createDisplayLink({ data: { orgSlug: slug, surface: "timer" } });
-                            await navigator.clipboard.writeText(new URL(link.path, window.location.origin).href);
-                            setCopiedUrl(true);
-                            setTimeout(() => setCopiedUrl(false), 2000);
-                          } catch { setSelectionError("Could not copy the display link. Check your connection and try again."); }
-                        })();
-                      }}
-                    >
-                      <Monitor className="w-3.5 h-3.5" />
-                      {copiedUrl ? "8-hour display link copied" : "Copy 8-hour display link"}
-                      {copiedUrl ? (
-                        <Check className="ml-auto w-3.5 h-3.5 text-green-400" />
-                      ) : (
-                        <Copy className="ml-auto w-3.5 h-3.5" />
-                      )}
-                    </DropdownMenuItem>
+                    {displayLinks.items}
                     <DropdownMenuSeparator />
                     <DropdownMenuItem onSelect={() => setShowLoadModal(true)}>
                       <FolderOpen className="w-3.5 h-3.5" />
@@ -1857,6 +1836,7 @@ function RundownPage() {
         </div>
       ) : null}
 
+      {displayLinks.toast}
       {(selectionError || saveError || syncError) && (
         <div className="mx-auto w-full max-w-[1400px] min-[1800px]:max-w-[1880px] shrink-0 px-4 pt-4 sm:px-6 lg:px-7">
           <div role="alert" className="flex flex-wrap items-start gap-3 rounded-xl border border-[var(--sa-danger)]/30 bg-[var(--sa-danger)]/[0.07] p-4">

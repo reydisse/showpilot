@@ -58,6 +58,8 @@ export const ensureDisplaySession = createServerFn({ method: "POST" })
     if (authority) {
       if (
         !data.token &&
+        // Only a member pass renews; a kiosk screen must never be renewed into operator mode.
+        authority.kind === "member" &&
         authority.expiresAt - Date.now() < 60_000 &&
         env.KIOSK_SECRET
       ) {

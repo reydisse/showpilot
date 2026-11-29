@@ -84,3 +84,22 @@ describe("clock and dates", () => {
     expect(formatServiceDate("bad")).toBe("");
   });
 });
+
+describe("display mode selection", () => {
+  it("never raises a kiosk token or the clean output to operator", async () => {
+    const { displayMode } = await import("../display-countdown");
+    for (const view of [null, "timer", "stage", "minimal", "bogus"]) {
+      expect(displayMode({ audience: "stage", view, clean: false })).toBe("stage");
+      expect(displayMode({ audience: "operator", view, clean: true })).toBe("stage");
+    }
+  });
+
+  it("opens a member pass in operator mode unless view=stage or the retired view=minimal lowers it", async () => {
+    const { displayMode } = await import("../display-countdown");
+    expect(displayMode({ audience: "operator", view: null, clean: false })).toBe("operator");
+    expect(displayMode({ audience: "operator", view: "timer", clean: false })).toBe("operator");
+    expect(displayMode({ audience: "operator", view: "bogus", clean: false })).toBe("operator");
+    expect(displayMode({ audience: "operator", view: "stage", clean: false })).toBe("stage");
+    expect(displayMode({ audience: "operator", view: "minimal", clean: false })).toBe("stage");
+  });
+});
