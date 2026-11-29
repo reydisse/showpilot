@@ -87,10 +87,12 @@ it("retains an invitation draft across closing the drawer and retries the exact 
   await act(async () => {});
   const original = api.invite.mock.calls[0][0].data;
   expect(original).toMatchObject({ email: "new@example.test", requestId: expect.any(String) });
-  fireEvent.click(screen.getByRole("button", { name: "Close invitation form" }));
-  fireEvent.click(screen.getByRole("button", { name: "Retry change" }));
+  // Retry is inside the open drawer, not hidden behind it.
+  fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Retry change" }));
   await act(async () => {});
   expect(api.invite.mock.calls[1][0].data).toEqual(original);
+  fireEvent.click(screen.getByRole("button", { name: "Close invitation form" }));
+  expect(screen.queryByRole("alert", { name: "Team change" })).toBeNull();
 });
 
 it("keeps failed email separate from invitation creation and retries its exact delivery", async () => {
