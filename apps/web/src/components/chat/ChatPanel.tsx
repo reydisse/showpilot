@@ -1,3 +1,4 @@
+import { ROLE_META, normalizeRole } from "@/lib/permissions";
 import { createPortal } from "react-dom";
 import { plainFailure } from "@showpilot/shared/ui-feedback";
 import { QuietActivity } from "@/components/ui/QuietActivity";
@@ -49,7 +50,7 @@ const MESSAGE_REACTIONS = QUICK_REACTION_EMOJIS;
 
 function ExternalDeliveryStatus({ delivery, alignRight = false }: { delivery: ChatMessage["externalDelivery"]; alignRight?: boolean }) {
   if (!delivery || delivery.status !== "failed") return null;
-  return <p role="alert" className={cn("mt-1 px-2 text-xs text-red-300", alignRight && "text-right")}>Your message could not reach {delivery.platform}.</p>;
+  return <p role="alert" className={cn("mt-1 px-2 text-xs text-[var(--sa-danger)]", alignRight && "text-right")}>Your message could not reach {delivery.platform}.</p>;
 }
 
 function MessageTypeSelector({
@@ -96,10 +97,10 @@ function ConnectionDot({ status }: { status: ConnectionStatus }) {
       aria-label={`Chat: ${connectionLabel[status]}`}
       className={cn(
         "w-2 h-2 rounded-full shrink-0 transition-colors",
-        status === "connected" && "bg-green-500",
-        (status === "connecting" || status === "reconnecting") && "bg-yellow-500",
-        (status === "disconnected" || status === "disabled") && "bg-gray-500",
-        status === "error" && "bg-red-500",
+        status === "connected" && "bg-[var(--sa-ok)]",
+        (status === "connecting" || status === "reconnecting") && "bg-[var(--sa-warn)]",
+        (status === "disconnected" || status === "disabled") && "bg-[var(--sa-ink-3)]",
+        status === "error" && "bg-[var(--sa-danger)]",
       )}
     />
   );
@@ -114,6 +115,11 @@ function formatTimestamp(ts: number): string {
     minute: "2-digit",
     hour12: true,
   });
+}
+
+function roleLabel(role: string): string {
+  const normalized = normalizeRole(role);
+  return normalized ? ROLE_META[normalized]?.label ?? role : role;
 }
 
 function initials(name: string): string {
@@ -235,7 +241,7 @@ function ChatMessageRow({
         {!grouped ? (
           <div className="flex min-w-0 flex-wrap items-baseline gap-x-2">
             <span className="truncate text-[13px] font-semibold text-board-text">{message.senderName}</span>
-            {message.senderRole ? <span className="shrink-0 text-[11px] capitalize text-[var(--sa-ink-3)]">{message.senderRole}</span> : null}
+            {message.senderRole ? <span className="shrink-0 text-[11px] text-[var(--sa-ink-3)]">{roleLabel(message.senderRole)}</span> : null}
             <span className="shrink-0 text-[11px] tabular-nums text-[var(--sa-ink-3)]">{formatTimestamp(message.timestamp)}</span>
             {message.external?.platform ? <span className="shrink-0 text-[11px] capitalize text-[var(--sa-ink-3)]">{message.external.platform}</span> : null}
             {message.editedAt && !message.deletedAt ? <span className="shrink-0 text-[11px] text-[var(--sa-ink-3)]">edited</span> : null}
@@ -359,7 +365,7 @@ function ChatMessageRow({
 function renderMessageText(text: string): ReactNode {
   const parts = text.split(/(@[\p{L}\p{N}][\p{L}\p{N}._'’-]*)/gu);
   return parts.map((part, index) => part.startsWith("@")
-    ? <span key={`${part}-${index}`} className="rounded bg-sky-400/10 px-1 py-0.5 font-medium text-sky-300">{part}</span>
+    ? <span key={`${part}-${index}`} className="rounded border border-[var(--sa-border-strong)] bg-[var(--sa-surface-2)] px-1 py-px font-medium text-board-text">{part}</span>
     : part);
 }
 
@@ -845,7 +851,7 @@ export function ChatPanel({
         <div className="flex min-w-0 items-center gap-2">
           <Hash className="h-4 w-4 shrink-0 text-[var(--sa-ink-3)]" />
           <span className="truncate text-[13px] font-semibold text-board-text">{title}</span>
-          {unreadCount > 0 && <span className="rounded-full bg-fire-500 px-1.5 py-0.5 text-[10px] font-bold leading-none text-[#1a1300]">{unreadCount > 99 ? "99+" : unreadCount}</span>}
+          {unreadCount > 0 && <span className="rounded-full bg-fire-500 px-1.5 py-0.5 text-[11px] font-bold leading-none text-[#1a1300]">{unreadCount > 99 ? "99+" : unreadCount}</span>}
         </div>
         <div className="ml-auto flex min-w-0 items-center gap-3">
           {dockedLiveStatus && (
@@ -885,14 +891,14 @@ export function ChatPanel({
 
       {/* Pinned alerts */}
       {pinnedAlerts.length > 0 && (
-        <div className="shrink-0 border-b border-red-500/25 bg-red-500/[0.06] py-1">
+        <div className="shrink-0 border-b border-[var(--sa-danger)]/30 bg-[var(--sa-danger)]/[0.06] py-1">
           {pinnedAlerts.map((alert) => (
             <div key={`pinned-${alert.id}`} className="relative">
               <ChatMessageRow message={alert} isPinned />
               <button
                 type="button"
                 onClick={() => dismissAlert(alert.id)}
-                className="absolute top-2 right-2 rounded-md p-1 text-red-300/70 hover:text-red-100 hover:bg-red-500/10 transition-colors touch-manipulation"
+                className="absolute top-2 right-2 rounded-md p-1 text-[var(--sa-danger)]/70 hover:text-[var(--sa-danger)] hover:bg-[var(--sa-danger)]/10 transition-colors touch-manipulation"
                 aria-label="Dismiss alert"
               >
                 <X className="w-3.5 h-3.5" />
@@ -910,14 +916,14 @@ export function ChatPanel({
         className="min-h-0 min-w-0 flex-1 overflow-x-hidden overflow-y-auto py-2 modern-scrollbar"
       >
         <div ref={messagesContentRef}>
-          {connectionStatus === "error" && <div role="alert" className="space-y-2 border-b border-board-border px-4 py-3 text-xs text-amber-200">
+          {connectionStatus === "error" && <div role="alert" className="space-y-2 border-b border-[var(--sa-border-strong)] px-4 py-3 text-xs text-[var(--sa-warn)]">
             <p>Chat is offline.</p>
-            {onReconnect && <button type="button" onClick={onReconnect} className="min-h-11 rounded-lg border border-board-border px-3">Retry chat</button>}
+            {onReconnect && <button type="button" onClick={onReconnect} className="min-h-11 rounded-lg border border-[var(--sa-border-strong)] px-3">Retry chat</button>}
           </div>}
           {(hasOlderMessages || loadingOlderMessages || olderMessagesError) && (
             <div className="flex flex-col items-center gap-1 px-4 py-2">
               {(hasOlderMessages || loadingOlderMessages) && <button type="button" onClick={() => void loadOlder()} disabled={loadingOlderMessages} className="min-h-9 rounded-full border border-[var(--sa-border-strong)] bg-[var(--sa-surface)] px-3 py-1 text-xs font-medium text-[var(--sa-ink-2)] hover:bg-[var(--sa-surface-2)] hover:text-board-text disabled:opacity-50 [@media(pointer:coarse)]:min-h-11" aria-label={loadingOlderMessages ? "Loading older messages…" : olderMessagesError ? "Retry older messages" : "Load older messages"}>{loadingOlderMessages ? <QuietActivity label="Loading older messages…" /> : olderMessagesError ? "Retry older messages" : "Load older messages"}</button>}
-              {olderMessagesError && <p role="alert" className="text-[10px] text-red-300">{plainFailure(olderMessagesError)}</p>}
+              {olderMessagesError && <p role="alert" className="text-[11px] text-[var(--sa-danger)]">{plainFailure(olderMessagesError)}</p>}
             </div>
           )}
           {displayMessages.length === 0 && hydrated && connectionStatus === "connected" && (
@@ -958,8 +964,8 @@ export function ChatPanel({
           );
           })}
           {typingUsers.length > 0 && (
-            <div className="flex items-center gap-2 px-4 py-2 text-[10px] text-board-muted" aria-live="polite">
-              <span className="flex gap-0.5" aria-hidden="true"><span className="h-1 w-1 animate-bounce rounded-full bg-sky-300" /><span className="h-1 w-1 animate-bounce rounded-full bg-sky-300 [animation-delay:120ms]" /><span className="h-1 w-1 animate-bounce rounded-full bg-sky-300 [animation-delay:240ms]" /></span>
+            <div className="flex items-center gap-2 px-4 py-2 text-[11px] text-[var(--sa-ink-2)]" aria-live="polite">
+              <span className="flex gap-0.5" aria-hidden="true"><span className="h-1 w-1 animate-bounce rounded-full bg-[var(--sa-ink-3)]" /><span className="h-1 w-1 animate-bounce rounded-full bg-[var(--sa-ink-3)] [animation-delay:120ms]" /><span className="h-1 w-1 animate-bounce rounded-full bg-[var(--sa-ink-3)] [animation-delay:240ms]" /></span>
               <span>{typingUsers.length === 1 ? `${typingUsers[0].name} is typing…` : `${typingUsers.slice(0, 2).map((user) => user.name).join(" and ")} are typing…`}</span>
             </div>
           )}
@@ -972,7 +978,7 @@ export function ChatPanel({
         <div className="absolute bottom-28 left-1/2 -translate-x-1/2 z-10">
           <button
             onClick={scrollToBottom}
-            className="flex items-center gap-1 px-3 py-1.5 rounded-full bg-board-border/90 text-board-text text-xs font-medium shadow-lg hover:bg-board-border transition-colors backdrop-blur-sm"
+            className="flex items-center gap-1 px-3 py-1.5 rounded-full bg-[var(--sa-surface-3)] text-board-text text-xs font-medium shadow-lg hover:bg-[var(--sa-surface-2)] transition-colors backdrop-blur-sm"
           >
             <ChevronDown className="w-3 h-3" />
             New messages
@@ -981,40 +987,40 @@ export function ChatPanel({
       )}
 
       {(pollOpen || mutations.some(item => item.state === "unknown" || item.state === "settled" && (item.result.outcome !== "applied" || item.result.cleanup !== "complete")) || notifications.some(item => item.status === "failed") || (attachmentWork.length > 0 && !editingMessage)) && <div aria-label="Chat recovery" className={cn("min-h-20 shrink overflow-x-hidden overflow-y-auto", pollOpen ? "max-h-[50%]" : "max-h-48")}>
-      {pollOpen && <section aria-label="Poll draft" className="space-y-2 rounded-xl border border-board-border bg-board-card p-3">
-        <div className="flex items-center gap-2"><BarChart3 className="h-4 w-4 text-sky-300" /><p className="text-sm font-semibold text-board-text">Create a poll</p><button type="button" onClick={() => setPollOpen(false)} className="ml-auto min-h-11 min-w-11 text-board-muted" aria-label="Close poll composer"><X className="mx-auto h-4 w-4" /></button></div>
-        <label className="block text-xs text-board-muted">Question<input maxLength={240} value={pollQuestion} onChange={event => setPollQuestion(event.target.value)} placeholder="Ask a question" className="mt-1 min-h-11 w-full rounded-lg border border-board-border bg-board-bg px-3 text-sm text-board-text" /></label>
-        {pollOptions.map((option, index) => <label key={index} className="block text-xs text-board-muted">Option {index + 1}<input maxLength={120} value={option} onChange={event => setPollOptions(items => items.map((item, itemIndex) => itemIndex === index ? event.target.value : item))} placeholder={`Option ${index + 1}`} className="mt-1 min-h-11 w-full rounded-lg border border-board-border bg-board-bg px-3 text-sm text-board-text" /></label>)}
-        <div className="flex items-center gap-2"><button type="button" disabled={pollOptions.length >= 6} onClick={() => setPollOptions(items => [...items, ""])} className="flex min-h-11 items-center gap-1 text-xs text-board-muted"><Plus className="h-3 w-3" />Add option</button><button type="button" disabled={!pollQuestion.trim() || pollOptions.filter(item => item.trim()).length < 2} onClick={sendPoll} className="ml-auto min-h-11 rounded-lg bg-sky-400 px-3 text-xs font-semibold text-black disabled:opacity-40">Send poll</button></div>
+      {pollOpen && <section aria-label="Poll draft" className="space-y-2 rounded-xl border border-[var(--sa-border-strong)] bg-[var(--sa-surface)] p-3">
+        <div className="flex items-center gap-2"><BarChart3 className="h-4 w-4 text-[var(--sa-ink-3)]" /><p className="text-sm font-semibold text-board-text">Create a poll</p><button type="button" onClick={() => setPollOpen(false)} className="ml-auto min-h-11 min-w-11 text-[var(--sa-ink-2)]" aria-label="Close poll composer"><X className="mx-auto h-4 w-4" /></button></div>
+        <label className="block text-xs text-[var(--sa-ink-2)]">Question<input maxLength={240} value={pollQuestion} onChange={event => setPollQuestion(event.target.value)} placeholder="Ask a question" className="mt-1 min-h-11 w-full rounded-lg border border-[var(--sa-border-strong)] bg-board-bg px-3 text-sm text-board-text" /></label>
+        {pollOptions.map((option, index) => <label key={index} className="block text-xs text-[var(--sa-ink-2)]">Option {index + 1}<input maxLength={120} value={option} onChange={event => setPollOptions(items => items.map((item, itemIndex) => itemIndex === index ? event.target.value : item))} placeholder={`Option ${index + 1}`} className="mt-1 min-h-11 w-full rounded-lg border border-[var(--sa-border-strong)] bg-board-bg px-3 text-sm text-board-text" /></label>)}
+        <div className="flex items-center gap-2"><button type="button" disabled={pollOptions.length >= 6} onClick={() => setPollOptions(items => [...items, ""])} className="flex min-h-11 items-center gap-1 text-xs text-[var(--sa-ink-2)]"><Plus className="h-3 w-3" />Add option</button><button type="button" disabled={!pollQuestion.trim() || pollOptions.filter(item => item.trim()).length < 2} onClick={sendPoll} className="ml-auto min-h-11 rounded-lg bg-fire-500 px-3 text-xs font-semibold text-[#1a1300] hover:bg-fire-400 disabled:opacity-40">Send poll</button></div>
       </section>}
-      {mutations.some(item => item.state === "unknown" || item.state === "settled" && (item.result.outcome !== "applied" || item.result.cleanup !== "complete")) && <section aria-label="Message changes" className="border-t border-board-border">
-        {mutations.filter(item => item.state === "unknown" || item.state === "settled" && (item.result.outcome !== "applied" || item.result.cleanup !== "complete")).map(item => <div key={item.command.requestId} hidden={item.state === "sending"} role={item.state === "sending" ? "status" : "alert"} className="space-y-2 border-b border-board-border px-4 py-3 text-sm text-amber-200">
+      {mutations.some(item => item.state === "unknown" || item.state === "settled" && (item.result.outcome !== "applied" || item.result.cleanup !== "complete")) && <section aria-label="Message changes" className="border-t border-[var(--sa-border-strong)]">
+        {mutations.filter(item => item.state === "unknown" || item.state === "settled" && (item.result.outcome !== "applied" || item.result.cleanup !== "complete")).map(item => <div key={item.command.requestId} hidden={item.state === "sending"} role={item.state === "sending" ? "status" : "alert"} className="space-y-2 border-b border-[var(--sa-border-strong)] px-4 py-3 text-sm text-[var(--sa-warn)]">
           <p className="break-words">{item.state === "sending" ? <QuietActivity label="Saving message change…" /> : item.state === "unknown" ? item.error : item.result.cleanup !== "complete" ? "The message was deleted, but its attachments were not removed. Retry attachment cleanup to finish removing them." : plainFailure(chatMutationOutcomeMessage(item.result))}</p>
-          <p className="break-words text-xs text-board-muted">{chatMutationSummary(item.command.operation).slice(0, 140)}</p>
+          <p className="break-words text-xs text-[var(--sa-ink-2)]">{chatMutationSummary(item.command.operation).slice(0, 140)}</p>
 
-          {item.state !== "sending" && (item.state === "unknown" || item.result.cleanup !== "complete") && onRetryMutation && <button type="button" disabled={connectionStatus !== "connected"} className="ml-2 min-h-11 rounded-lg border border-board-border px-3 disabled:opacity-50" onClick={() => onRetryMutation(item.command.requestId)}>{item.state === "settled" ? "Retry attachment cleanup" : "Recover original change"}</button>}
-          {item.state === "settled" && item.result.cleanup === "complete" && onDismissMutation && <button type="button" className="ml-2 min-h-11 rounded-lg border border-board-border px-3" onClick={() => onDismissMutation(item.command.requestId)}>Dismiss result</button>}
+          {item.state !== "sending" && (item.state === "unknown" || item.result.cleanup !== "complete") && onRetryMutation && <button type="button" disabled={connectionStatus !== "connected"} className="ml-2 min-h-11 rounded-lg border border-[var(--sa-border-strong)] px-3 disabled:opacity-50" onClick={() => onRetryMutation(item.command.requestId)}>{item.state === "settled" ? "Retry attachment cleanup" : "Recover original change"}</button>}
+          {item.state === "settled" && item.result.cleanup === "complete" && onDismissMutation && <button type="button" className="ml-2 min-h-11 rounded-lg border border-[var(--sa-border-strong)] px-3" onClick={() => onDismissMutation(item.command.requestId)}>Dismiss result</button>}
         </div>)}
       </section>}
 
-      {notifications.some(item => item.status === "failed") && <section aria-label="Crew notification delivery" className="border-t border-board-border">
-          {notifications.map(item => <div key={item.command.requestId} hidden={item.status === "pending"} role={item.status === "failed" ? "alert" : "status"} className="space-y-2 border-b border-board-border px-4 py-3 text-sm text-amber-200">
+      {notifications.some(item => item.status === "failed") && <section aria-label="Crew notification delivery" className="border-t border-[var(--sa-border-strong)]">
+          {notifications.map(item => <div key={item.command.requestId} hidden={item.status === "pending"} role={item.status === "failed" ? "alert" : "status"} className="space-y-2 border-b border-[var(--sa-border-strong)] px-4 py-3 text-sm text-[var(--sa-warn)]">
             <p className="break-words">Crew alerts could not be sent.</p>
-            <p className="break-words text-xs text-board-muted">{item.label.slice(0, 120)}</p>
+            <p className="break-words text-xs text-[var(--sa-ink-2)]">{item.label.slice(0, 120)}</p>
 
-            {item.status === "failed" && onRetryNotifications && <button type="button" className="ml-2 min-h-11 rounded-lg border border-board-border px-3" onClick={() => onRetryNotifications(item.command.requestId)}>Retry notifications</button>}
+            {item.status === "failed" && onRetryNotifications && <button type="button" className="ml-2 min-h-11 rounded-lg border border-[var(--sa-border-strong)] px-3" onClick={() => onRetryNotifications(item.command.requestId)}>Retry notifications</button>}
           </div>)}
       </section>}
 
           {attachmentWork.length > 0 && !editingMessage && (
-            <div className="border-b border-board-border/70 px-3 py-2" aria-label="Draft attachments">
+            <div className="border-b border-[var(--sa-border)] px-3 py-2" aria-label="Draft attachments">
               {attachmentWork.map(work => (
-                <div key={work.id} data-testid={`chat-attachment-${work.id}`} className="flex min-w-0 flex-wrap items-center gap-2 rounded-lg border border-board-border bg-board-card p-2 text-xs">
+                <div key={work.id} data-testid={`chat-attachment-${work.id}`} className="flex min-w-0 flex-wrap items-center gap-2 rounded-lg border border-[var(--sa-border-strong)] bg-[var(--sa-surface)] p-2 text-xs">
                   <FileText className="h-4 w-4 shrink-0 text-fire-300" />
-                  <div className="min-w-0 flex-1"><p className="break-all text-board-text">{work.name}</p><p className="text-board-muted">{["uploading", "removing", "sending"].includes(work.state) ? <QuietActivity label={attachmentStateLabel(work)} /> : null}</p></div>
-                  {(work.state === "upload-failed" || work.state === "remove-failed") && <p role="alert" className="w-full break-words text-red-300">{work.state === "upload-failed" ? "This attachment did not finish uploading." : "This attachment could not be removed."}</p>}
-                  {(work.state === "upload-failed" || work.state === "remove-failed") && <button type="button" className="min-h-11 rounded-lg border border-board-border px-3 text-board-text" aria-label={`${work.state === "remove-failed" ? "Retry removing" : "Retry uploading"} ${work.name}`} onClick={() => attachmentDraft?.retry(work.id)}>{work.state === "remove-failed" ? "Retry removal" : "Retry upload"}</button>}
-                  {work.state !== "removing" && work.state !== "remove-failed" && work.state !== "sending" && <button type="button" className="flex min-h-11 min-w-11 items-center justify-center rounded-lg border border-board-border text-board-muted hover:text-board-text" aria-label={`Remove ${work.name}`} onClick={() => attachmentDraft?.remove(work.id)}><X className="h-4 w-4" /></button>}
+                  <div className="min-w-0 flex-1"><p className="break-all text-board-text">{work.name}</p><p className="text-[var(--sa-ink-2)]">{["uploading", "removing", "sending"].includes(work.state) ? <QuietActivity label={attachmentStateLabel(work)} /> : null}</p></div>
+                  {(work.state === "upload-failed" || work.state === "remove-failed") && <p role="alert" className="w-full break-words text-[var(--sa-danger)]">{work.state === "upload-failed" ? "This attachment did not finish uploading." : "This attachment could not be removed."}</p>}
+                  {(work.state === "upload-failed" || work.state === "remove-failed") && <button type="button" className="min-h-11 rounded-lg border border-[var(--sa-border-strong)] px-3 text-board-text" aria-label={`${work.state === "remove-failed" ? "Retry removing" : "Retry uploading"} ${work.name}`} onClick={() => attachmentDraft?.retry(work.id)}>{work.state === "remove-failed" ? "Retry removal" : "Retry upload"}</button>}
+                  {work.state !== "removing" && work.state !== "remove-failed" && work.state !== "sending" && <button type="button" className="flex min-h-11 min-w-11 items-center justify-center rounded-lg border border-[var(--sa-border-strong)] text-[var(--sa-ink-2)] hover:text-board-text" aria-label={`Remove ${work.name}`} onClick={() => attachmentDraft?.remove(work.id)}><X className="h-4 w-4" /></button>}
                 </div>
               ))}
             </div>

@@ -1,3 +1,4 @@
+import { tmDanger, tmSecondary } from "@/components/dashboard/tm-a";
 import { plainFailure } from "@showpilot/shared/ui-feedback";
 import { useEffect, useId, useRef, useState } from "react";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -20,7 +21,7 @@ export function chatTokenFromLink(value: string): string {
   throw new Error("Paste a complete ShowPilot crew or Planning invite link.");
 }
 
-export function ChatPassRevocation({ orgId, onRevoked }: { orgId: string; onRevoked: (token: string) => void }) {
+export function ChatPassRevocation({ orgId, onRevoked, triggerClassName }: { orgId: string; onRevoked: (token: string) => void; triggerClassName?: string }) {
   const [open, setOpen] = useState(false);
   const [link, setLink] = useState("");
   const [result, setResult] = useState<Result>({ status: "idle" });
@@ -55,18 +56,18 @@ export function ChatPassRevocation({ orgId, onRevoked }: { orgId: string; onRevo
     } finally { controller.abort(); }
   };
   return <>
-    <button type="button" className="min-h-11 rounded-lg border border-board-border px-3 py-2 text-xs text-board-text focus-visible:outline-2" onClick={() => changeOpen(true)}>Disable a chat link</button>
+    <button type="button" className={triggerClassName ?? "min-h-11 rounded-lg border border-[var(--sa-border-strong)] px-3 py-2 text-xs text-board-text focus-visible:outline-2"} onClick={() => changeOpen(true)}>Disable a chat link</button>
     <Dialog open={open} onOpenChange={changeOpen}>
-      <DialogContent showCloseButton={false} className="max-h-[calc(100dvh-2rem)] overflow-y-auto border-board-border bg-board-card text-board-text">
+      <DialogContent showCloseButton={false} className="schedule-a max-h-[calc(100dvh-2rem)] overflow-y-auto rounded-[14px] border-[var(--sa-border-strong)] bg-[var(--sa-surface)] text-board-text">
         <DialogHeader><DialogTitle>Disable a chat link</DialogTitle><DialogDescription>Paste a crew pass or Planning invite from this workspace. Other links and member access stay active.</DialogDescription></DialogHeader>
-        <label htmlFor={inputId} className="text-sm font-medium">Chat invite link</label>
-        <textarea id={inputId} value={link} maxLength={16000} rows={3} disabled={result.status === "saving"} onChange={event => { setLink(event.target.value); setResult({ status: "idle" }); }} className="min-w-0 w-full resize-y rounded-lg border border-board-border bg-board-bg p-3 text-sm [overflow-wrap:anywhere]" />
-        {result.status === "failed" && <div role="alert" className="text-sm text-red-300"><p>{plainFailure((result.message) ?? "")}</p></div>}
+        <label htmlFor={inputId} className="text-[13px] font-medium">Chat invite link</label>
+        <textarea id={inputId} value={link} maxLength={16000} rows={3} disabled={result.status === "saving"} onChange={event => { setLink(event.target.value); setResult({ status: "idle" }); }} className="min-w-0 w-full resize-y rounded-lg border border-[var(--sa-border-strong)] bg-board-bg p-3 text-[13px] outline-none focus-visible:ring-2 focus-visible:ring-fire-500 [overflow-wrap:anywhere]" />
+        {result.status === "failed" && <div role="alert" className="text-[13px] text-[var(--sa-danger)]"><p>{plainFailure((result.message) ?? "")}</p></div>}
         {result.status === "revoked" && <div role="status" className="text-sm"><p>This link is disabled.</p>{!result.disconnected && <p className="mt-2">New requests are blocked. Existing guest connections may take up to a minute to stop receiving messages. Retry disconnection to check again.</p>}</div>}
         {result.status === "expired" && <p role="status" className="text-sm">This link has already expired and cannot grant access.</p>}
         <div className="flex flex-wrap justify-end gap-2">
-          <button type="button" className="min-h-11 rounded-lg border border-board-border px-4" onClick={() => changeOpen(false)}>Close</button>
-          {result.status !== "expired" && !(result.status === "revoked" && result.disconnected) && <button type="button" disabled={!link.trim() || result.status === "saving"} onClick={() => void disable()} className="min-h-11 rounded-lg border border-red-400/30 bg-red-500/10 px-4 text-red-300 disabled:opacity-50">{result.status === "saving" ? "Disabling…" : result.status === "failed" ? "Retry disable" : result.status === "revoked" ? "Retry disconnection" : "Review disable"}</button>}
+          <button type="button" className={tmSecondary} onClick={() => changeOpen(false)}>Close</button>
+          {result.status !== "expired" && !(result.status === "revoked" && result.disconnected) && <button type="button" disabled={!link.trim() || result.status === "saving"} onClick={() => void disable()} className={tmDanger}>{result.status === "saving" ? "Disabling…" : result.status === "failed" ? "Retry disable" : result.status === "revoked" ? "Retry disconnection" : "Review disable"}</button>}
         </div>
       </DialogContent>
     </Dialog>
