@@ -74,7 +74,7 @@ export const TIMER_SCREEN_CSS = `
   @media (max-width: 1023px) { .tda-fs { width: 44px; height: 44px; } }
   .tda-band { display: flex; flex-direction: column; flex-shrink: 0; margin-top: ${u(3)}; transition: opacity 0.3s ease; }
   .tda-band-dim { opacity: 0.6; }
-  .tda-cue { position: relative; display: flex; align-items: center; gap: ${uf(36, 12)}; padding: ${uf(26, 10)} ${uf(96, 20)};
+  .tda-cue { animation: tda-cue-in 0.3s ease-out; position: relative; display: flex; align-items: center; gap: ${uf(36, 12)}; padding: ${uf(26, 10)} ${uf(96, 20)};
     overflow: hidden; background: #1a1a1d; box-shadow: inset 0 -1px 0 rgba(255,255,255,0.14); }
   .tda-cue-alert { background: rgba(248,113,113,0.16); box-shadow: inset 0 ${uf(4, 3)} 0 ${DISPLAY_TOKENS.danger}; }
   .tda-cue-chip { display: inline-flex; align-items: center; gap: ${uf(12, 6)}; flex-shrink: 0; padding: ${uf(10, 4)} ${uf(20, 8)}; border-radius: ${uf(12, 6)};
@@ -90,6 +90,8 @@ export const TIMER_SCREEN_CSS = `
     font-size: ${uf(24, 12)}; font-weight: 650; letter-spacing: 0.04em; background: #141416; box-shadow: inset 0 0 0 1px rgba(255,255,255,0.14); }
   .tda-cue-drain { position: absolute; left: 0; bottom: 0; height: ${uf(6, 3)}; background: ${DISPLAY_TOKENS.warn}; transition: width 0.25s linear; }
   .tda-cue-alert .tda-cue-drain { background: ${DISPLAY_TOKENS.danger}; }
+  @keyframes tda-cue-in { from { transform: translateY(-100%); opacity: 0; } to { transform: none; opacity: 1; } }
+  @media (orientation: landscape) and (max-width: 1366px) { .tda-cue-text { font-size: max(18px, 3.35vw); } }
   @media (orientation: portrait) {
     .tda-head { flex-wrap: wrap; }
     .tda-cue { padding: max(12px, 2.6vw) max(16px, 3.4vw); gap: max(10px, 2.4vw); }
@@ -103,7 +105,7 @@ export const TIMER_SCREEN_CSS = `
     .tda-words { font-size: min(14vw, 9vh); }
   }
   @media (prefers-reduced-motion: reduce) {
-    .tda-overtime-pulse, .tda-main { animation: none; }
+    .tda-overtime-pulse, .tda-main, .tda-cue { animation: none; }
     .tda-overtime-pulse { background: #1c0e0e; }
   }
 `;
@@ -240,9 +242,25 @@ export function DisplayFooter({ label, title, duration, elapsed, controls }: { l
 }
 
 /** Numeral size: 460 px for MM:SS, 380 px for H:MM:SS, smaller still when a message band is up. */
-export function numeralSize(text: string, band: boolean): string {
+export type NumeralContext = "live" | "countdown" | "late";
+
+/**
+ * Share of full size the numerals keep while chat cues or alerts are on screen
+ * (handoff, Dec 4): 93% with one row, 76% with two, 65% beside a stage message
+ * band, 87% before the show and 83% for Late by. 1 when no rows are shown.
+ */
+export function chatNumeralShare(chatRows: number, band: boolean, context: NumeralContext = "live"): number {
+  if (chatRows <= 0) return 1;
+  if (band) return 0.65;
+  if (context === "countdown") return 0.87;
+  if (context === "late") return 0.83;
+  return chatRows >= 2 ? 0.76 : 0.93;
+}
+
+export function numeralSize(text: string, band: boolean, chatRows = 0, context: NumeralContext = "live"): string {
   const long = text.replace(/[^0-9]/g, "").length > 4;
-  return u(band ? (long ? 320 : 380) : long ? 380 : 460);
+  if (chatRows <= 0) return u(band ? (long ? 320 : 380) : long ? 380 : 460);
+  return u((long ? 380 : 460) * chatNumeralShare(chatRows, band, context));
 }
 
 export function ProgressBar({ percent, color }: { percent: number; color: string }) {
@@ -250,7 +268,7 @@ export function ProgressBar({ percent, color }: { percent: number; color: string
 }
 
 /** Pre-show, standing by, late, complete, waiting and no show. */
-export function IdleMain({ phase, startLine, autoStart, band }: { phase: IdlePhase; startLine: ReactNode; autoStart: boolean; band: boolean }) {
+export function IdleMain({ phase, startLine, autoStart, band, chatRows = 0 }: { phase: IdlePhase; startLine: ReactNode; autoStart: boolean; band: boolean; chatRows?: number }) {
   if (phase.kind === "countdown" || phase.kind === "starting") {
     const remaining = phase.kind === "countdown" ? phase.remainingMs : 0;
     const step = phase.kind === "countdown" ? phase.step : "final";
@@ -260,7 +278,7 @@ export function IdleMain({ phase, startLine, autoStart, band }: { phase: IdlePha
     return (
       <main className="tda-main" key="countdown">
         <p className="tda-label">Starts in</p>
-        <p className="tda-num" style={{ fontSize: step === "far" ? u(band ? 300 : 380) : numeralSize(text, band), color }} aria-label={`Starts in ${text}`}>{text}</p>
+        <p className="tda-num" style={{ fontSize: step === "far" ? u(chatRows > 0 ? 380 * chatNumeralShare(chatRows, band, "countdown") : band ? 300 : 380) : numeralSize(text, band, chatRows, "countdown"), color }} aria-label={`Starts in ${text}`}>{text}</p>
         {draining ? <ProgressBar percent={finalMinuteFraction(remaining) * 100} color={color} /> : null}
         {startLine}
         {autoStart ? <p className="tda-auto"><Zap aria-hidden="true" style={{ width: "0.9em", height: "0.9em" }} />Starts automatically</p> : null}
@@ -272,7 +290,7 @@ export function IdleMain({ phase, startLine, autoStart, band }: { phase: IdlePha
     return (
       <main className="tda-main" key="late">
         <p className="tda-label">Late by</p>
-        <p className="tda-num" style={{ fontSize: numeralSize(text, band), color: DISPLAY_TOKENS.warn }}>{text}</p>
+        <p className="tda-num" style={{ fontSize: numeralSize(text, band, chatRows, "late"), color: DISPLAY_TOKENS.warn }}>{text}</p>
         {startLine}
       </main>
     );

@@ -27,6 +27,13 @@ describe("what a display may receive", () => {
     expect(JSON.stringify(frame)).not.toContain("attachments");
   });
 
+  it("caps display text at 200 characters and folds whitespace", () => {
+    const frame = displayChatFrame(JSON.stringify({ type: "message", message: message({ text: `Line one\n\nline two ${"x".repeat(400)}` }) }), both, 0);
+    const text = frame?.type === "display-event" ? frame.event.text : "";
+    expect(text.startsWith("Line one line two")).toBe(true);
+    expect(text.length).toBe(200);
+  });
+
   it("drops ordinary messages, other rooms, typing, receipts, gateway status and kinds admins turned off", () => {
     expect(displayChatFrame(JSON.stringify({ type: "message", message: message({ type: "text" }) }), both, 0)).toBeNull();
     expect(displayChatFrame(JSON.stringify({ type: "message", message: message({ type: "system" }) }), both, 0)).toBeNull();

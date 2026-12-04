@@ -9,7 +9,8 @@ export const DISPLAY_CHAT_KINDS: readonly DisplayChatKind[] = ["alert", "cue"];
 export const DISPLAY_CHAT_HOLD_MS: Record<DisplayChatKind, number> = { alert: 60_000, cue: 30_000 };
 /** Rows on screen at once; the rest wait behind "+N more". */
 export const DISPLAY_CHAT_MAX_ROWS = 2;
-const TEXT_LIMIT = 280;
+/** Handoff: text up to 200 characters on the display. */
+const TEXT_LIMIT = 200;
 const NAME_LIMIT = 60;
 
 export interface DisplayChatEvent {

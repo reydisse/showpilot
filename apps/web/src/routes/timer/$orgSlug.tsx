@@ -14,6 +14,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { DisplayAccessGate, useDisplayAudience } from "@/components/display/DisplayAccessGate";
 import { ChatEventBand, ConnectingScreen, DISPLAY_TOKENS, DisplayControls, DisplayFooter, IdleMain, ProgressBar, TimerShell, idleBadge, numeralSize, type Badge } from "@/components/display/TimerScreenA";
 import { useDisplayChatEvents } from "@/hooks/useDisplayChatEvents";
+import { DISPLAY_CHAT_MAX_ROWS } from "@/lib/display-chat-events";
 import { operatorDisplayBlocks, operatorDisplayChatKinds, type OperatorDisplayBlocks } from "@/lib/operator-display-blocks";
 import { displayMode, formatServiceDate, formatStartTime, idlePhase, serverClockOffset, type DisplayAudience, type IdlePhase } from "@/lib/display-countdown";
 import { useState, useEffect, useRef, useCallback, useMemo, useLayoutEffect } from "react";
@@ -757,6 +758,7 @@ function TimerKioskPage() {
       startLine={startLine}
       autoStart={autoStartShow && operatorView}
       mode={mode}
+      chatRowCount={operatorView ? Math.min(chatRows.length, DISPLAY_CHAT_MAX_ROWS) : 0}
       chat={operatorView && chatRows.length > 0 ? (
         <ChatEventBand
           rows={chatRows}
@@ -885,8 +887,11 @@ function FullTimerView({
   autoStart,
   mode,
   chat,
+  chatRowCount = 0,
 }: {
   mode: DisplayAudience;
+  /** Chat rows on screen; the numerals give them room (handoff, Dec 4). */
+  chatRowCount?: number;
   /** Operator mode only: chat cues and alerts, pinned above every message. */
   chat?: ReactNode;
   currentItem: KioskRundownItem | null;
@@ -1058,12 +1063,12 @@ function FullTimerView({
       <main className="tda-main" key={`live:${currentItem.id}`}>
         {operator ? <span className="tda-chip">{currentItem.type}</span> : null}
         <p className="tda-title">{currentItem.title}</p>
-        <p className="tda-num" style={{ fontSize: numeralSize(displayTime, Boolean(stageMessage)), color: liveColor }}>{displayTime}</p>
+        <p className="tda-num" style={{ fontSize: numeralSize(displayTime, Boolean(stageMessage), chatRowCount), color: liveColor }}>{displayTime}</p>
         {currentItem.duration > 0 && timer?.mode !== "clock" ? <ProgressBar percent={progress} color={liveColor} /> : null}
       </main>
     );
   } else if (idle) {
-    main = receded ? null : <IdleMain phase={idle} startLine={startLine} autoStart={autoStart} band={Boolean(stageMessage)} />;
+    main = receded ? null : <IdleMain phase={idle} startLine={startLine} autoStart={autoStart} band={Boolean(stageMessage)} chatRows={chatRowCount} />;
   } else {
     main = null;
   }
