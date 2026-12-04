@@ -36,6 +36,8 @@ const EDITABLE_SETTING_PERMISSIONS = {
   "timezone-display": "settings:production_defaults",
   "overtime-behavior": "settings:production_defaults",
   "auto-start-show": "settings:production_defaults",
+  "operator-display-chat-alerts": "settings:production_defaults",
+  "operator-display-chat-cues": "settings:production_defaults",
   "default-confidence-layout": "settings:production_defaults",
   "l3-default-style": "settings:lowerthird_config",
   "l3-animation-speed": "settings:lowerthird_config",

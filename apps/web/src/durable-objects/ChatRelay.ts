@@ -17,6 +17,7 @@ import { runRouteLoad } from "@/lib/route-load-deadlines";
 import { chatPassIsRevoked } from "@/lib/chat-pass-revocation.server";
 import { reportRelayError } from "@/lib/operational-errors.server";
 import { DurableObject } from "cloudflare:workers";
+import { activeDisplayChatEvents, displayChatFrame, DISPLAY_CHAT_KINDS, type DisplayChatKind } from "@/lib/display-chat-events";
 import { renewSocketReadLease, socketReadLeaseAllows, refreshSocketReadLeases, scheduleSocketReadRefresh, socketAuthorityClaim } from "@/lib/socket-read-authority.server";
 import { scrubDeletedUserFromChat } from "@/lib/chat-account-deletion";
 import { objectionableContentReason } from "@/lib/user-content-safety";
@@ -77,6 +78,8 @@ type ChatSession = { name: string; orgId: string; roomId: string } & (
   | { kind: "member"; userId: string; role?: string; authClaim: LiveSessionAuthorityClaim }
   | { kind: "guest"; userId?: never; role: "Guest"; workerVerified: true; tokenHash: string; expiresAt: number; attachmentOwnerId?: string }
   | { kind: "viewer"; userId?: never; role?: never }
+  /** An operator display: read-only, receives only chat cues and alerts, until its pass expires. */
+  | { kind: "display"; userId?: never; role?: never; displayExpiresAt: number; kinds: DisplayChatKind[] }
 );
 
 function readChatSession(value: unknown): ChatSession | null {
@@ -113,7 +116,19 @@ function readChatSession(value: unknown): ChatSession | null {
   if (value.kind === "viewer" && value.userId === undefined) {
     return { ...base, kind: "viewer" };
   }
+  if (value.kind === "display" && value.userId === undefined && value.role === undefined
+    && typeof value.displayExpiresAt === "number" && Number.isFinite(value.displayExpiresAt)
+    && Array.isArray(value.kinds)) {
+    const listed = value.kinds as unknown[];
+    const kinds = DISPLAY_CHAT_KINDS.filter((kind) => listed.includes(kind));
+    if (kinds.length > 0) return { ...base, kind: "display", displayExpiresAt: value.displayExpiresAt, kinds };
+  }
   return null;
+}
+
+/** Members and guests renew a read lease; viewers and displays do not (displays end at their pass expiry). */
+function chatSessionNeedsLease(session: ChatSession | null | undefined): boolean {
+  return Boolean(session && session.kind !== "viewer" && session.kind !== "display");
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -610,7 +625,7 @@ export class ChatRelay extends DurableObject<ChatRelayEnv> {
         nextAlarm = Math.min(nextAlarm ?? session.expiresAt, session.expiresAt);
       }
     }
-    await scheduleSocketReadRefresh(this.ctx, socket => readChatSession(socket.deserializeAttachment())?.kind !== "viewer",
+    await scheduleSocketReadRefresh(this.ctx, socket => chatSessionNeedsLease(readChatSession(socket.deserializeAttachment())),
       activeConnections > 0 ? nextAlarm : null);
   }
 
@@ -770,6 +785,33 @@ export class ChatRelay extends DurableObject<ChatRelayEnv> {
       return Response.json({ ok: true });
     }
 
+    if (url.pathname === "/internal/display-ws") {
+      // Only the Worker gateway opens these, after checking an operator display pass
+      // and the organization's operator screen settings.
+      if (!this.env.BETTER_AUTH_SECRET || request.headers.get("x-showpilot-internal-secret") !== this.env.BETTER_AUTH_SECRET
+        || this.roomId !== "production") {
+        return new Response("Unauthorized", { status: 401 });
+      }
+      const displayExpiresAt = Number(url.searchParams.get("displayExpiresAt"));
+      if (!Number.isFinite(displayExpiresAt) || displayExpiresAt <= Date.now()) return new Response("Display pass expired", { status: 401 });
+      const requested = (url.searchParams.get("kinds") ?? "").split(",");
+      const kinds = DISPLAY_CHAT_KINDS.filter((kind) => requested.includes(kind));
+      if (kinds.length === 0) return new Response("No display content", { status: 403 });
+      const session: ChatSession = { name: "Display", orgId: this.orgId, roomId: this.roomId, kind: "display", displayExpiresAt, kinds };
+      const pair = new WebSocketPair();
+      const [client, server] = Object.values(pair);
+      this.ctx.acceptWebSocket(server);
+      if (relaySocketCapReached(this.ctx)) {
+        server.close(ROOM_FULL_CLOSE_CODE, ROOM_FULL_CLOSE_REASON);
+        return new Response(null, { status: 101, webSocket: client });
+      }
+      this.sessions.set(server, session);
+      server.serializeAttachment(session);
+      const now = Date.now();
+      server.send(JSON.stringify({ type: "display-hydrate", serverTime: now, events: activeDisplayChatEvents(this.recentMessages, new Set(kinds), now) }));
+      return new Response(null, { status: 101, webSocket: client });
+    }
+
     if (url.pathname === "/ws" || url.pathname === "/internal/guest-ws") {
       const base = { name: url.searchParams.get("name") ?? "Viewer", orgId: this.orgId, roomId: this.roomId };
       let session: ChatSession;
@@ -801,8 +843,8 @@ export class ChatRelay extends DurableObject<ChatRelayEnv> {
       this.ctx.acceptWebSocket(server);
       this.sessions.set(server, session);
       server.serializeAttachment(session);
-      if (session.kind !== "viewer") renewSocketReadLease(server);
-      await scheduleSocketReadRefresh(this.ctx, socket => readChatSession(socket.deserializeAttachment())?.kind !== "viewer",
+      if (chatSessionNeedsLease(session)) renewSocketReadLease(server);
+      await scheduleSocketReadRefresh(this.ctx, socket => chatSessionNeedsLease(readChatSession(socket.deserializeAttachment())),
         await this.ctx.storage.getAlarm());
 
       // Send recent messages for hydration
@@ -996,6 +1038,8 @@ export class ChatRelay extends DurableObject<ChatRelayEnv> {
 
       const session = this.getSession(ws);
       if (!session) return;
+      // A display is read-only; it never sends chat, typing or read receipts.
+      if (session.kind === "display") return;
       let allowed: boolean;
       try {
         allowed = session.kind === "member" ? await hasLivePermissionAuthority(this.env.DB, session.authClaim, "chat:access")
@@ -1330,7 +1374,8 @@ export class ChatRelay extends DurableObject<ChatRelayEnv> {
       readChatSession(ws.deserializeAttachment());
     // Older attachments have no authority kind/expiry. Reconnect through the
     // authenticated gateway instead of retaining unverifiable authorization.
-    if (!session || session.orgId !== this.orgId || session.roomId !== this.roomId || (session.kind === "guest" && session.expiresAt <= Date.now())) {
+    if (!session || session.orgId !== this.orgId || session.roomId !== this.roomId || (session.kind === "guest" && session.expiresAt <= Date.now())
+      || (session.kind === "display" && session.displayExpiresAt <= Date.now())) {
       this.sessions.delete(ws);
       try { ws.close(1008, "Chat access expired. Reconnect to continue."); } catch { /* Already closed. */ }
       return null;
@@ -1342,7 +1387,7 @@ export class ChatRelay extends DurableObject<ChatRelayEnv> {
   private getSession(ws: WebSocket) {
     const session = this.readCurrentSession(ws);
     if (!session) return null;
-    if (!socketReadLeaseAllows(ws, session.kind !== "viewer")) {
+    if (!socketReadLeaseAllows(ws, chatSessionNeedsLease(session))) {
       this.sessions.delete(ws);
       return null;
     }
@@ -1368,7 +1413,7 @@ export class ChatRelay extends DurableObject<ChatRelayEnv> {
       if (!claim || (userId && claim.userId !== userId)) return null;
       return hasLivePermissionAuthority(this.env.DB, claim, "chat:access");
     });
-    await scheduleSocketReadRefresh(this.ctx, socket => readChatSession(socket.deserializeAttachment())?.kind !== "viewer",
+    await scheduleSocketReadRefresh(this.ctx, socket => chatSessionNeedsLease(readChatSession(socket.deserializeAttachment())),
       await this.ctx.storage.getAlarm());
   }
 
@@ -1384,15 +1429,28 @@ export class ChatRelay extends DurableObject<ChatRelayEnv> {
 
   private clearTyping(ws: WebSocket) {
     const session = this.getSession(ws);
-    if (session) this.broadcast(JSON.stringify({ type: "typing", userId: session.userId, name: session.name, typing: false }), ws);
+    if (session && session.kind !== "display") this.broadcast(JSON.stringify({ type: "typing", userId: session.userId, name: session.name, typing: false }), ws);
   }
 
   private broadcast(data: string, exclude?: WebSocket) {
+    const displayFrames = new Map<string, string | null>();
     for (const ws of this.ctx.getWebSockets()) {
       if (ws === exclude) continue;
-      if (!this.getSession(ws)) continue;
+      const session = this.getSession(ws);
+      if (!session) continue;
+      let payload: string | null = data;
+      if (session.kind === "display") {
+        // Displays get only cues and alerts, stripped to what the screen shows.
+        const key = session.kinds.join(",");
+        if (!displayFrames.has(key)) {
+          const frame = displayChatFrame(data, new Set(session.kinds), Date.now());
+          displayFrames.set(key, frame ? JSON.stringify(frame) : null);
+        }
+        payload = displayFrames.get(key) ?? null;
+        if (!payload) continue;
+      }
       try {
-        ws.send(data);
+        ws.send(payload);
       } catch {
         this.sessions.delete(ws);
       }

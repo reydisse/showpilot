@@ -1,4 +1,5 @@
 import { plainFailure } from "@showpilot/shared/ui-feedback";
+import { OPERATOR_DISPLAY_BLOCKS } from "@/lib/operator-display-blocks";
 import { QuietActivity } from "@/components/ui/QuietActivity";
 import { ProPresenterOutputControl } from "@/components/rundown/ProPresenterOutputControl";
 import { NotificationPreferences } from "@/components/settings/NotificationPreferences";
@@ -1269,6 +1270,7 @@ function ProductionSection({ orgId, slug, getSetting, editSetting, saveSetting, 
   const sections = [
     { id: "timing", label: "Timing" },
     { id: "clock", label: "Clock" },
+    { id: "operator-screen", label: "Operator screen" },
     { id: "confidence-screen", label: "Confidence screen" },
     { id: "confidence-output", label: "Confidence output" },
   ];
@@ -1332,6 +1334,24 @@ function ProductionSection({ orgId, slug, getSetting, editSetting, saveSetting, 
                 { value: "utc", label: "UTC" },
               ]} />
             </FieldGroup>
+          </div>
+        </Panel></section>
+        <section id="operator-screen" className="scroll-mt-20"><Panel title="Operator screen">
+          <p className="text-xs leading-[1.5] text-[var(--sa-ink-2)]">
+            What operator screens show besides the timer. Stage screens never show these.
+          </p>
+          <div className="mt-2 divide-y divide-[var(--sa-border)]">
+            {OPERATOR_DISPLAY_BLOCKS.map((block) => (
+              <SettingToggle
+                key={block.id}
+                settingKey={block.settingKey as SettingChange["key"]}
+                label={block.label}
+                description={block.help}
+                defaultEnabled={block.defaultOn}
+                getSetting={getSetting}
+                saveSetting={saveSetting}
+              />
+            ))}
           </div>
         </Panel></section>
         <ConfidenceSection orgId={orgId} slug={slug} initialValue={confidenceLayoutValue} onApplied={onConfidenceLayoutApplied} onDirtyChange={onConfidenceDirtyChange} />
