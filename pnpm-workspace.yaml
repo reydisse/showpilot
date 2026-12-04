@@ -4,6 +4,10 @@ packages:
 
 # Overrides migrated from root package.json; versions unchanged.
 overrides:
+  # Security pins (Dec 4): audit gate HIGH findings GHSA-*-tar, GHSA-ghv9-86vm-4v8m / GHSA-m6qr-m48x-3xhh / GHSA-w3gc-668g-rf8f, GHSA-2g46-22mc-6gwp.
+  "tar@7": "7.5.24"
+  "cross-spawn@7": "7.1.2"
+  "node-forge@1": "1.4.4"
   # Security dependency pin introduced by e8bfa5d0 (fix(security): upgrade auth and release dependencies).
   "@babel/core": "7.29.6"
   # Security dependency pin introduced by e8bfa5d0 (fix(security): upgrade auth and release dependencies).
@@ -53,4 +57,5 @@ overrides:
   # Security dependency pin introduced by e8bfa5d0 (fix(security): upgrade auth and release dependencies).
   "vite": "7.3.6"
   # Security dependency pin introduced by e8bfa5d0 (fix(security): upgrade auth and release dependencies).
-  "ws": "8.21.3"
+  # Security pin (Dec 4): GHSA-37g9-w4hg-h9qr.
+  "ws": "8.23.1"
