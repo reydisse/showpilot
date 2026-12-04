@@ -8,6 +8,7 @@ import {
   authenticateDisplayRequest,
   displayCookieName,
   issueDisplayPass,
+  presentedDisplayToken,
   type DisplaySurface,
 } from "./display-access.server";
 
@@ -85,8 +86,17 @@ export const ensureDisplaySession = createServerFn({ method: "POST" })
           /* A shared pass remains valid until its original deadline. */
         }
       }
-      if (data.token)
-        setCookie(displayCookieName(orgId, data.surface), data.token, {
+      // A kiosk screen re-saves its own token on every check, so a screen left
+      // running keeps its cookie for as long as the kiosk token stays active.
+      // It is the same token, so it stays a kiosk (stage) screen, and revoking
+      // or expiring the token in D1 still ends access on the next check.
+      const kept =
+        data.token ??
+        (authority.kind === "kiosk"
+          ? presentedDisplayToken(presented, orgId, data.surface)
+          : null);
+      if (kept)
+        setCookie(displayCookieName(orgId, data.surface), kept, {
           httpOnly: true,
           secure: new URL(request.url).protocol === "https:",
           sameSite: "lax",
