@@ -92,7 +92,12 @@ export const TIMER_SCREEN_CSS = `
   .tda-cue-alert .tda-cue-drain { background: ${DISPLAY_TOKENS.danger}; }
   @media (orientation: portrait) {
     .tda-head { flex-wrap: wrap; }
-    .tda-cue { padding-left: ${uf(28, 16)}; padding-right: ${uf(28, 16)}; gap: ${uf(20, 10)}; }
+    .tda-cue { padding: max(12px, 2.6vw) max(16px, 3.4vw); gap: max(10px, 2.4vw); }
+    .tda-cue-text { font-size: max(18px, 4.4vw); }
+    .tda-cue-chip { font-size: max(12px, 2vw); }
+    .tda-cue-chip svg { width: max(14px, 2.4vw); height: max(14px, 2.4vw); }
+    .tda-cue-meta { font-size: max(12px, 2.1vw); }
+    .tda-cue-more { font-size: max(12px, 1.9vw); }
     .tda-title { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
     .tda-foot { flex-direction: column; align-items: flex-start; gap: 12px; }
     .tda-words { font-size: min(14vw, 9vh); }
