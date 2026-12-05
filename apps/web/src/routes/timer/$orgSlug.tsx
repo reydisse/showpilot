@@ -968,38 +968,10 @@ function FullTimerView({
       : null;
   const preShow = idle !== null && idle.kind !== "between" && idle.kind !== "complete";
 
-  // ── Stage messages keep exactly the look each screen had before ──
-  // Stage mode: the boxed message from the previous stage view (kiosk stage screens).
-  const stageBox = stageMessage ? (
-    <div style={{ display: "flex", alignItems: "center", justifyContent: "center", padding: priority ? "2vh 5vw" : "1.5vh 5vw", flex: priority ? 1 : undefined, flexShrink: 0, minHeight: 0 }}>
-      <div
-        className="message-bar"
-        style={{
-          padding: priority ? "3vh 4vw" : "2vh 4vw",
-          background: priority ? "rgba(255, 193, 7, 0.2)" : "rgba(255, 193, 7, 0.15)",
-          border: `3px solid rgba(255, 193, 7, ${priority ? "0.6" : "0.5"})`,
-          borderRadius: "12px",
-          maxWidth: "90vw",
-          width: "100%",
-          textAlign: "center",
-        }}
-      >
-        <div data-stage-message-text
-          style={{
-            fontSize: priority ? "min(10vw, 14vh)" : "min(5vw, 6vh)",
-            fontWeight: 700,
-            color: COLORS.accent,
-            lineHeight: 1.1,
-            transition: "font-size 0.4s ease",
-          }}
-        >
-          {stageMessage}
-        </div>
-      </div>
-    </div>
-  ) : null;
-  // Operator mode: the band from the previous full timer view.
-  const message = !operator ? stageBox : stageMessage ? (
+  // ── Stage messages: the old plain timer band on every screen (Rey, Dec 5) ──
+  // Every screen draws stage messages exactly as the old plain timer did: the
+  // full-width band (large for 5 s when new, filling the screen when priority).
+  const message = stageMessage ? (
     <div
       className="message-bar"
       style={{
