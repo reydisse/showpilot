@@ -15,7 +15,7 @@ export type LookRegion = "preshow" | "header" | "band" | "main" | "footer";
 export type LookBlockId =
   | "show-name" | "status-badge" | "timecode" | "clock"
   | "chat-alerts" | "chat-cues"
-  | "item-type" | "item-title" | "item-owner" | "progress" | "hard-stop" | "late-by"
+  | "item-type" | "item-title" | "item-owner" | "progress" | "late-by"
   | "next" | "elapsed"
   | "preshow-title";
 
@@ -43,7 +43,6 @@ export const LOOK_BLOCKS: readonly LookBlock[] = [
   { id: "item-title", label: "Item title", region: "main", audiences: ["operator", "stage"] },
   { id: "item-owner", label: "Owner", region: "main", audiences: ["operator", "stage"], hint: "under the item title", addedLater: true },
   { id: "progress", label: "Progress bar", region: "main", audiences: ["operator", "stage"] },
-  { id: "hard-stop", label: "Hard stop", region: "main", audiences: ["operator", "stage"], hint: "on hard-stop items", addedLater: true },
   { id: "late-by", label: "Late by", region: "main", audiences: ["operator"], hint: "before the show" },
   { id: "next", label: "Next item", region: "footer", audiences: ["operator", "stage"] },
   { id: "elapsed", label: "Elapsed", region: "footer", audiences: ["operator"] },
@@ -243,7 +242,7 @@ export function newLookId(): string {
 
 const BLOCK_WORDS: Record<LookBlockId, string> = {
   "show-name": "show name", "status-badge": "status", timecode: "timecode", clock: "clock", "chat-alerts": "alerts",
-  "chat-cues": "cues", "item-type": "item type", "item-title": "item title", "item-owner": "owner", progress: "progress bar", "hard-stop": "hard stop", "late-by": "Late by", next: "Next", elapsed: "elapsed", "preshow-title": "show title before the show",
+  "chat-cues": "cues", "item-type": "item type", "item-title": "item title", "item-owner": "owner", progress: "progress bar", "late-by": "Late by", next: "Next", elapsed: "elapsed", "preshow-title": "show title before the show",
 };
 const list = (words: string[]) => words.length < 2 ? words.join("") : `${words.slice(0, -1).join(", ")} and ${words[words.length - 1]}`;
 

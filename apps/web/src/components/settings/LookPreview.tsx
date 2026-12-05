@@ -93,7 +93,6 @@ export function LookPreview({ look, state = "live", width }: { look: DisplayLook
             <ItemTitle title={show["item-title"] ? "Praise and Worship" : null} owner={show["item-owner"] ? "Worship Team" : undefined} />
             <p className="tda-num" style={{ fontSize: numeralSize("12:34", false, rows.length), color: "#f4f4f5" }}>12:34</p>
             {show.progress ? <ProgressBar percent={42} color="#f4f4f5" /> : null}
-            {show["hard-stop"] ? <p className="tda-sub">Hard stop · ends <strong>10:54 AM</strong></p> : null}
           </main>
         )}
       </TimerShell>

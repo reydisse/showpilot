@@ -764,9 +764,6 @@ function TimerKioskPage() {
       toggleFullscreen={toggleFullscreen}
       progress={progress}
       owners={owners}
-      hardStopEnd={currentItem?.hardStop && timer?.playback === "play" && timer.mode === "count-down" && remaining > 0
-        ? formatStartTime(new Date(now + remaining).toISOString(), { clockFormat, orgTimezone })
-        : ""}
       firstItem={firstItem}
       showName={showName}
       showDate={serviceName?.trim() ? showDate : ""}
@@ -959,12 +956,9 @@ function FullTimerView({
   look,
   timecode = null,
   owners = {},
-  hardStopEnd = "",
 }: {
   /** Item id → owner, fetched only when the look names owners. */
   owners?: Record<string, string>;
-  /** "11:45 AM" while a hard-stop item counts down; empty otherwise. */
-  hardStopEnd?: string;
   /** The header timecode block, when the look shows it and the show has timecode. */
   timecode?: ReactNode;
   mode: DisplayAudience;
@@ -1095,7 +1089,6 @@ function FullTimerView({
         <ItemTitle title={show["item-title"] ? currentItem.title : null} owner={show["item-owner"] ? owners[currentItem.id] : undefined} />
         <p className="tda-num" style={{ fontSize: numeralSize(displayTime, Boolean(stageMessage), chatRowCount), color: liveColor }}>{displayTime}</p>
         {show.progress && currentItem.duration > 0 && timer?.mode !== "clock" ? <ProgressBar percent={progress} color={liveColor} /> : null}
-        {show["hard-stop"] && currentItem.hardStop ? <p className="tda-sub">Hard stop{hardStopEnd ? <> · ends <strong>{hardStopEnd}</strong></> : null}</p> : null}
       </main>
     );
   } else if (idle) {

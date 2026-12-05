@@ -25,7 +25,7 @@ const doc: DisplayLooksDoc = { looks: [foh, stageTc], defaults: { operator: "loo
 
 describe("built-in looks", () => {
   it("equal today's screens: operator shows everything but timecode; stage never shows operator-only blocks", () => {
-    expect(Object.entries(BUILTIN_LOOKS.operator.blocks).filter(([, on]) => !on).map(([id]) => id)).toEqual(["timecode", "item-owner", "hard-stop", "preshow-title"]);
+    expect(Object.entries(BUILTIN_LOOKS.operator.blocks).filter(([, on]) => !on).map(([id]) => id)).toEqual(["timecode", "item-owner", "preshow-title"]);
     expect(Object.entries(BUILTIN_LOOKS.stage.blocks).filter(([, on]) => on).map(([id]) => id)).toEqual(["clock", "item-title", "progress", "next"]);
     expect(describeLook(BUILTIN_LOOKS.stage)).toBe("Clock · timer · Next · stage and priority messages");
     expect(describeLook(foh)).toBe("Operator, plus timecode");
@@ -35,7 +35,6 @@ describe("built-in looks", () => {
   it("start with the options added later turned off, so no screen changes until an admin opts in", () => {
     for (const look of [BUILTIN_LOOKS.operator, BUILTIN_LOOKS.stage]) {
       expect(look.blocks["item-owner"]).toBe(false);
-      expect(look.blocks["hard-stop"]).toBe(false);
       expect(look.blocks["preshow-title"]).toBe(false);
       expect(look.nextOwner).toBe(false);
       expect(lookShowsOwners(look)).toBe(false);
@@ -45,14 +44,14 @@ describe("built-in looks", () => {
   it("reads looks saved before the new options existed as off", () => {
     const { nextOwner: _nextOwner, ...old } = duplicateLook(BUILTIN_LOOKS.stage, "look-old", "Old stage");
     const doc = readDisplayLooks(JSON.stringify({ looks: [{ ...old, blocks: { clock: true, "item-title": true, progress: true, next: true } }], defaults: { operator: "operator", stage: "stage" } }));
-    expect(doc.looks[0]).toMatchObject({ nextOwner: false, blocks: { "item-owner": false, "hard-stop": false, "preshow-title": false, next: true } });
+    expect(doc.looks[0]).toMatchObject({ nextOwner: false, blocks: { "item-owner": false, "preshow-title": false, next: true } });
   });
 
-  it("lets a stage look name owners, show the hard stop and the show title, and says so", () => {
-    const look = normalizeLook({ ...duplicateLook(BUILTIN_LOOKS.stage, "look-host", "Host"), nextOwner: true, blocks: { ...BUILTIN_LOOKS.stage.blocks, "item-owner": true, "hard-stop": true, "preshow-title": true } });
-    expect(look.blocks).toMatchObject({ "item-owner": true, "hard-stop": true, "preshow-title": true });
+  it("lets a stage look name owners and show the show title, and says so", () => {
+    const look = normalizeLook({ ...duplicateLook(BUILTIN_LOOKS.stage, "look-host", "Host"), nextOwner: true, blocks: { ...BUILTIN_LOOKS.stage.blocks, "item-owner": true, "preshow-title": true } });
+    expect(look.blocks).toMatchObject({ "item-owner": true, "preshow-title": true });
     expect(lookShowsOwners(look)).toBe(true);
-    expect(describeLook(look)).toBe("Stage, plus owner, hard stop, show title before the show and owner on Next");
+    expect(describeLook(look)).toBe("Stage, plus owner, show title before the show and owner on Next");
     // Next turned off: its owner option no longer names anyone.
     expect(lookShowsOwners(normalizeLook({ ...look, blocks: { ...look.blocks, "item-owner": false, next: false } }))).toBe(false);
     const roundTrip = readDisplayLooks(serializeDisplayLooks({ looks: [look], defaults: { operator: "operator", stage: "stage" } }));
