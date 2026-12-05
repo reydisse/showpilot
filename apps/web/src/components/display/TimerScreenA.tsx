@@ -53,6 +53,12 @@ export const TIMER_SCREEN_CSS = `
     font-size: ${uf(24, 18)}; font-weight: 600; letter-spacing: 0.1em; text-transform: uppercase; color: ${DISPLAY_TOKENS.ink2}; }
   .tda-title { max-width: 100%; font-size: ${uf(84, 26)}; font-weight: 600; line-height: 1.1; letter-spacing: -0.015em;
     overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  /* Owner beside the item title (Looks › Owner): the title gives way first, the name keeps its room. */
+  .tda-title-row { display: flex; align-items: baseline; justify-content: center; gap: ${u(28)}; max-width: 100%; min-width: 0; }
+  .tda-title-row .tda-title { min-width: 0; }
+  .tda-owner { flex-shrink: 0; max-width: 40%; font-size: ${uf(56, 20)}; font-weight: 500; color: ${DISPLAY_TOKENS.ink2};
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .tda-foot-owner { font-size: ${uf(44, 22)}; color: ${DISPLAY_TOKENS.ink2}; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; max-width: 30vw; }
   .tda-label { font-size: ${uf(44, 18)}; font-weight: 650; letter-spacing: 0.14em; text-transform: uppercase; color: ${DISPLAY_TOKENS.ink2}; }
   .tda-num { font-weight: 600; line-height: 0.95; letter-spacing: -0.03em; white-space: nowrap; transition: color 0.3s ease; }
   .tda-words { font-size: ${u(250)}; font-weight: 600; line-height: 1; letter-spacing: -0.03em; }
@@ -282,13 +288,16 @@ export function DisplayControls({ brand, isFullscreen, toggleFullscreen }: { bra
 }
 
 /** Footer: Next and Elapsed. A look can hide either and put Elapsed first. */
-export function DisplayFooter({ label, title, duration, elapsed, controls, showNext = true, elapsedFirst = false }: {
+export function DisplayFooter({ label, title, owner, duration, elapsed, controls, showNext = true, elapsedFirst = false }: {
   label: string; title: string; duration?: string; elapsed?: string; controls?: ReactNode; showNext?: boolean; elapsedFirst?: boolean;
+  /** The Next or First up item's owner, when the look names owners. */
+  owner?: string;
 }) {
   const next = showNext ? (
     <div className="tda-foot-group">
       <span className="tda-foot-label">{label}</span>
       <span className="tda-foot-title">{title}</span>
+      {owner ? <span className="tda-foot-owner">{owner}</span> : null}
       {duration ? <span className="tda-foot-value">{duration}</span> : null}
     </div>
   ) : null;
@@ -335,8 +344,24 @@ export function ProgressBar({ percent, color }: { percent: number; color: string
   return <div className="tda-bar" aria-hidden="true"><span style={{ width: `${Math.min(100, Math.max(0, percent))}%`, background: color }} /></div>;
 }
 
+/** The item title, with its owner to the right when the look names owners. */
+export function ItemTitle({ title, owner }: { title: string | null; owner?: string }) {
+  if (!owner) return title ? <p className="tda-title">{title}</p> : null;
+  return (
+    <div className="tda-title-row">
+      {title ? <p className="tda-title">{title}</p> : null}
+      <p className="tda-owner">{owner}</p>
+    </div>
+  );
+}
+
 /** Pre-show, standing by, late, complete, waiting and no show. */
-export function IdleMain({ phase, startLine, autoStart, band, chatRows = 0 }: { phase: IdlePhase; startLine: ReactNode; autoStart: boolean; band: boolean; chatRows?: number }) {
+export function IdleMain({ phase, startLine, autoStart, band, chatRows = 0, title }: {
+  phase: IdlePhase; startLine: ReactNode; autoStart: boolean; band: boolean; chatRows?: number;
+  /** Looks › Before the show › Show title: the show's name above the countdown. */
+  title?: string;
+}) {
+  const heading = title ? <p className="tda-title">{title}</p> : null;
   if (phase.kind === "countdown" || phase.kind === "starting") {
     const remaining = phase.kind === "countdown" ? phase.remainingMs : 0;
     const step = phase.kind === "countdown" ? phase.step : "final";
@@ -345,6 +370,7 @@ export function IdleMain({ phase, startLine, autoStart, band, chatRows = 0 }: { 
     const draining = step === "minute" || step === "final";
     return (
       <main className="tda-main" key="countdown">
+        {heading}
         <p className="tda-label">Starts in</p>
         <p className="tda-num" style={{ fontSize: step === "far" ? u(chatRows > 0 ? 380 * chatNumeralShare(chatRows, band, "countdown") : band ? 300 : 380) : numeralSize(text, band, chatRows, "countdown"), color }} aria-label={`Starts in ${text}`}>{text}</p>
         {draining ? <ProgressBar percent={finalMinuteFraction(remaining) * 100} color={color} /> : null}
@@ -357,6 +383,7 @@ export function IdleMain({ phase, startLine, autoStart, band, chatRows = 0 }: { 
     const text = formatLate(phase.lateMs);
     return (
       <main className="tda-main" key="late">
+        {heading}
         <p className="tda-label">Late by</p>
         <p className="tda-num" style={{ fontSize: numeralSize(text, band, chatRows, "late"), color: DISPLAY_TOKENS.warn }}>{text}</p>
         {startLine}
@@ -372,6 +399,7 @@ export function IdleMain({ phase, startLine, autoStart, band, chatRows = 0 }: { 
   }[phase.kind] as [string, ReactNode];
   return (
     <main className="tda-main" key={phase.kind}>
+      {phase.kind === "standing-by" || phase.kind === "waiting" ? heading : null}
       <p className="tda-words">{words[0]}</p>
       {words[1]}
     </main>

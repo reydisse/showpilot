@@ -6,7 +6,7 @@ import { ChipA, Panel, SettingsHeader, ToggleA, buttonA, dangerA, inputA, primar
 import { LookPreview, type PreviewState } from "@/components/settings/LookPreview";
 import {
   BUILTIN_LOOKS, DISPLAY_LOOKS_KEY, FOOTER_BLOCKS, HEADER_RIGHT_BLOCKS, LOCKED_BLOCKS, LOOK_BLOCKS,
-  deleteLook, describeLook, duplicateLook, findLook, looksFor, newLookId, normalizeLook, readDisplayLooks, serializeDisplayLooks, upsertLook,
+  deleteLook, describeLook, duplicateLook, findLook, lookShowsOwners, looksFor, newLookId, normalizeLook, readDisplayLooks, serializeDisplayLooks, upsertLook,
   type DisplayLook, type DisplayLooksDoc, type LookAudience, type LookBlockId, type LookRegion,
 } from "@/lib/display-looks";
 
@@ -21,6 +21,7 @@ const REGIONS: { id: LookRegion; label: string; hint: (audience: LookAudience) =
   { id: "band", label: "Top band", hint: (audience) => (audience === "operator" ? "Alerts always sit above cues" : "") },
   { id: "main", label: "Main", hint: () => "Fixed order" },
   { id: "footer", label: "Footer", hint: () => "Order" },
+  { id: "preshow", label: "Before the show", hint: () => "Countdown screen" },
 ];
 
 export function LooksSection({ raw, canEdit, userName, save }: { raw: string | undefined; canEdit: boolean; userName: string; save: SaveLooks }) {
@@ -259,6 +260,7 @@ function LookEditor({ look, canEdit, error, onBack, onApply, onDuplicate }: {
   };
   const changeSummary = () => {
     const changed = LOOK_BLOCKS.filter((block) => draft.blocks[block.id] !== look.blocks[block.id]).map((block) => `${block.label} turned ${draft.blocks[block.id] ? "on" : "off"}`);
+    if (draft.nextOwner !== look.nextOwner) changed.push(`Owner on Next turned ${draft.nextOwner ? "on" : "off"}`);
     if (draft.name !== look.name) changed.unshift("Renamed");
     if (JSON.stringify(draft.headerOrder) !== JSON.stringify(look.headerOrder) || JSON.stringify(draft.footerOrder) !== JSON.stringify(look.footerOrder)) changed.push("Order changed");
     return changed.join(". ");
@@ -310,7 +312,7 @@ function LookEditor({ look, canEdit, error, onBack, onApply, onDuplicate }: {
                         ) : <span className="w-3.5" />}
                         <span className="min-w-0 flex-1 text-[13px] text-board-text">
                           {block.label}
-                          {block.id === "timecode" ? <ChipA>New</ChipA> : null}
+                          {block.id === "timecode" || block.addedLater ? <ChipA>New</ChipA> : null}
                           {block.hint ? <span className="ml-1.5 text-xs text-[var(--sa-ink-3)]">{block.hint}</span> : null}
                         </span>
                         {canEdit ? <ToggleA checked={draft.blocks[block.id]} label={block.label} onChange={(on) => toggle(block.id, on)} /> : <span className="text-xs text-[var(--sa-ink-2)]">{draft.blocks[block.id] ? "On" : "Off"}</span>}
@@ -319,6 +321,12 @@ function LookEditor({ look, canEdit, error, onBack, onApply, onDuplicate }: {
                         <label className="flex items-start gap-2.5 bg-[var(--sa-surface-2)] px-4 py-2.5 pl-10 text-[13px]">
                           <input type="checkbox" className="mt-0.5" disabled={!canEdit} checked={draft.timecodeSourceLine} onChange={(event) => set({ ...draft, timecodeSourceLine: event.target.checked })} />
                           <span>Show source and state<span className="block text-xs text-[var(--sa-ink-2)]">“MTC · Locked”, “Signal lost · held”. Off shows the digits only, like stage.</span></span>
+                        </label>
+                      ) : null}
+                      {block.id === "next" && draft.blocks.next ? (
+                        <label className="flex items-start gap-2.5 bg-[var(--sa-surface-2)] px-4 py-2.5 pl-10 text-[13px]">
+                          <input type="checkbox" className="mt-0.5" disabled={!canEdit} checked={draft.nextOwner} onChange={(event) => set({ ...draft, nextOwner: event.target.checked })} />
+                          <span>Show owner<span className="block text-xs text-[var(--sa-ink-2)]">Names who has the next item, and who is first up before the show.</span></span>
                         </label>
                       ) : null}
                     </div>
@@ -334,6 +342,9 @@ function LookEditor({ look, canEdit, error, onBack, onApply, onDuplicate }: {
               </section>
             );
           })}
+          {lookShowsOwners(draft) ? (
+            <p className="text-xs leading-[1.5] text-[var(--sa-ink-2)]">Owners come from each rundown item's Assignee. Screens using this look show those names; other screens never receive them.</p>
+          ) : null}
           {draft.audience === "stage" ? (
             <p className="text-xs leading-[1.5] text-[var(--sa-ink-2)]">Chat alerts, chat cues, Late by, the status badge and elapsed time are for operator screens. Stage screens never receive them, so they are not offered here.</p>
           ) : null}
