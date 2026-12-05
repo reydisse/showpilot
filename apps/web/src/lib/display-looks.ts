@@ -15,7 +15,7 @@ export type LookRegion = "preshow" | "header" | "band" | "main" | "footer";
 export type LookBlockId =
   | "show-name" | "status-badge" | "timecode" | "clock"
   | "chat-alerts" | "chat-cues"
-  | "item-type" | "item-title" | "item-owner" | "progress" | "late-by"
+  | "item-type" | "item-title" | "item-owner" | "progress" | "show-end" | "late-by"
   | "next" | "elapsed"
   | "preshow-title";
 
@@ -28,25 +28,28 @@ export interface LookBlock {
   /** Short hint after the label, e.g. "60 s". */
   hint?: string;
   chatKind?: DisplayChatKind;
-  /** Added after the built-in Operator look was fixed: off there, so operator screens do not change. On for Stage (Rey, Dec 5). */
+  /** Added after the built-in looks were fixed: shows a New chip in the editor. */
   addedLater?: boolean;
+  /** Built-in looks that keep it off, so their screens do not change. */
+  offIn?: readonly LookAudience[];
 }
 
 export const LOOK_BLOCKS: readonly LookBlock[] = [
   { id: "show-name", label: "Show name and date", region: "header", audiences: ["operator"] },
   { id: "status-badge", label: "Status badge", region: "header", audiences: ["operator"] },
-  { id: "timecode", label: "Timecode", region: "header", audiences: ["operator", "stage"] },
+  { id: "timecode", label: "Timecode", region: "header", audiences: ["operator", "stage"], offIn: ["operator", "stage"] },
   { id: "clock", label: "Clock", region: "header", audiences: ["operator", "stage"] },
   { id: "chat-alerts", label: "Chat alerts", region: "band", audiences: ["operator"], hint: "60 s", chatKind: "alert" },
   { id: "chat-cues", label: "Chat cues", region: "band", audiences: ["operator"], hint: "30 s", chatKind: "cue" },
   { id: "item-type", label: "Item type", region: "main", audiences: ["operator"] },
   { id: "item-title", label: "Item title", region: "main", audiences: ["operator", "stage"] },
-  { id: "item-owner", label: "Owner", region: "main", audiences: ["operator", "stage"], hint: "under the item title", addedLater: true },
+  { id: "item-owner", label: "Owner", region: "main", audiences: ["operator", "stage"], hint: "under the item title", addedLater: true, offIn: ["operator"] },
   { id: "progress", label: "Progress bar", region: "main", audiences: ["operator", "stage"] },
+  { id: "show-end", label: "Show end", region: "main", audiences: ["operator", "stage"], hint: "end time and time left", addedLater: true, offIn: ["operator", "stage"] },
   { id: "late-by", label: "Late by", region: "main", audiences: ["operator"], hint: "before the show" },
   { id: "next", label: "Next item", region: "footer", audiences: ["operator", "stage"] },
   { id: "elapsed", label: "Elapsed", region: "footer", audiences: ["operator"] },
-  { id: "preshow-title", label: "Show title", region: "preshow", audiences: ["operator", "stage"], hint: "above the countdown", addedLater: true },
+  { id: "preshow-title", label: "Show title", region: "preshow", audiences: ["operator", "stage"], hint: "above the countdown", addedLater: true, offIn: ["operator"] },
 ];
 
 /** Always on, shown as locked rows in the editor. A look cannot hide them. */
@@ -69,6 +72,14 @@ export interface DisplayLook {
   timecodeSourceLine: boolean;
   /** Next and First up also name the item's owner. */
   nextOwner: boolean;
+  /** How many upcoming items Next lists (1 to 3). */
+  nextCount: 1 | 2 | 3;
+  /** The clock shows seconds. */
+  clockSeconds: boolean;
+  /** "org" follows Settings › Production; otherwise this look's own format. */
+  clockFormat: "org" | "12hr" | "24hr";
+  /** Large numerals for screens read from far away. */
+  timerSize: "standard" | "large";
   headerOrder: HeaderRightBlock[];
   footerOrder: FooterBlock[];
   builtIn?: boolean;
@@ -84,19 +95,21 @@ export interface DisplayLooksDoc {
 export const BUILTIN_OPERATOR_ID = "operator";
 export const BUILTIN_STAGE_ID = "stage";
 
-const allBlocks = (on: (block: LookBlock) => boolean) =>
-  Object.fromEntries(LOOK_BLOCKS.map((block) => [block.id, on(block)])) as Record<LookBlockId, boolean>;
+const builtInBlocks = (audience: LookAudience) =>
+  Object.fromEntries(LOOK_BLOCKS.map((block) => [block.id, block.audiences.includes(audience) && !block.offIn?.includes(audience)])) as Record<LookBlockId, boolean>;
+/** Options every built-in look leaves as today's screens draw them. */
+const BUILTIN_OPTIONS = { nextCount: 1, clockSeconds: true, clockFormat: "org", timerSize: "standard" } as const;
 
 export const BUILTIN_LOOKS: Record<LookAudience, DisplayLook> = {
   operator: {
     id: BUILTIN_OPERATOR_ID, name: "Operator", audience: "operator", builtIn: true,
-    blocks: allBlocks((block) => block.id !== "timecode" && !block.addedLater),
+    blocks: builtInBlocks("operator"), ...BUILTIN_OPTIONS,
     timecodeSourceLine: true, nextOwner: false, headerOrder: ["status-badge", "timecode", "clock"], footerOrder: ["next", "elapsed"],
   },
   stage: {
     id: BUILTIN_STAGE_ID, name: "Stage", audience: "stage", builtIn: true,
     // Every stage screen shows the show title before the show and item owners (Rey, Dec 5).
-    blocks: allBlocks((block) => block.audiences.includes("stage") && block.id !== "timecode"),
+    blocks: builtInBlocks("stage"), ...BUILTIN_OPTIONS,
     timecodeSourceLine: false, nextOwner: true, headerOrder: ["status-badge", "timecode", "clock"], footerOrder: ["next", "elapsed"],
   },
 };
@@ -112,6 +125,10 @@ const lookSchema = z.object({
   timecodeSourceLine: z.boolean(),
   // Looks saved before this option existed have no value; they read as off.
   nextOwner: z.boolean().optional(),
+  nextCount: z.union([z.literal(1), z.literal(2), z.literal(3)]).optional(),
+  clockSeconds: z.boolean().optional(),
+  clockFormat: z.enum(["org", "12hr", "24hr"]).optional(),
+  timerSize: z.enum(["standard", "large"]).optional(),
   headerOrder: z.array(z.enum(HEADER_RIGHT_BLOCKS)).max(3),
   footerOrder: z.array(z.enum(FOOTER_BLOCKS)).max(2),
   updatedAt: z.number().int().nonnegative().optional(),
@@ -145,7 +162,8 @@ function fullOrder<T extends string>(order: readonly T[], all: readonly T[]): T[
 }
 
 /** Forces blocks the audience may not show to off, so a stage look can never draw chat or Late by. */
-export function normalizeLook(look: Omit<DisplayLook, "blocks" | "nextOwner"> & { blocks: Partial<Record<LookBlockId, boolean>>; nextOwner?: boolean }): DisplayLook {
+type LookOptions = "nextOwner" | "nextCount" | "clockSeconds" | "clockFormat" | "timerSize";
+export function normalizeLook(look: Omit<DisplayLook, "blocks" | LookOptions> & { blocks: Partial<Record<LookBlockId, boolean>> } & Partial<Pick<DisplayLook, LookOptions>>): DisplayLook {
   const base = BUILTIN_LOOKS[look.audience];
   return {
     ...look,
@@ -156,6 +174,10 @@ export function normalizeLook(look: Omit<DisplayLook, "blocks" | "nextOwner"> & 
     timecodeSourceLine: look.audience === "operator" && look.timecodeSourceLine,
     // A look saved before this option existed follows its built-in, like a missing block.
     nextOwner: look.nextOwner ?? base.nextOwner,
+    nextCount: look.nextCount ?? base.nextCount,
+    clockSeconds: look.clockSeconds ?? base.clockSeconds,
+    clockFormat: look.clockFormat ?? base.clockFormat,
+    timerSize: look.timerSize ?? base.timerSize,
     headerOrder: fullOrder(look.headerOrder, HEADER_RIGHT_BLOCKS),
     footerOrder: fullOrder(look.footerOrder, FOOTER_BLOCKS),
   };
@@ -244,7 +266,7 @@ export function newLookId(): string {
 
 const BLOCK_WORDS: Record<LookBlockId, string> = {
   "show-name": "show name", "status-badge": "status", timecode: "timecode", clock: "clock", "chat-alerts": "alerts",
-  "chat-cues": "cues", "item-type": "item type", "item-title": "item title", "item-owner": "owner", progress: "progress bar", "late-by": "Late by", next: "Next", elapsed: "elapsed", "preshow-title": "show title before the show",
+  "chat-cues": "cues", "item-type": "item type", "item-title": "item title", "item-owner": "owner", progress: "progress bar", "show-end": "show end", "late-by": "Late by", next: "Next", elapsed: "elapsed", "preshow-title": "show title before the show",
 };
 const list = (words: string[]) => words.length < 2 ? words.join("") : `${words.slice(0, -1).join(", ")} and ${words[words.length - 1]}`;
 
@@ -259,6 +281,10 @@ export function describeLook(look: DisplayLook): string {
   const parts = [base.name];
   if (look.nextOwner && look.blocks.next && !base.nextOwner) added.push("owner on Next");
   if (!look.nextOwner && look.blocks.next && base.nextOwner) removed.push("owner on Next");
+  if (look.blocks.next && look.nextCount > 1) added.push(`${look.nextCount} items on Next`);
+  if (look.blocks.clock && !look.clockSeconds) added.push("clock without seconds");
+  if (look.blocks.clock && look.clockFormat !== "org") added.push(`${look.clockFormat === "24hr" ? "24" : "12"}-hour clock`);
+  if (look.timerSize === "large") added.push("large timer");
   if (added.length) parts.push(`plus ${list(added)}`);
   if (removed.length) parts.push(`without ${list(removed)}`);
   return parts.length === 1 ? `Same blocks as ${base.name}` : parts.join(", ");

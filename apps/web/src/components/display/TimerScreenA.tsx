@@ -51,6 +51,8 @@ export const TIMER_SCREEN_CSS = `
   @keyframes tda-in { from { opacity: 0; } to { opacity: 1; } }
   .tda-chip { padding: ${uf(8, 3)} ${uf(16, 8)}; border: 1px solid rgba(255,255,255,0.14); border-radius: ${uf(8, 4)};
     font-size: ${uf(24, 18)}; font-weight: 600; letter-spacing: 0.1em; text-transform: uppercase; color: ${DISPLAY_TOKENS.ink2}; }
+  /* Looks with a large timer, Show end or several Next rows: the numerals shrink to the room left. */
+  .tda-main.tda-main-fit { container-type: size; }
   .tda-title { max-width: 100%; font-size: ${uf(84, 26)}; font-weight: 600; line-height: 1.1; letter-spacing: -0.015em;
     overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   /* Owner (Looks › Owner): a quieter centred line under the item title. */
@@ -58,6 +60,11 @@ export const TIMER_SCREEN_CSS = `
   .tda-owner { max-width: 100%; font-size: ${uf(48, 18)}; font-weight: 500; color: ${DISPLAY_TOKENS.ink2};
     overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .tda-foot-time { font-weight: 700; }
+  .tda-foot.tda-foot-list { flex-direction: column; align-items: stretch; gap: ${uf(14, 8)}; }
+  .tda-foot-row { display: flex; align-items: center; justify-content: space-between; gap: ${u(32)}; min-width: 0; }
+  .tda-foot-later .tda-foot-title, .tda-foot-later .tda-foot-time { color: ${DISPLAY_TOKENS.ink2}; }
+  /* Later rows leave room for the corner controls on the first row. */
+  .tda-foot-later .tda-foot-owner { margin-right: ${uf(64, 40)}; }
   .tda-foot-owner { font-size: ${uf(44, 22)}; color: ${DISPLAY_TOKENS.ink2}; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; max-width: 30vw; }
   .tda-label { font-size: ${uf(44, 18)}; font-weight: 650; letter-spacing: 0.14em; text-transform: uppercase; color: ${DISPLAY_TOKENS.ink2}; }
   .tda-num { font-weight: 600; line-height: 0.95; letter-spacing: -0.03em; white-space: nowrap; transition: color 0.3s ease; }
@@ -288,10 +295,14 @@ export function DisplayControls({ brand, isFullscreen, toggleFullscreen }: { bra
 }
 
 /** Footer: Next and Elapsed. A look can hide either and put Elapsed first. */
-export function DisplayFooter({ label, title, owner, duration, elapsed, controls, showNext = true, elapsedFirst = false }: {
+export interface FooterItem { title: string; duration?: string; owner?: string }
+
+export function DisplayFooter({ label, title, owner, duration, elapsed, controls, showNext = true, elapsedFirst = false, later = [] }: {
   label: string; title: string; duration?: string; elapsed?: string; controls?: ReactNode; showNext?: boolean; elapsedFirst?: boolean;
   /** The Next or First up item's owner, when the look names owners. */
   owner?: string;
+  /** Items after Next (Looks › Next › Items), one quieter row each under it. */
+  later?: FooterItem[];
 }) {
   const next = showNext ? (
     <div className="tda-foot-group">
@@ -308,8 +319,8 @@ export function DisplayFooter({ label, title, owner, duration, elapsed, controls
   ) : null;
   // Owner: at the right end of the footer, apart from the item and its time.
   const ownerName = showNext && owner ? <span className="tda-foot-owner">{owner}</span> : null;
-  return (
-    <footer className="tda-foot">
+  const first = (
+    <>
       {elapsedFirst ? elapsedGroup ?? <span /> : next ?? <span />}
       <div className="tda-foot-group" style={{ alignItems: "center", gap: uf(28, 12) }}>
         {elapsedFirst ? null : ownerName}
@@ -317,6 +328,24 @@ export function DisplayFooter({ label, title, owner, duration, elapsed, controls
         {elapsedFirst ? ownerName : null}
         {controls}
       </div>
+    </>
+  );
+  const rows = showNext ? later : [];
+  if (rows.length === 0) return <footer className="tda-foot">{first}</footer>;
+  // The label column is kept (hidden) on later rows so every title starts on one edge.
+  return (
+    <footer className="tda-foot tda-foot-list">
+      <div className="tda-foot-row">{first}</div>
+      {rows.map((item, index) => (
+        <div key={index} className="tda-foot-row tda-foot-later">
+          <div className="tda-foot-group">
+            <span className="tda-foot-label" aria-hidden="true" style={{ visibility: "hidden" }}>{label}</span>
+            <span className="tda-foot-title">{item.title}</span>
+            {item.duration ? <span className={item.owner ? "tda-foot-strong tda-foot-time" : "tda-foot-value"}>{item.duration}</span> : null}
+          </div>
+          {item.owner ? <span className="tda-foot-owner">{item.owner}</span> : null}
+        </div>
+      ))}
     </footer>
   );
 }
@@ -337,10 +366,29 @@ export function chatNumeralShare(chatRows: number, band: boolean, context: Numer
   return chatRows >= 2 ? 0.76 : 0.93;
 }
 
-export function numeralSize(text: string, band: boolean, chatRows = 0, context: NumeralContext = "live"): string {
+/** Looks › Timer size › Large: numerals this much bigger, still inside 1920 × 1080 with the footer. */
+export const LARGE_TIMER_SCALE = 1.18;
+
+/** Design heights (px at 1080) of the lines that can share the main area with the numerals. */
+export const MAIN_LINE_HEIGHTS = { title: 92, owner: 64, chip: 40, label: 48, sub: 62, auto: 43, bar: 10, gap: 18, padding: 24 } as const;
+
+/**
+ * Numerals no taller than the main area allows once its other lines are drawn.
+ * Needs a .tda-main-fit container; `reserved` is the design px those lines use.
+ */
+export function fitNumerals(size: string, reserved: number): string {
+  return `min(${size}, calc((100cqh - ${u(reserved)}) / 0.95))`;
+}
+
+/** Design px a main area reserves for its lines (plus the gaps between them and the numerals). */
+export function reservedFor(lines: (keyof typeof MAIN_LINE_HEIGHTS)[]): number {
+  return MAIN_LINE_HEIGHTS.padding + lines.reduce((total, line) => total + MAIN_LINE_HEIGHTS[line] + MAIN_LINE_HEIGHTS.gap, 0);
+}
+
+export function numeralSize(text: string, band: boolean, chatRows = 0, context: NumeralContext = "live", scale = 1): string {
   const long = text.replace(/[^0-9]/g, "").length > 4;
-  if (chatRows <= 0) return u(band ? (long ? 320 : 380) : long ? 380 : 460);
-  return u((long ? 380 : 460) * chatNumeralShare(chatRows, band, context));
+  if (chatRows <= 0) return u((band ? (long ? 320 : 380) : long ? 380 : 460) * scale);
+  return u((long ? 380 : 460) * chatNumeralShare(chatRows, band, context) * scale);
 }
 
 export function ProgressBar({ percent, color }: { percent: number; color: string }) {
@@ -359,8 +407,12 @@ export function ItemTitle({ title, owner }: { title: string | null; owner?: stri
 }
 
 /** Pre-show, standing by, late, complete, waiting and no show. */
-export function IdleMain({ phase, startLine, autoStart, band, chatRows = 0, title }: {
+export function IdleMain({ phase, startLine, autoStart, band, chatRows = 0, title, scale = 1, fit = false }: {
   phase: IdlePhase; startLine: ReactNode; autoStart: boolean; band: boolean; chatRows?: number;
+  /** Shrink the numerals to the room left (crowded looks). */
+  fit?: boolean;
+  /** Looks › Timer size: 1, or LARGE_TIMER_SCALE. */
+  scale?: number;
   /** Looks › Before the show › Show title: the show's name above the countdown. */
   title?: string;
 }) {
@@ -371,11 +423,13 @@ export function IdleMain({ phase, startLine, autoStart, band, chatRows = 0, titl
     const text = formatCountdown(remaining, step);
     const color = step === "final" ? DISPLAY_TOKENS.danger : step === "minute" ? DISPLAY_TOKENS.warn : DISPLAY_TOKENS.ink;
     const draining = step === "minute" || step === "final";
+    const size = step === "far" ? u((chatRows > 0 ? 380 * chatNumeralShare(chatRows, band, "countdown") : band ? 300 : 380) * scale) : numeralSize(text, band, chatRows, "countdown", scale);
+    const lines: (keyof typeof MAIN_LINE_HEIGHTS)[] = ["label", ...(title ? ["title" as const] : []), ...(draining ? ["bar" as const] : []), ...(startLine ? ["sub" as const] : []), ...(autoStart ? ["auto" as const] : [])];
     return (
-      <main className="tda-main" key="countdown">
+      <main className={fit ? "tda-main tda-main-fit" : "tda-main"} key="countdown">
         {heading}
         <p className="tda-label">Starts in</p>
-        <p className="tda-num" style={{ fontSize: step === "far" ? u(chatRows > 0 ? 380 * chatNumeralShare(chatRows, band, "countdown") : band ? 300 : 380) : numeralSize(text, band, chatRows, "countdown"), color }} aria-label={`Starts in ${text}`}>{text}</p>
+        <p className="tda-num" style={{ fontSize: fit ? fitNumerals(size, reservedFor(lines)) : size, color }} aria-label={`Starts in ${text}`}>{text}</p>
         {draining ? <ProgressBar percent={finalMinuteFraction(remaining) * 100} color={color} /> : null}
         {startLine}
         {autoStart ? <p className="tda-auto"><Zap aria-hidden="true" style={{ width: "0.9em", height: "0.9em" }} />Starts automatically</p> : null}
@@ -385,10 +439,10 @@ export function IdleMain({ phase, startLine, autoStart, band, chatRows = 0, titl
   if (phase.kind === "late") {
     const text = formatLate(phase.lateMs);
     return (
-      <main className="tda-main" key="late">
+      <main className={fit ? "tda-main tda-main-fit" : "tda-main"} key="late">
         {heading}
         <p className="tda-label">Late by</p>
-        <p className="tda-num" style={{ fontSize: numeralSize(text, band, chatRows, "late"), color: DISPLAY_TOKENS.warn }}>{text}</p>
+        <p className="tda-num" style={{ fontSize: fit ? fitNumerals(numeralSize(text, band, chatRows, "late", scale), reservedFor(["label", ...(title ? ["title" as const] : []), ...(startLine ? ["sub" as const] : [])])) : numeralSize(text, band, chatRows, "late", scale), color: DISPLAY_TOKENS.warn }}>{text}</p>
         {startLine}
       </main>
     );

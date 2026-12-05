@@ -5,6 +5,7 @@ import type { ReactNode } from "react";
 import { RelaySequenceTracker } from "@showpilot/shared";
 import { getRundownStateBySlug } from "@/lib/display-data";
 import { getDisplayItemOwnersBySlug } from "@/lib/display-owners";
+import { showEndEstimate, upcomingAfter } from "@/lib/display-show-end";
 import { closeConfidenceOutputWindow, confidenceOutputReady } from "@/lib/confidence-output";
 import { isDesktopRuntime } from "@/lib/desktop-runtime";
 import { ConfidenceSlide, ConfidenceScreen, useConfidenceLayout } from "@/components/confidence/ConfidenceSlide";
@@ -13,7 +14,7 @@ import { secondaryTimerColor } from "@/lib/stage-timer-color";
 import { applyLyricSizeSetting, chooseLyricFit, largestFittingSize } from "@/lib/lyrics-fit";
 import { createFileRoute } from "@tanstack/react-router";
 import { DisplayAccessGate, useDisplayAudience } from "@/components/display/DisplayAccessGate";
-import { ChatEventBand, TimecodeBlock, ConnectingScreen, DISPLAY_TOKENS, DisplayControls, DisplayFooter, IdleMain, ItemTitle, ProgressBar, TimerShell, idleBadge, numeralSize, type Badge } from "@/components/display/TimerScreenA";
+import { ChatEventBand, TimecodeBlock, ConnectingScreen, DISPLAY_TOKENS, DisplayControls, DisplayFooter, IdleMain, ItemTitle, LARGE_TIMER_SCALE, ProgressBar, fitNumerals, reservedFor, TimerShell, idleBadge, numeralSize, type Badge } from "@/components/display/TimerScreenA";
 import { useDisplayChatEvents } from "@/hooks/useDisplayChatEvents";
 import { DISPLAY_CHAT_MAX_ROWS } from "@/lib/display-chat-events";
 import { EMPTY_LOOKS_DOC, lookChatKinds, lookShowsOwners, resolveLook, type DisplayLook, type DisplayLooksDoc } from "@/lib/display-looks";
@@ -687,6 +688,8 @@ function TimerKioskPage() {
   const operatorView = mode === "operator";
   // Chat cues and alerts: operator screens only, and only the kinds admins left on.
   const look: DisplayLook = resolveLook(looks, mode, lookParam);
+  // Clock, start and end times follow the look's format when it sets one.
+  const lookClockFormat: ClockFormat = look.clockFormat === "org" ? clockFormat : look.clockFormat;
   const chatKinds = looksLoaded ? lookChatKinds(look) : [];
   const chatEvents = useDisplayChatEvents(orgSlug, operatorView && !cleanOutput && chatKinds.length > 0, lookParam);
   const chatRows = chatEvents.rows.filter((row) => chatKinds.includes(row.kind));
@@ -704,7 +707,7 @@ function TimerKioskPage() {
   // Stage mode does not need the reason: a show without a start time reads Standing by.
   const idle: IdlePhase | null = rawIdle?.kind === "waiting" && !operatorView ? { kind: "standing-by" } : rawIdle;
   const startTimeText = scheduledStartTime
-    ? formatStartTime(scheduledStartTime, { clockFormat, orgTimezone, withDate: idle?.kind === "countdown" && idle.step === "far" })
+    ? formatStartTime(scheduledStartTime, { clockFormat: lookClockFormat, orgTimezone, withDate: idle?.kind === "countdown" && idle.step === "far" })
     : "";
   // Operator: "Scheduled start 10:30 AM". Stage: "Starts at 10:30 AM", and no start line once standing by.
   const startLine = startTimeText && (operatorView || idle?.kind === "countdown" || idle?.kind === "starting") ? (
@@ -758,12 +761,19 @@ function TimerKioskPage() {
       stageMessage={stageMessage}
       messagePriority={messagePriority || messageProminent}
       ppSlide={ppSlide}
-      clockTime={formatClockForZone(new Date(now), clockFormat, timezoneDisplay === "utc" ? "UTC" : timezoneDisplay === "org" && orgTimezone ? orgTimezone : undefined)}
+      clockTime={formatClockForZone(new Date(now), lookClockFormat, timezoneDisplay === "utc" ? "UTC" : timezoneDisplay === "org" && orgTimezone ? orgTimezone : undefined, look.clockSeconds)}
       overtimeBehavior={overtimeBehavior}
       isFullscreen={isFullscreen}
       toggleFullscreen={toggleFullscreen}
       progress={progress}
       owners={owners}
+      items={items}
+      showEnd={(() => {
+        // Looks › Show end: while an item runs, when the show ends if everything left runs to time.
+        if (!look.blocks["show-end"] || !currentItem || !timer || timer.mode === "clock") return null;
+        const estimate = showEndEstimate(items, currentItem.id, remaining, now);
+        return estimate ? { at: formatStartTime(new Date(estimate.endsAt).toISOString(), { clockFormat: lookClockFormat, orgTimezone }), left: formatDurationHHMMSS(estimate.leftMs) } : null;
+      })()}
       firstItem={firstItem}
       showName={showName}
       showDate={serviceName?.trim() ? showDate : ""}
@@ -903,12 +913,12 @@ function LyricsKiosk({ lyrics, timecode, connected, status, stageMessage, isFull
   </div>;
 }
 
-function formatClockForZone(date: Date, clockFormat: ClockFormat, timeZone?: string): string {
+function formatClockForZone(date: Date, clockFormat: ClockFormat, timeZone?: string, seconds = true): string {
   try {
     return new Intl.DateTimeFormat("en-US", {
       hour: "2-digit",
       minute: "2-digit",
-      second: "2-digit",
+      ...(seconds ? { second: "2-digit" as const } : {}),
       hour12: clockFormat === "12hr",
       timeZone,
     }).format(date);
@@ -956,9 +966,15 @@ function FullTimerView({
   look,
   timecode = null,
   owners = {},
+  items = [],
+  showEnd = null,
 }: {
   /** Item id → owner, fetched only when the look names owners. */
   owners?: Record<string, string>;
+  /** The rundown, for Next's later rows. */
+  items?: KioskRundownItem[];
+  /** Looks › Show end: "11:42 AM" and "46:10" while an item runs. */
+  showEnd?: { at: string; left: string } | null;
   /** The header timecode block, when the look shows it and the show has timecode. */
   timecode?: ReactNode;
   mode: DisplayAudience;
@@ -998,6 +1014,9 @@ function FullTimerView({
   const live = Boolean(currentItem && idle === null);
   const operator = mode === "operator";
   const show = look.blocks;
+  const timerScale = look.timerSize === "large" ? LARGE_TIMER_SCALE : 1;
+  // A large timer, Show end or several Next rows can outgrow 1080 px: those looks fit the numerals to the room left.
+  const fit = look.timerSize === "large" || show["show-end"] || (show.next && look.nextCount > 1);
   // A look without Late by reads Standing by instead, as stage screens do.
   if (idle?.kind === "late" && !show["late-by"]) idle = { kind: "standing-by" };
 
@@ -1055,6 +1074,11 @@ function FullTimerView({
         label={preShow ? "First up" : "Next"}
         title={footerItem?.title ?? "Last item"}
         owner={look.nextOwner && footerItem ? owners[footerItem.id] : undefined}
+        later={footerItem && look.nextCount > 1 ? upcomingAfter(items, footerItem.id, look.nextCount - 1).map((item) => ({
+          title: item.title,
+          duration: formatDurationShort(item.duration),
+          owner: look.nextOwner ? owners[item.id] : undefined,
+        })) : []}
         duration={footerItem ? formatDurationShort(footerItem.duration) : undefined}
         elapsed={elapsedText}
         showNext={show.next}
@@ -1084,15 +1108,24 @@ function FullTimerView({
         </div>
       </div>
     ) : (
-      <main className="tda-main" key={`live:${currentItem.id}`}>
+      <main className={fit ? "tda-main tda-main-fit" : "tda-main"} key={`live:${currentItem.id}`}>
         {operator && show["item-type"] ? <span className="tda-chip">{currentItem.type}</span> : null}
         <ItemTitle title={show["item-title"] ? currentItem.title : null} owner={show["item-owner"] ? owners[currentItem.id] : undefined} />
-        <p className="tda-num" style={{ fontSize: numeralSize(displayTime, Boolean(stageMessage), chatRowCount), color: liveColor }}>{displayTime}</p>
+        <p className="tda-num" style={{ fontSize: fit
+          ? fitNumerals(numeralSize(displayTime, Boolean(stageMessage), chatRowCount, "live", timerScale), reservedFor([
+            ...(operator && show["item-type"] ? ["chip" as const] : []),
+            ...(show["item-title"] ? ["title" as const] : []),
+            ...(show["item-owner"] && owners[currentItem.id] ? ["owner" as const] : []),
+            ...(show.progress && currentItem.duration > 0 && timer?.mode !== "clock" ? ["bar" as const] : []),
+            ...(showEnd ? ["sub" as const] : []),
+          ]))
+          : numeralSize(displayTime, Boolean(stageMessage), chatRowCount, "live", timerScale), color: liveColor }}>{displayTime}</p>
         {show.progress && currentItem.duration > 0 && timer?.mode !== "clock" ? <ProgressBar percent={progress} color={liveColor} /> : null}
+        {showEnd ? <p className="tda-sub">Show ends <strong>{showEnd.at}</strong> · {showEnd.left} left</p> : null}
       </main>
     );
   } else if (idle) {
-    main = receded ? null : <IdleMain phase={idle} startLine={startLine} autoStart={autoStart} band={Boolean(stageMessage)} chatRows={chatRowCount} title={preShow && show["preshow-title"] ? showName : undefined} />;
+    main = receded ? null : <IdleMain phase={idle} startLine={startLine} autoStart={autoStart} band={Boolean(stageMessage)} chatRows={chatRowCount} title={preShow && show["preshow-title"] ? showName : undefined} scale={timerScale} fit={fit} />;
   } else {
     main = null;
   }

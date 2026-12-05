@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { ChatEventBand, DisplayFooter, IdleMain, ItemTitle, ProgressBar, TimecodeBlock, TimerShell, numeralSize } from "@/components/display/TimerScreenA";
+import { ChatEventBand, DisplayFooter, IdleMain, ItemTitle, LARGE_TIMER_SCALE, ProgressBar, fitNumerals, reservedFor, TimecodeBlock, TimerShell, numeralSize } from "@/components/display/TimerScreenA";
 import type { DisplayChatRow } from "@/lib/display-chat-events";
 import type { DisplayLook } from "@/lib/display-looks";
 
@@ -8,6 +8,10 @@ import type { DisplayLook } from "@/lib/display-looks";
 // The display sizes itself in vw/vh, so it renders into an iframe of that size.
 
 export type PreviewState = "live" | "pre-show" | "no-signal";
+const SAMPLE_LATER = [
+  { title: "Message", duration: "25:00", owner: "Pastor Mike" },
+  { title: "Response Song", duration: "4:00", owner: "Worship Team" },
+];
 const SAMPLE_ROWS: DisplayChatRow[] = [
   { id: "sample-cue", kind: "cue", text: "Standby: lyrics on screen for verse 2", senderName: "Jordan Lee", timestamp: Date.UTC(2026, 10, 29, 15, 41, 16), remainingMs: 21_000 },
 ];
@@ -56,6 +60,8 @@ export function LookPreview({ look, state = "live", width }: { look: DisplayLook
   const operator = look.audience === "operator";
   const rows = operator ? SAMPLE_ROWS.filter((row) => (row.kind === "cue" ? show["chat-cues"] : show["chat-alerts"])) : [];
   const preShow = state === "pre-show";
+  const scale = look.timerSize === "large" ? LARGE_TIMER_SCALE : 1;
+  const fit = look.timerSize === "large" || show["show-end"] || (show.next && look.nextCount > 1);
   // A fixed state: the preview never runs a clock.
   const tcPreview = {
     display: "01:02:14:08",
@@ -65,7 +71,7 @@ export function LookPreview({ look, state = "live", width }: { look: DisplayLook
   };
   const elapsed = operator && show.elapsed && !preShow ? "00:41:12" : undefined;
   const footer = show.next || elapsed ? (
-    <DisplayFooter label={preShow ? "First up" : "Next"} title="Welcome and Announcements" owner={look.nextOwner ? "Sam Rivera" : undefined} duration="3:00" elapsed={elapsed} showNext={show.next} elapsedFirst={look.footerOrder[0] === "elapsed"} />
+    <DisplayFooter label={preShow ? "First up" : "Next"} title="Welcome and Announcements" owner={look.nextOwner ? "Sam Rivera" : undefined} duration="3:00" later={SAMPLE_LATER.slice(0, look.nextCount - 1).map((item) => ({ ...item, owner: look.nextOwner ? item.owner : undefined }))} elapsed={elapsed} showNext={show.next} elapsedFirst={look.footerOrder[0] === "elapsed"} />
   ) : null;
   return (
     <ScaledFrame label={`Preview of ${look.name}`} width={width}>
@@ -73,7 +79,7 @@ export function LookPreview({ look, state = "live", width }: { look: DisplayLook
         name={operator && show["show-name"] ? "Traditional Service" : ""}
         date={preShow && operator && show["show-name"] ? "Sunday, Nov 29" : undefined}
         badge={operator && show["status-badge"] ? (preShow ? { label: "Pre-show", tone: "neutral" } : { label: "Live", tone: "ok" }) : null}
-        clock={show.clock ? (preShow ? "9:48:03 AM" : "10:41:26 AM") : ""}
+        clock={show.clock ? sampleClock(preShow ? [9, 48, 3] : [10, 41, 26], look) : ""}
         quietClock={!operator}
         headerRight={look.headerOrder}
         timecode={show.timecode ? <TimecodeBlock sample={null} connected audience={look.audience} sourceLine={look.timecodeSourceLine} rule={show.clock} preview={tcPreview} /> : null}
@@ -86,16 +92,33 @@ export function LookPreview({ look, state = "live", width }: { look: DisplayLook
         controls={null}
       >
         {preShow ? (
-          <IdleMain phase={{ kind: "countdown", remainingMs: 41 * 60_000 + 57_000, step: "hour" }} startLine={<p className="tda-sub">{operator ? "Scheduled start" : "Starts at"} <strong>10:30 AM</strong></p>} autoStart={false} band={false} chatRows={rows.length} title={show["preshow-title"] ? "Traditional Service" : undefined} />
+          <IdleMain phase={{ kind: "countdown", remainingMs: 41 * 60_000 + 57_000, step: "hour" }} startLine={<p className="tda-sub">{operator ? "Scheduled start" : "Starts at"} <strong>10:30 AM</strong></p>} autoStart={false} band={false} chatRows={rows.length} title={show["preshow-title"] ? "Traditional Service" : undefined} scale={scale} fit={fit} />
         ) : (
-          <main className="tda-main">
+          <main className={fit ? "tda-main tda-main-fit" : "tda-main"}>
             {operator && show["item-type"] ? <span className="tda-chip">Song</span> : null}
             <ItemTitle title={show["item-title"] ? "Praise and Worship" : null} owner={show["item-owner"] ? "Worship Team" : undefined} />
-            <p className="tda-num" style={{ fontSize: numeralSize("12:34", false, rows.length), color: "#f4f4f5" }}>12:34</p>
+            <p className="tda-num" style={{ fontSize: fit
+              ? fitNumerals(numeralSize("12:34", false, rows.length, "live", scale), reservedFor([
+                ...(operator && show["item-type"] ? ["chip" as const] : []),
+                ...(show["item-title"] ? ["title" as const] : []),
+                ...(show["item-owner"] ? ["owner" as const] : []),
+                ...(show.progress ? ["bar" as const] : []),
+                ...(show["show-end"] ? ["sub" as const] : []),
+              ]))
+              : numeralSize("12:34", false, rows.length, "live", scale), color: "#f4f4f5" }}>12:34</p>
             {show.progress ? <ProgressBar percent={42} color="#f4f4f5" /> : null}
+            {show["show-end"] ? <p className="tda-sub">Show ends <strong>11:42 AM</strong> · 1:00:34 left</p> : null}
           </main>
         )}
       </TimerShell>
     </ScaledFrame>
   );
+}
+
+/** The sample clock in the look's format; "org" previews as 12-hour. */
+function sampleClock([hour, minute, second]: [number, number, number], look: DisplayLook): string {
+  const pad = (value: number) => String(value).padStart(2, "0");
+  const seconds = look.clockSeconds ? `:${pad(second)}` : "";
+  if (look.clockFormat === "24hr") return `${pad(hour)}:${pad(minute)}${seconds}`;
+  return `${hour % 12 || 12}:${pad(minute)}${seconds} ${hour < 12 ? "AM" : "PM"}`;
 }

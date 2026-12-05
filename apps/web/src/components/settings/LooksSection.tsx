@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from "react";
+import { useMemo, useRef, useState, type ReactNode } from "react";
 import { ArrowDown, ArrowUp, ChevronRight, Lock, MoreHorizontal, Plus, Users, Tv } from "lucide-react";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -261,6 +261,10 @@ function LookEditor({ look, canEdit, error, onBack, onApply, onDuplicate }: {
   const changeSummary = () => {
     const changed = LOOK_BLOCKS.filter((block) => draft.blocks[block.id] !== look.blocks[block.id]).map((block) => `${block.label} turned ${draft.blocks[block.id] ? "on" : "off"}`);
     if (draft.nextOwner !== look.nextOwner) changed.push(`Owner on Next turned ${draft.nextOwner ? "on" : "off"}`);
+    if (draft.nextCount !== look.nextCount) changed.push(`Next shows ${draft.nextCount} ${draft.nextCount === 1 ? "item" : "items"}`);
+    if (draft.clockSeconds !== look.clockSeconds) changed.push(`Clock seconds turned ${draft.clockSeconds ? "on" : "off"}`);
+    if (draft.clockFormat !== look.clockFormat) changed.push(`Clock format: ${CLOCK_FORMAT_LABEL[draft.clockFormat]}`);
+    if (draft.timerSize !== look.timerSize) changed.push(`Timer size: ${draft.timerSize === "large" ? "Large" : "Standard"}`);
     if (draft.name !== look.name) changed.unshift("Renamed");
     if (JSON.stringify(draft.headerOrder) !== JSON.stringify(look.headerOrder) || JSON.stringify(draft.footerOrder) !== JSON.stringify(look.footerOrder)) changed.push("Order changed");
     return changed.join(". ");
@@ -329,6 +333,22 @@ function LookEditor({ look, canEdit, error, onBack, onApply, onDuplicate }: {
                           <span>Show owner<span className="block text-xs text-[var(--sa-ink-2)]">Names who has the next item, and who is first up before the show.</span></span>
                         </label>
                       ) : null}
+                      {block.id === "next" && draft.blocks.next ? (
+                        <OptionRow label="Items" hint="How many upcoming items Next lists.">
+                          <Segmented label="Items on Next" disabled={!canEdit} value={String(draft.nextCount)} options={[["1", "1"], ["2", "2"], ["3", "3"]]} onChange={(value) => set({ ...draft, nextCount: Number(value) as 1 | 2 | 3 })} />
+                        </OptionRow>
+                      ) : null}
+                      {block.id === "clock" && draft.blocks.clock ? (
+                        <>
+                          <label className="flex items-start gap-2.5 bg-[var(--sa-surface-2)] px-4 py-2.5 pl-10 text-[13px]">
+                            <input type="checkbox" className="mt-0.5" disabled={!canEdit} checked={draft.clockSeconds} onChange={(event) => set({ ...draft, clockSeconds: event.target.checked })} />
+                            <span>Show seconds</span>
+                          </label>
+                          <OptionRow label="Format" hint="Org default follows Settings › Production.">
+                            <Segmented label="Clock format" disabled={!canEdit} value={draft.clockFormat} options={[["org", CLOCK_FORMAT_LABEL.org], ["12hr", CLOCK_FORMAT_LABEL["12hr"]], ["24hr", CLOCK_FORMAT_LABEL["24hr"]]]} onChange={(value) => set({ ...draft, clockFormat: value as DisplayLook["clockFormat"] })} />
+                          </OptionRow>
+                        </>
+                      ) : null}
                     </div>
                   );
                 })}
@@ -339,6 +359,11 @@ function LookEditor({ look, canEdit, error, onBack, onApply, onDuplicate }: {
                     <span className="inline-flex items-center gap-1 text-xs text-[var(--sa-ink-3)]"><Lock aria-hidden="true" className="h-3 w-3" />Always on</span>
                   </div>
                 ))}
+                {region.id === "main" ? (
+                  <OptionRow label="Timer size" hint="Large is for screens read from far away.">
+                    <Segmented label="Timer size" disabled={!canEdit} value={draft.timerSize} options={[["standard", "Standard"], ["large", "Large"]]} onChange={(value) => set({ ...draft, timerSize: value as DisplayLook["timerSize"] })} />
+                  </OptionRow>
+                ) : null}
               </section>
             );
           })}
@@ -380,6 +405,37 @@ function LookEditor({ look, canEdit, error, onBack, onApply, onDuplicate }: {
           </div>
         </div>
       ) : null}
+    </div>
+  );
+}
+
+const CLOCK_FORMAT_LABEL: Record<DisplayLook["clockFormat"], string> = { org: "Org default", "12hr": "12-hour", "24hr": "24-hour" };
+
+function OptionRow({ label, hint, children }: { label: string; hint: string; children: ReactNode }) {
+  return (
+    <div className="flex flex-wrap items-center justify-between gap-2 bg-[var(--sa-surface-2)] px-4 py-2.5 pl-10 text-[13px]">
+      <span>{label}<span className="block text-xs text-[var(--sa-ink-2)]">{hint}</span></span>
+      {children}
+    </div>
+  );
+}
+
+function Segmented({ label, value, options, onChange, disabled }: {
+  label: string; value: string; options: [string, string][]; onChange: (value: string) => void; disabled?: boolean;
+}) {
+  return (
+    <div role="radiogroup" aria-label={label} className="inline-flex rounded-lg border border-[var(--sa-border-strong)] p-0.5">
+      {options.map(([option, text]) => (
+        <button
+          key={option}
+          type="button"
+          role="radio"
+          aria-checked={value === option}
+          disabled={disabled}
+          onClick={() => onChange(option)}
+          className={`h-7 min-w-9 rounded-md px-2.5 text-[13px] max-lg:h-11 disabled:opacity-60 ${value === option ? "bg-[var(--sa-surface-3)] text-board-text" : "text-[var(--sa-ink-2)]"}`}
+        >{text}</button>
+      ))}
     </div>
   );
 }
