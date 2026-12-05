@@ -103,3 +103,17 @@ describe("display mode selection", () => {
     expect(displayMode({ audience: "operator", view: "minimal", clean: false })).toBe("stage");
   });
 });
+
+describe("display mode with a look", () => {
+  it("follows the look's audience for a member pass, including Desktop outputs", async () => {
+    const { displayMode } = await import("../display-countdown");
+    expect(displayMode({ audience: "operator", view: null, clean: true, lookAudience: "operator" })).toBe("operator");
+    expect(displayMode({ audience: "operator", view: null, clean: true, lookAudience: null })).toBe("stage");
+    expect(displayMode({ audience: "operator", view: null, clean: false, lookAudience: "stage" })).toBe("stage");
+  });
+  it("never raises a kiosk token, and view=stage still lowers", async () => {
+    const { displayMode } = await import("../display-countdown");
+    expect(displayMode({ audience: "stage", view: null, clean: false, lookAudience: "operator" })).toBe("stage");
+    expect(displayMode({ audience: "operator", view: "stage", clean: false, lookAudience: "operator" })).toBe("stage");
+  });
+});

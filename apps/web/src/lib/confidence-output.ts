@@ -45,9 +45,23 @@ export const outputInventorySchema = z.object({
       ready: z.boolean(),
     })
     .nullable(),
+  /** Desktop builds with several outputs at once list every running output here. */
+  outputs: z
+    .array(
+      z.object({
+        key: z.string(),
+        orgSlug: z.string(),
+        label: z.string(),
+        target: outputTargetSchema,
+        look: z.string().nullable(),
+        ready: z.boolean(),
+      }),
+    )
+    .optional(),
+  multiOutput: z.boolean().optional(),
 });
 export type OutputInventory = z.infer<typeof outputInventorySchema>;
-const statusSchema = z.object({
+export const statusSchema = z.object({
   state: z.enum(["stopped", "starting", "running", "error"]),
   message: z.string(),
   droppedFrames: z.number().optional(),

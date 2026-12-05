@@ -15,7 +15,7 @@ import { DisplayAccessGate, useDisplayAudience } from "@/components/display/Disp
 import { ChatEventBand, TimecodeBlock, ConnectingScreen, DISPLAY_TOKENS, DisplayControls, DisplayFooter, IdleMain, ProgressBar, TimerShell, idleBadge, numeralSize, type Badge } from "@/components/display/TimerScreenA";
 import { useDisplayChatEvents } from "@/hooks/useDisplayChatEvents";
 import { DISPLAY_CHAT_MAX_ROWS } from "@/lib/display-chat-events";
-import { EMPTY_LOOKS_DOC, lookChatKinds, resolveLook, type DisplayLook, type DisplayLooksDoc } from "@/lib/display-looks";
+import { EMPTY_LOOKS_DOC, findLook, lookChatKinds, resolveLook, type DisplayLook, type DisplayLooksDoc } from "@/lib/display-looks";
 import { displayMode, formatServiceDate, formatStartTime, idlePhase, serverClockOffset, type DisplayAudience, type IdlePhase } from "@/lib/display-countdown";
 import { useState, useEffect, useRef, useCallback, useMemo, useLayoutEffect } from "react";
 import { getDisplaySettingsBySlug, type DisplaySettingsBySlug } from "@/lib/settings";
@@ -682,12 +682,13 @@ function TimerKioskPage() {
 
   // Nothing running: pre-show countdown, standing by, late, complete, waiting or no show.
   // Late by is only for an operator's own full timer view, never a stage screen.
-  const mode: DisplayAudience = displayMode({ audience, view: viewParam, clean: cleanOutput });
+  const mode: DisplayAudience = displayMode({ audience, view: viewParam, clean: cleanOutput, lookAudience: findLook(looks, lookParam)?.audience ?? null });
   const operatorView = mode === "operator";
   // Chat cues and alerts: operator screens only, and only the kinds admins left on.
   const look: DisplayLook = resolveLook(looks, mode, lookParam);
   const chatKinds = looksLoaded ? lookChatKinds(look) : [];
-  const chatEvents = useDisplayChatEvents(orgSlug, operatorView && !cleanOutput && chatKinds.length > 0, lookParam);
+  // Desktop outputs (output=clean) showing an operator look get cues and alerts too.
+  const chatEvents = useDisplayChatEvents(orgSlug, operatorView && chatKinds.length > 0, lookParam);
   const chatRows = chatEvents.rows.filter((row) => chatKinds.includes(row.kind));
   // The relay's live values win; the settings poll covers a relay that has not loaded the show yet.
   const metaMatches = !state?.showId || state.showId === showMeta.id;
@@ -736,7 +737,8 @@ function TimerKioskPage() {
   }
 
   // Before the first state arrives, say so calmly instead of "No Active Item".
-  if (!state) return frame(<ConnectingScreen />);
+  // A link that names a look waits for the looks list, so it never flashes the other mode.
+  if (!state || (lookParam && !looksLoaded)) return frame(<ConnectingScreen />);
 
   return (
     frame(<FullTimerView
