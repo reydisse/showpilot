@@ -12,7 +12,10 @@ import { secondaryTimerColor } from "@/lib/stage-timer-color";
 import { applyLyricSizeSetting, chooseLyricFit, largestFittingSize } from "@/lib/lyrics-fit";
 import { createFileRoute } from "@tanstack/react-router";
 import { DisplayAccessGate, useDisplayAudience } from "@/components/display/DisplayAccessGate";
-import { ConnectingScreen, DISPLAY_TOKENS, DisplayControls, DisplayFooter, IdleMain, ProgressBar, TimerShell, idleBadge, numeralSize, type Badge } from "@/components/display/TimerScreenA";
+import { ChatEventBand, ConnectingScreen, DISPLAY_TOKENS, DisplayControls, DisplayFooter, IdleMain, ProgressBar, TimerShell, idleBadge, numeralSize, type Badge } from "@/components/display/TimerScreenA";
+import { useDisplayChatEvents } from "@/hooks/useDisplayChatEvents";
+import { DISPLAY_CHAT_MAX_ROWS } from "@/lib/display-chat-events";
+import { operatorDisplayBlocks, operatorDisplayChatKinds, type OperatorDisplayBlocks } from "@/lib/operator-display-blocks";
 import { displayMode, formatServiceDate, formatStartTime, idlePhase, serverClockOffset, type DisplayAudience, type IdlePhase } from "@/lib/display-countdown";
 import { useState, useEffect, useRef, useCallback, useMemo, useLayoutEffect } from "react";
 import { getDisplaySettingsBySlug, type DisplaySettingsBySlug } from "@/lib/settings";
@@ -256,6 +259,8 @@ function TimerKioskPage() {
   const audience = useDisplayAudience();
   const [autoStartShow, setAutoStartShow] = useState(false);
   const [showMeta, setShowMeta] = useState<{ id: string; name: string; start: string | null }>({ id: "", name: "", start: null });
+  // Production Defaults › Operator screen. Until the first poll, nothing is shown.
+  const [operatorBlocks, setOperatorBlocks] = useState<OperatorDisplayBlocks | null>(null);
   const [stageMessage, setStageMessage] = useState("");
   const [messagePriority, setMessagePriority] = useState(false);
   const [messageProminent, setMessageProminent] = useState(false);
@@ -345,6 +350,8 @@ function TimerKioskPage() {
         setOrgTimezone(settings.orgTimezone);
         setOvertimeBehavior(settings.overtimeBehavior);
         setAutoStartShow(settings.autoStartShow === true);
+        const blocks = settings.operatorBlocks ?? operatorDisplayBlocks({});
+        setOperatorBlocks((previous) => previous && JSON.stringify(previous) === JSON.stringify(blocks) ? previous : blocks);
         setShowMeta((previous) => previous.id === settings.activeShowId && previous.name === settings.activeShowName && previous.start === settings.activeShowStartTime
           ? previous
           : { id: settings.activeShowId, name: settings.activeShowName ?? "", start: settings.activeShowStartTime ?? null });
@@ -673,6 +680,10 @@ function TimerKioskPage() {
   // Late by is only for an operator's own full timer view, never a stage screen.
   const mode: DisplayAudience = displayMode({ audience, view: viewParam, clean: cleanOutput });
   const operatorView = mode === "operator";
+  // Chat cues and alerts: operator screens only, and only the kinds admins left on.
+  const chatKinds = operatorBlocks ? operatorDisplayChatKinds(operatorBlocks) : [];
+  const chatEvents = useDisplayChatEvents(orgSlug, operatorView && !cleanOutput && chatKinds.length > 0);
+  const chatRows = chatEvents.rows.filter((row) => chatKinds.includes(row.kind));
   // The relay's live values win; the settings poll covers a relay that has not loaded the show yet.
   const metaMatches = !state?.showId || state.showId === showMeta.id;
   const scheduledStartTime = state?.scheduledStartTime !== undefined ? state.scheduledStartTime : metaMatches ? showMeta.start : null;
@@ -747,6 +758,14 @@ function TimerKioskPage() {
       startLine={startLine}
       autoStart={autoStartShow && operatorView}
       mode={mode}
+      chatRowCount={operatorView ? Math.min(chatRows.length, DISPLAY_CHAT_MAX_ROWS) : 0}
+      chat={operatorView && chatRows.length > 0 ? (
+        <ChatEventBand
+          rows={chatRows}
+          connected={chatEvents.connected}
+          formatTime={(timestamp) => formatClockForZone(new Date(timestamp), clockFormat, timezoneDisplay === "utc" ? "UTC" : timezoneDisplay === "org" && orgTimezone ? orgTimezone : undefined)}
+        />
+      ) : null}
     />)
   );
 }
@@ -867,8 +886,14 @@ function FullTimerView({
   startLine,
   autoStart,
   mode,
+  chat,
+  chatRowCount = 0,
 }: {
   mode: DisplayAudience;
+  /** Chat rows on screen; the numerals give them room (handoff, Dec 4). */
+  chatRowCount?: number;
+  /** Operator mode only: chat cues and alerts, pinned above every message. */
+  chat?: ReactNode;
   currentItem: KioskRundownItem | null;
   nextItem: KioskRundownItem | null;
   firstItem: KioskRundownItem | null;
@@ -1038,12 +1063,12 @@ function FullTimerView({
       <main className="tda-main" key={`live:${currentItem.id}`}>
         {operator ? <span className="tda-chip">{currentItem.type}</span> : null}
         <p className="tda-title">{currentItem.title}</p>
-        <p className="tda-num" style={{ fontSize: numeralSize(displayTime, Boolean(stageMessage)), color: liveColor }}>{displayTime}</p>
+        <p className="tda-num" style={{ fontSize: numeralSize(displayTime, Boolean(stageMessage), chatRowCount), color: liveColor }}>{displayTime}</p>
         {currentItem.duration > 0 && timer?.mode !== "clock" ? <ProgressBar percent={progress} color={liveColor} /> : null}
       </main>
     );
   } else if (idle) {
-    main = receded ? null : <IdleMain phase={idle} startLine={startLine} autoStart={autoStart} band={Boolean(stageMessage)} />;
+    main = receded ? null : <IdleMain phase={idle} startLine={startLine} autoStart={autoStart} band={Boolean(stageMessage)} chatRows={chatRowCount} />;
   } else {
     main = null;
   }
@@ -1057,8 +1082,9 @@ function FullTimerView({
         badge={badge}
         clock={clockTime}
         quietClock={!operator}
-        reconnecting={connected ? null : preShow ? "Reconnecting · start time unconfirmed" : "Reconnecting · timer unconfirmed"}
+        reconnecting={connected ? null : chat ? "Reconnecting · timer, cues and alerts unconfirmed" : preShow ? "Reconnecting · start time unconfirmed" : "Reconnecting · timer unconfirmed"}
         overtime={live && phase === "overtime" && !paused ? (overtimeBehavior === "flash" ? "pulse" : "tint") : "none"}
+        chat={operator ? chat : null}
         message={message}
         slide={slide}
         footer={footer}

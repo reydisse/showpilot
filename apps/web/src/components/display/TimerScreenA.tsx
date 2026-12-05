@@ -1,7 +1,8 @@
 import type { CSSProperties, ReactNode } from "react";
-import { Maximize2, Minimize2, WifiOff, Zap } from "lucide-react";
+import { Maximize2, Minimize2, Radio, TriangleAlert, WifiOff, Zap } from "lucide-react";
 import { CalmDots } from "@/components/display/DisplayAccessGate";
 import { finalMinuteFraction, formatCountdown, formatLate, type IdlePhase } from "@/lib/display-countdown";
+import { DISPLAY_CHAT_HOLD_MS, visibleDisplayChatRows, type DisplayChatRow } from "@/lib/display-chat-events";
 
 // Design A timer display. Sizes are specified on a 1920 × 1080 screen and
 // scale with the narrow side; small text has a floor so portrait and tablet
@@ -71,14 +72,40 @@ export const TIMER_SCREEN_CSS = `
     border: 1px solid rgba(255,255,255,0.14); background: transparent; color: ${DISPLAY_TOKENS.ink3}; cursor: pointer; }
   .tda-fs:hover, .tda-fs:focus-visible { color: ${DISPLAY_TOKENS.ink}; outline: none; border-color: rgba(255,255,255,0.3); }
   @media (max-width: 1023px) { .tda-fs { width: 44px; height: 44px; } }
+  .tda-band { display: flex; flex-direction: column; flex-shrink: 0; margin-top: ${u(3)}; transition: opacity 0.3s ease; }
+  .tda-band-dim { opacity: 0.6; }
+  .tda-cue { animation: tda-cue-in 0.3s ease-out; position: relative; display: flex; align-items: center; gap: ${uf(36, 12)}; padding: ${uf(26, 10)} ${uf(96, 20)};
+    overflow: hidden; background: #1a1a1d; box-shadow: inset 0 -1px 0 rgba(255,255,255,0.14); }
+  .tda-cue-alert { background: rgba(248,113,113,0.16); box-shadow: inset 0 ${uf(4, 3)} 0 ${DISPLAY_TOKENS.danger}; }
+  .tda-cue-chip { display: inline-flex; align-items: center; gap: ${uf(12, 6)}; flex-shrink: 0; padding: ${uf(10, 4)} ${uf(20, 8)}; border-radius: ${uf(12, 6)};
+    font-size: ${uf(28, 12)}; font-weight: 700; letter-spacing: 0.12em; text-transform: uppercase; background: rgba(245,165,36,0.16); color: ${DISPLAY_TOKENS.warn}; }
+  .tda-cue-alert .tda-cue-chip { background: ${DISPLAY_TOKENS.danger}; color: ${DISPLAY_TOKENS.bg}; }
+  .tda-cue-chip svg { width: ${uf(30, 14)}; height: ${uf(30, 14)}; }
+  .tda-cue-text { flex: 1; min-width: 0; font-size: ${uf(52, 18)}; font-weight: 600; letter-spacing: -0.01em; line-height: 1.2; padding: 0.06em 0;
+    display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; }
+  .tda-cue-alert .tda-cue-text { font-weight: 700; }
+  .tda-cue-meta { flex-shrink: 0; text-align: right; font-size: ${uf(30, 12)}; line-height: 1.2; color: ${DISPLAY_TOKENS.ink2}; }
+  .tda-cue-meta b { display: block; color: ${DISPLAY_TOKENS.ink}; font-weight: 600; }
+  .tda-cue-more { display: inline-flex; align-items: center; flex-shrink: 0; padding: ${uf(8, 4)} ${uf(18, 8)}; border-radius: 999px;
+    font-size: ${uf(24, 12)}; font-weight: 650; letter-spacing: 0.04em; background: #141416; box-shadow: inset 0 0 0 1px rgba(255,255,255,0.14); }
+  .tda-cue-drain { position: absolute; left: 0; bottom: 0; height: ${uf(6, 3)}; background: ${DISPLAY_TOKENS.warn}; transition: width 0.25s linear; }
+  .tda-cue-alert .tda-cue-drain { background: ${DISPLAY_TOKENS.danger}; }
+  @keyframes tda-cue-in { from { transform: translateY(-100%); opacity: 0; } to { transform: none; opacity: 1; } }
+  @media (orientation: landscape) and (max-width: 1366px) { .tda-cue-text { font-size: max(18px, 3.35vw); } }
   @media (orientation: portrait) {
     .tda-head { flex-wrap: wrap; }
+    .tda-cue { padding: max(12px, 2.6vw) max(16px, 3.4vw); gap: max(10px, 2.4vw); }
+    .tda-cue-text { font-size: max(18px, 4.4vw); }
+    .tda-cue-chip { font-size: max(12px, 2vw); }
+    .tda-cue-chip svg { width: max(14px, 2.4vw); height: max(14px, 2.4vw); }
+    .tda-cue-meta { font-size: max(12px, 2.1vw); }
+    .tda-cue-more { font-size: max(12px, 1.9vw); }
     .tda-title { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
     .tda-foot { flex-direction: column; align-items: flex-start; gap: 12px; }
     .tda-words { font-size: min(14vw, 9vh); }
   }
   @media (prefers-reduced-motion: reduce) {
-    .tda-overtime-pulse, .tda-main { animation: none; }
+    .tda-overtime-pulse, .tda-main, .tda-cue { animation: none; }
     .tda-overtime-pulse { background: #1c0e0e; }
   }
 `;
@@ -103,7 +130,7 @@ export function DisplayBadge({ badge }: { badge: Badge }) {
 }
 
 export function TimerShell({
-  name, date, badge, clock, quietClock = false, reconnecting, overtime, message, slide, footer, controls, children,
+  name, date, badge, clock, quietClock = false, reconnecting, overtime, chat, message, slide, footer, controls, children,
 }: {
   /** Empty in stage mode: the top row keeps only the clock. */
   name: string;
@@ -115,6 +142,8 @@ export function TimerShell({
   /** Wording for the reconnecting pill, or null when connected. */
   reconnecting: string | null;
   overtime: "none" | "tint" | "pulse";
+  /** Operator mode: chat cues and alerts, above every message so none can cover them. */
+  chat?: ReactNode;
   /** Stage message band, rendered exactly as before. */
   message: ReactNode;
   slide: ReactNode;
@@ -136,6 +165,7 @@ export function TimerShell({
           <time className="tda-clock" style={quietClock ? { color: DISPLAY_TOKENS.ink2 } : undefined} suppressHydrationWarning>{clock}</time>
         </div>
       </header>
+      {chat}
       {message}
       {reconnecting ? (
         <span className="tda-conn" role="status"><WifiOff aria-hidden="true" style={{ width: "1em", height: "1em" }} />{reconnecting}</span>
@@ -144,6 +174,36 @@ export function TimerShell({
       {children}
       {footer}
       {footer ? null : <div className="tda-corner">{controls}</div>}
+    </div>
+  );
+}
+
+/**
+ * Chat cues and alerts on an operator screen: two rows at most, alerts above cues,
+ * newest first, the rest behind "+N more". While reconnecting the rows dim and
+ * their clear timers pause.
+ */
+export function ChatEventBand({ rows, connected, formatTime }: { rows: DisplayChatRow[]; connected: boolean; formatTime: (timestamp: number) => string }) {
+  const { visible, waiting } = visibleDisplayChatRows(rows);
+  if (visible.length === 0) return null;
+  return (
+    <div className={`tda-band${connected ? "" : " tda-band-dim"}`} aria-live="polite">
+      {visible.map((row, index) => {
+        const alert = row.kind === "alert";
+        const Icon = alert ? TriangleAlert : Radio;
+        const share = Math.max(0, Math.min(1, row.remainingMs / DISPLAY_CHAT_HOLD_MS[row.kind]));
+        return (
+          <div key={row.id} className={`tda-cue${alert ? " tda-cue-alert" : ""}`} role={alert ? "alert" : undefined}>
+            <span className="tda-cue-chip"><Icon aria-hidden="true" />{alert ? "Alert" : "Cue"}</span>
+            <p className="tda-cue-text">{row.text}</p>
+            {row.senderName ? (
+              <p className="tda-cue-meta"><b>{row.senderName}</b><time dateTime={new Date(row.timestamp).toISOString()}>{formatTime(row.timestamp)}</time></p>
+            ) : null}
+            {index === visible.length - 1 && waiting > 0 ? <span className="tda-cue-more">+{waiting} more</span> : null}
+            <i aria-hidden="true" className="tda-cue-drain" style={{ width: `${share * 100}%` }} />
+          </div>
+        );
+      })}
     </div>
   );
 }
@@ -182,9 +242,25 @@ export function DisplayFooter({ label, title, duration, elapsed, controls }: { l
 }
 
 /** Numeral size: 460 px for MM:SS, 380 px for H:MM:SS, smaller still when a message band is up. */
-export function numeralSize(text: string, band: boolean): string {
+export type NumeralContext = "live" | "countdown" | "late";
+
+/**
+ * Share of full size the numerals keep while chat cues or alerts are on screen
+ * (handoff, Dec 4): 93% with one row, 76% with two, 65% beside a stage message
+ * band, 87% before the show and 83% for Late by. 1 when no rows are shown.
+ */
+export function chatNumeralShare(chatRows: number, band: boolean, context: NumeralContext = "live"): number {
+  if (chatRows <= 0) return 1;
+  if (band) return 0.65;
+  if (context === "countdown") return 0.87;
+  if (context === "late") return 0.83;
+  return chatRows >= 2 ? 0.76 : 0.93;
+}
+
+export function numeralSize(text: string, band: boolean, chatRows = 0, context: NumeralContext = "live"): string {
   const long = text.replace(/[^0-9]/g, "").length > 4;
-  return u(band ? (long ? 320 : 380) : long ? 380 : 460);
+  if (chatRows <= 0) return u(band ? (long ? 320 : 380) : long ? 380 : 460);
+  return u((long ? 380 : 460) * chatNumeralShare(chatRows, band, context));
 }
 
 export function ProgressBar({ percent, color }: { percent: number; color: string }) {
@@ -192,7 +268,7 @@ export function ProgressBar({ percent, color }: { percent: number; color: string
 }
 
 /** Pre-show, standing by, late, complete, waiting and no show. */
-export function IdleMain({ phase, startLine, autoStart, band }: { phase: IdlePhase; startLine: ReactNode; autoStart: boolean; band: boolean }) {
+export function IdleMain({ phase, startLine, autoStart, band, chatRows = 0 }: { phase: IdlePhase; startLine: ReactNode; autoStart: boolean; band: boolean; chatRows?: number }) {
   if (phase.kind === "countdown" || phase.kind === "starting") {
     const remaining = phase.kind === "countdown" ? phase.remainingMs : 0;
     const step = phase.kind === "countdown" ? phase.step : "final";
@@ -202,7 +278,7 @@ export function IdleMain({ phase, startLine, autoStart, band }: { phase: IdlePha
     return (
       <main className="tda-main" key="countdown">
         <p className="tda-label">Starts in</p>
-        <p className="tda-num" style={{ fontSize: step === "far" ? u(band ? 300 : 380) : numeralSize(text, band), color }} aria-label={`Starts in ${text}`}>{text}</p>
+        <p className="tda-num" style={{ fontSize: step === "far" ? u(chatRows > 0 ? 380 * chatNumeralShare(chatRows, band, "countdown") : band ? 300 : 380) : numeralSize(text, band, chatRows, "countdown"), color }} aria-label={`Starts in ${text}`}>{text}</p>
         {draining ? <ProgressBar percent={finalMinuteFraction(remaining) * 100} color={color} /> : null}
         {startLine}
         {autoStart ? <p className="tda-auto"><Zap aria-hidden="true" style={{ width: "0.9em", height: "0.9em" }} />Starts automatically</p> : null}
@@ -214,7 +290,7 @@ export function IdleMain({ phase, startLine, autoStart, band }: { phase: IdlePha
     return (
       <main className="tda-main" key="late">
         <p className="tda-label">Late by</p>
-        <p className="tda-num" style={{ fontSize: numeralSize(text, band), color: DISPLAY_TOKENS.warn }}>{text}</p>
+        <p className="tda-num" style={{ fontSize: numeralSize(text, band, chatRows, "late"), color: DISPLAY_TOKENS.warn }}>{text}</p>
         {startLine}
       </main>
     );

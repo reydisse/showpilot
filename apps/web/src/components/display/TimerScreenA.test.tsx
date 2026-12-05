@@ -1,6 +1,6 @@
 import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
-import { IdleMain, idleBadge } from "./TimerScreenA";
+import { ChatEventBand, IdleMain, chatNumeralShare, idleBadge, numeralSize } from "./TimerScreenA";
 
 afterEach(cleanup);
 
@@ -29,5 +29,33 @@ describe("timer display idle screens", () => {
     expect(idleBadge({ kind: "late", lateMs: 20_000 })).toEqual({ label: "Late", tone: "warn" });
     expect(idleBadge({ kind: "complete" })).toEqual({ label: "Complete", tone: "neutral" });
     expect(idleBadge({ kind: "no-show" })).toBeNull();
+  });
+});
+
+describe("chat cues and alerts on the operator screen", () => {
+  it("gives the rows room: 93% with one row, 76% with two, 65% beside a stage message, 87% before the show, 83% for Late by", () => {
+    expect(chatNumeralShare(0, false)).toBe(1);
+    expect(chatNumeralShare(1, false)).toBe(0.93);
+    expect(chatNumeralShare(2, false)).toBe(0.76);
+    expect(chatNumeralShare(1, true)).toBe(0.65);
+    expect(chatNumeralShare(2, false, "countdown")).toBe(0.87);
+    expect(chatNumeralShare(1, false, "late")).toBe(0.83);
+    // Without rows the numerals keep today's sizes exactly.
+    expect(numeralSize("12:34", false)).toBe(numeralSize("12:34", false, 0));
+    expect(numeralSize("12:34", true)).toBe(numeralSize("12:34", true, 0));
+  });
+
+  it("draws two rows, alerts first, with +N more, and dims while reconnecting", () => {
+    const row = (id: string, kind: "alert" | "cue", timestamp: number) => ({ id, kind, text: `${kind} ${id}`, senderName: "Jordan Lee", timestamp, remainingMs: 10_000 });
+    const { container, rerender } = render(<ChatEventBand rows={[row("1", "cue", 1), row("2", "alert", 2), row("3", "cue", 3), row("4", "cue", 4)]} connected formatTime={() => "10:41 AM"} />);
+    const texts = [...container.querySelectorAll(".tda-cue-text")].map((node) => node.textContent);
+    expect(texts).toEqual(["alert 2", "cue 4"]);
+    expect(screen.getByText("+2 more")).toBeTruthy();
+    expect(screen.getByRole("alert").textContent).toContain("alert 2");
+    expect(container.querySelector(".tda-band-dim")).toBeNull();
+    rerender(<ChatEventBand rows={[row("1", "cue", 1)]} connected={false} formatTime={() => "10:41 AM"} />);
+    expect(container.querySelector(".tda-band-dim")).not.toBeNull();
+    rerender(<ChatEventBand rows={[]} connected formatTime={() => "10:41 AM"} />);
+    expect(container.querySelector(".tda-band")).toBeNull();
   });
 });

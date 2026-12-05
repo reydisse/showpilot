@@ -10,6 +10,8 @@ import handler from "@tanstack/react-start/server-entry";
 import { withDatabaseRequest } from "./lib/request-database.server";
 import { authenticateBridgeRequest, migrateLegacyBridgeInstallation } from "./lib/bridge-credentials.server";
 import { authenticateDisplayRequest } from "./lib/display-access.server";
+import { OPERATOR_DISPLAY_SETTING_KEYS, operatorDisplayBlocks, operatorDisplayChatKinds } from "./lib/operator-display-blocks";
+import { readRoutedSettingRows } from "./lib/settings-read.server";
 import { getAuth } from "./lib/auth";
 import { AccessCheckUnavailableError, accessCheckUnavailableResponse } from "./lib/access-check-errors.server";
 import { relayUpgradeCache } from "./lib/relay-upgrade-cache.server";
@@ -506,9 +508,32 @@ const appServer = {
     const chatMatch = url.pathname.match(/^\/api\/chat\/([^/]+)\/(.+)$/);
     if (chatMatch) {
       const [, slugOrId, subpath] = chatMatch;
-      if (!["ws", "send", "history", "unread", "upload", "cancel-upload"].includes(subpath)) return new Response("Not found", { status: 404 });
+      if (!["ws", "send", "history", "unread", "upload", "cancel-upload", "display-ws"].includes(subpath)) return new Response("Not found", { status: 404 });
       const orgId = await resolveOrgId(slugOrId, e.DB, request);
       if (!orgId) return new Response("Organization not found", { status: 404 });
+      if (subpath === "display-ws") {
+        // Operator screens receive chat cues and alerts only: a member display pass,
+        // never a kiosk (stage) token, and only the kinds admins left on.
+        if (request.method !== "GET") return new Response("Method not allowed", { status: 405 });
+        const authority = await authenticateDisplayRequest(e.DB, request, orgId, "timer", e.KIOSK_SECRET);
+        if (!authority) return new Response("Display pass required", { status: 401, headers: { "Cache-Control": "no-store" } });
+        if (authority.kind !== "member") return new Response("Stage screens do not receive chat", { status: 403 });
+        if (!e.BETTER_AUTH_SECRET) return new Response("Chat authority is not configured", { status: 503 });
+        const rows = await readRoutedSettingRows(e.DB, orgId, OPERATOR_DISPLAY_SETTING_KEYS);
+        const kinds = operatorDisplayChatKinds(operatorDisplayBlocks(Object.fromEntries(rows.map(row => [row.key, row.value]))));
+        if (kinds.length === 0) return new Response("Chat is off for operator screens", { status: 403 });
+        const stub = e.CHAT_RELAY.get(e.CHAT_RELAY.idFromName(chatRelayKey(orgId, "production")));
+        const doUrl = new URL("https://chat.internal/internal/display-ws");
+        doUrl.searchParams.set("orgId", orgId);
+        doUrl.searchParams.set("room", "production");
+        doUrl.searchParams.set("displayExpiresAt", String(authority.expiresAt));
+        doUrl.searchParams.set("kinds", kinds.join(","));
+        const headers = new Headers(request.headers);
+        headers.delete("cookie");
+        headers.delete("authorization");
+        headers.set("x-showpilot-internal-secret", e.BETTER_AUTH_SECRET);
+        return stub.fetch(new Request(doUrl, { method: "GET", headers }));
+      }
       const access = await getRelayAccess(request, orgId, e.DB);
       const guestToken = url.searchParams.get("guestToken");
       const guestPass = guestToken && e.KIOSK_SECRET ? await verifyCrewChatPass(guestToken, e.KIOSK_SECRET, e.DB) : null;

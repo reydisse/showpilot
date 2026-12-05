@@ -130,3 +130,46 @@ describe("public display Worker boundary", () => {
     expect(Object.fromEntries(new URL(forwarded.url).searchParams)).toEqual({ orgId: "org-1", showId: "show-1", serviceDate: "2026-11-05", access: "write", authUserId: "real-operator", authSessionId: "real-session" });
   });
 });
+
+describe("operator screen chat cues and alerts", () => {
+  const settings: Array<{ key: string; value: string }> = [];
+  let kioskRow: Record<string, unknown> | null = null;
+  const chatBindings = {
+    ...bindings,
+    DB: { prepare: (sql: string) => ({ bind: () => ({
+      first: async () => sql.includes("FROM organization") ? { id: "org-1" } : sql.includes("FROM kiosk_token") ? kioskRow : null,
+      all: async () => ({ results: sql.includes("app_setting") ? settings : [] }),
+      run: async () => ({ success: true, meta: { changes: 0 } }),
+    }) }) },
+  };
+  const open = (cookie?: string) => server.fetch(new Request("https://app.example/api/chat/org-1/display-ws?kinds=text&displayExpiresAt=9999999999999&room=planning", {
+    headers: { Upgrade: "websocket", ...(cookie ? { cookie } : {}) },
+  }), chatBindings, {});
+  beforeEach(() => { settings.length = 0; kioskRow = null; });
+
+  it("forwards an operator pass to the production room with its own expiry and only enabled kinds", async () => {
+    const pass = await issueDisplayPass("org-1", "timer", bindings.KIOSK_SECRET);
+    settings.push({ key: "operator-display-chat-cues", value: "false" });
+    expect((await open(`${displayCookieName("org-1", "timer")}=${pass.token}`)).status).toBe(200);
+    const forwarded: Request = mocks.relay.mock.calls[0][0];
+    const url = new URL(forwarded.url);
+    expect(url.pathname).toBe("/internal/display-ws");
+    expect(url.searchParams.get("room")).toBe("production");
+    expect(url.searchParams.get("kinds")).toBe("alert");
+    expect(url.searchParams.get("displayExpiresAt")).toBe(String(pass.authority.expiresAt));
+    expect(forwarded.headers.get("x-showpilot-internal-secret")).toBe(bindings.BETTER_AUTH_SECRET);
+    expect(forwarded.headers.get("cookie")).toBeNull();
+  });
+
+  it("refuses no pass, a kiosk (stage) token, and operator screens with both chat blocks off", async () => {
+    expect((await open()).status).toBe(401);
+    const { signToken } = await import("../kiosk-token");
+    const kiosk = await signToken({ orgId: "org-1", orgSlug: "org-1", view: "timer", iat: Math.floor(Date.now() / 1000) }, bindings.KIOSK_SECRET);
+    kioskRow = { id: "kiosk-1", orgId: "org-1", view: "timer", expiresAt: null, revokedAt: null };
+    expect((await open(`${displayCookieName("org-1", "timer")}=${kiosk}`)).status).toBe(403);
+    const pass = await issueDisplayPass("org-1", "timer", bindings.KIOSK_SECRET);
+    settings.push({ key: "operator-display-chat-alerts", value: "false" }, { key: "operator-display-chat-cues", value: "false" });
+    expect((await open(`${displayCookieName("org-1", "timer")}=${pass.token}`)).status).toBe(403);
+    expect(mocks.relay).not.toHaveBeenCalled();
+  });
+});
