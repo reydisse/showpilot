@@ -3,6 +3,9 @@ import { Maximize2, Minimize2, Radio, TriangleAlert, WifiOff, Zap } from "lucide
 import { CalmDots } from "@/components/display/DisplayAccessGate";
 import { finalMinuteFraction, formatCountdown, formatLate, type IdlePhase } from "@/lib/display-countdown";
 import { DISPLAY_CHAT_HOLD_MS, visibleDisplayChatRows, type DisplayChatRow } from "@/lib/display-chat-events";
+import { useTimecodePresentation } from "@/hooks/useTimecodePresentation";
+import { timecodeBlockView, type TimecodeBlockView, type TimecodeTone } from "@/lib/timecode-block";
+import type { TimecodePresentationSample } from "@/lib/timecode-presentation";
 
 // Design A timer display. Sizes are specified on a 1920 × 1080 screen and
 // scale with the narrow side; small text has a floor so portrait and tablet
@@ -72,6 +75,15 @@ export const TIMER_SCREEN_CSS = `
     border: 1px solid rgba(255,255,255,0.14); background: transparent; color: ${DISPLAY_TOKENS.ink3}; cursor: pointer; }
   .tda-fs:hover, .tda-fs:focus-visible { color: ${DISPLAY_TOKENS.ink}; outline: none; border-color: rgba(255,255,255,0.3); }
   @media (max-width: 1023px) { .tda-fs { width: 44px; height: 44px; } }
+  .tda-tc { display: flex; align-items: center; gap: ${uf(14, 8)}; }
+  .tda-tc-rule { padding-right: ${uf(24, 10)}; border-right: 2px solid ${DISPLAY_TOKENS.line}; }
+  .tda-tc-op { display: flex; flex-direction: column; align-items: flex-end; gap: ${u(2)}; }
+  .tda-tc-line { display: inline-flex; align-items: center; gap: ${uf(8, 5)}; font-size: ${uf(20, 12)}; font-weight: 650; letter-spacing: 0.1em; text-transform: uppercase; white-space: nowrap; }
+  .tda-tc-dot { width: ${uf(10, 6)}; height: ${uf(10, 6)}; border-radius: 999px; background: currentColor; }
+  .tda-tc-digits { font-size: ${uf(44, 22)}; font-weight: 500; letter-spacing: -0.01em; white-space: nowrap; }
+  .tda-tc-tag { font-size: ${uf(20, 12)}; font-weight: 650; letter-spacing: 0.1em; color: ${DISPLAY_TOKENS.ink3}; }
+  .tda-tc-stage { font-size: ${uf(40, 20)}; font-weight: 500; white-space: nowrap; }
+  .tda-tc-held { display: inline-flex; align-items: center; gap: ${uf(6, 4)}; font-size: ${uf(20, 12)}; font-weight: 700; letter-spacing: 0.1em; text-transform: uppercase; color: ${DISPLAY_TOKENS.warn}; }
   .tda-band { display: flex; flex-direction: column; flex-shrink: 0; margin-top: ${u(3)}; transition: opacity 0.3s ease; }
   .tda-band-dim { opacity: 0.6; }
   .tda-cue { animation: tda-cue-in 0.3s ease-out; position: relative; display: flex; align-items: center; gap: ${uf(36, 12)}; padding: ${uf(26, 10)} ${uf(96, 20)};
@@ -212,6 +224,47 @@ export function ChatEventBand({ rows, connected, formatTime }: { rows: DisplayCh
           </div>
         );
       })}
+    </div>
+  );
+}
+
+const TC_TONE: Record<TimecodeTone, string> = { ink: DISPLAY_TOKENS.ink, ink2: DISPLAY_TOKENS.ink2, ink3: DISPLAY_TOKENS.ink3 };
+
+/**
+ * Header timecode block, left of the clock. Operator: source and state line above the
+ * digits (optional). Stage: "TC" and the digits, plus "Held" on a fault. Draws nothing
+ * when the show has no timecode or the clock is idle, so the header closes up.
+ */
+export function TimecodeBlock({ sample, connected, audience, sourceLine, rule, preview }: {
+  sample: TimecodePresentationSample | null; connected: boolean; audience: "operator" | "stage"; sourceLine: boolean; rule: boolean;
+  /** Settings previews: a fixed state and value instead of a running clock. */
+  preview?: { view: TimecodeBlockView; display: string };
+}) {
+  const presentation = useTimecodePresentation(preview ? null : sample, connected);
+  const view = preview ? preview.view : timecodeBlockView(sample, { connected, stale: presentation.stale });
+  if (!view) return null;
+  const digits = view.dashes ? "--:--:--:--" : preview ? preview.display : presentation.display;
+  const toneColor = { ok: DISPLAY_TOKENS.ok, neutral: DISPLAY_TOKENS.ink3, warn: DISPLAY_TOKENS.warn }[view.lineTone];
+  if (audience === "operator") {
+    return (
+      <div className={`tda-tc tda-tc-op${rule ? " tda-tc-rule" : ""}`} data-timecode-block="operator">
+        {sourceLine ? (
+          <span className="tda-tc-line" style={{ color: view.lineTone === "neutral" ? DISPLAY_TOKENS.ink2 : toneColor }}>
+            {view.lineTone === "warn" ? <TriangleAlert aria-hidden="true" style={{ width: "1em", height: "1em" }} /> : <span aria-hidden="true" className="tda-tc-dot" style={{ color: toneColor }} />}
+            {view.line}
+          </span>
+        ) : null}
+        <span className="tda-tc-digits" style={{ color: TC_TONE[view.digitsTone] }} aria-label={`Timecode ${digits}${sourceLine ? "" : view.lineTone === "warn" ? ", held" : ""}`}>{digits}</span>
+      </div>
+    );
+  }
+  // Stage digits sit in ink-2 like the stage clock; faults dim them further.
+  const stageTone = view.digitsTone === "ink" ? "ink2" : view.digitsTone;
+  return (
+    <div className={`tda-tc${rule ? " tda-tc-rule" : ""}`} data-timecode-block="stage">
+      <span className="tda-tc-tag" aria-hidden="true">TC</span>
+      <span className="tda-tc-stage" style={{ color: TC_TONE[stageTone] }} aria-label={`Timecode ${digits}`}>{digits}</span>
+      {view.stageHeld ? <span className="tda-tc-held" role="status"><TriangleAlert aria-hidden="true" style={{ width: "1em", height: "1em" }} />Held</span> : null}
     </div>
   );
 }

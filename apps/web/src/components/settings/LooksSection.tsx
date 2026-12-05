@@ -342,12 +342,12 @@ function LookEditor({ look, canEdit, error, onBack, onApply, onDuplicate }: {
           <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
             <h2 className="text-[13px] font-semibold text-board-text">Preview</h2>
             <div role="tablist" aria-label="Preview state" className="inline-flex rounded-lg border border-[var(--sa-border-strong)] p-0.5">
-              {(["live", "pre-show"] as const).map((state) => (
-                <button key={state} type="button" role="tab" aria-selected={preview === state} onClick={() => setPreview(state)} className={`h-7 rounded-md px-3 text-[13px] max-lg:h-11 ${preview === state ? "bg-[var(--sa-surface-3)] text-board-text" : "text-[var(--sa-ink-2)]"}`}>{state === "live" ? "Live" : "Pre-show"}</button>
+              {(["live", "pre-show", ...(draft.blocks.timecode ? ["no-signal" as const] : [])] as const).map((state) => (
+                <button key={state} type="button" role="tab" aria-selected={preview === state} onClick={() => setPreview(state)} className={`h-7 rounded-md px-3 text-[13px] max-lg:h-11 ${preview === state ? "bg-[var(--sa-surface-3)] text-board-text" : "text-[var(--sa-ink-2)]"}`}>{state === "live" ? "Live" : state === "pre-show" ? "Pre-show" : "No signal"}</button>
               ))}
             </div>
           </div>
-          <LookPreview look={draft} state={preview} />
+          <LookPreview look={draft} state={preview === "no-signal" && !draft.blocks.timecode ? "live" : preview} />
           <p className="mt-2 text-xs text-[var(--sa-ink-2)]">Example data. The preview draws the real screen at 1920 × 1080 with a sample show and cue. It does not touch any live screen.</p>
         </div>
       </div>

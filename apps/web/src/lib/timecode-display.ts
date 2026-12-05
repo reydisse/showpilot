@@ -10,6 +10,7 @@ export function projectTimecodeDisplayState(
   return {
     ...(state.showId ? { showId: state.showId, serviceDate: state.serviceDate } : {}),
     display: state.display,
+    sourceKind: state.source,
     format: state.format,
     totalFrames: state.totalFrames,
     running: state.running,

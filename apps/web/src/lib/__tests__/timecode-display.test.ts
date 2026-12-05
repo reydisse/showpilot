@@ -21,6 +21,8 @@ describe("public timecode display projection", () => {
 
     expect(result).toEqual({
       display: "01:02:03:04",
+      // The kind of source (MTC, LTC, network, internal) for the display's timecode block.
+      sourceKind: state.source,
       running: true,
       serverTime: 500,
       format: state.format,
