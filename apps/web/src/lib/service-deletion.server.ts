@@ -24,9 +24,6 @@ const operationSchema = z.object({
   stage: z.enum(["preparing", "purging", "deleted"]),
 });
 type Operation = z.infer<typeof operationSchema>;
-const stopped = `r.status NOT IN ('live','running','paused') AND NOT EXISTS(
-  SELECT 1 FROM app_setting timer WHERE timer.orgId=r.orgId AND timer.key IN ('rundown-timer:'||r.id,'rundown-timer:'||r.serviceDate)
-  AND CASE WHEN json_valid(timer.value) THEN COALESCE(json_extract(timer.value,'$.playback'),'unknown')<>'stop' ELSE 1 END)`;
 const readOperation = async (db: Database, orgId: string, showId: string) => {
   const row = await db
     .prepare(
@@ -121,7 +118,7 @@ export async function deleteServiceForOrg(
         .prepare(
           `INSERT INTO show_deletion(orgId,showId,serviceDate,nonce,stage,actorId,createdAt)
         SELECT r.orgId,r.id,r.serviceDate,?,'preparing',?,? FROM rundown r
-        WHERE r.orgId=? AND r.id=? AND r.serviceDate=? AND r.updatedAt=? AND ${stopped} AND ${access.guard}
+        WHERE r.orgId=? AND r.id=? AND r.serviceDate=? AND r.updatedAt=? AND ${access.guard}
         ON CONFLICT(orgId,showId) DO NOTHING`,
         )
         .bind(
@@ -157,11 +154,11 @@ export async function deleteServiceForOrg(
       );
       const available = await db
         .prepare(
-          `SELECT 1 FROM rundown r WHERE r.orgId=? AND r.id=? AND ${stopped}`,
+          `SELECT 1 FROM rundown r WHERE r.orgId=? AND r.id=?`,
         )
         .bind(data.orgId, data.showId)
         .first();
-      if (!available) throw new ShowDeletionBlockedError();
+      if (!available) throw new ShowDeletionRejectedError("Show not found");
       throw new ShowDeletionRejectedError(
         "This show changed. Refresh and confirm deletion again.",
       );

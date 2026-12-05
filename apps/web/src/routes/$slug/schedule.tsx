@@ -684,7 +684,7 @@ function SchedulePage() {
           deletion={deletions.work[selected.id]}
           onDelete={() => deletions.confirmDeletion({ showId: selected.id, name: selected.name, expectedUpdatedAt: new Date(selected.updatedAt).toISOString() }, () => confirm({
             title: "Delete this show?",
-            description: `Delete ${selected.name || "this show"} and its rundown, crew assignments, notes, checklist and incidents? This cannot be undone.`,
+            description: `This show may be live; deleting it ends its live session. Delete ${selected.name || "this show"} and its rundown, crew assignments, notes, checklist and incidents? This cannot be undone.`,
             confirmLabel: "Delete show", variant: "danger",
           }))}
         />
