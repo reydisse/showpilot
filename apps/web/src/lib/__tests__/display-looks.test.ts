@@ -25,7 +25,7 @@ const doc: DisplayLooksDoc = { looks: [foh, stageTc], defaults: { operator: "loo
 
 describe("built-in looks", () => {
   it("operator equals today's screen; stage adds the show title and owners and never shows operator-only blocks", () => {
-    expect(Object.entries(BUILTIN_LOOKS.operator.blocks).filter(([, on]) => !on).map(([id]) => id)).toEqual(["timecode", "item-owner", "preshow-title"]);
+    expect(Object.entries(BUILTIN_LOOKS.operator.blocks).filter(([, on]) => !on).map(([id]) => id)).toEqual(["timecode", "item-owner", "show-end", "preshow-title"]);
     expect(Object.entries(BUILTIN_LOOKS.stage.blocks).filter(([, on]) => on).map(([id]) => id)).toEqual(["clock", "item-title", "item-owner", "progress", "next", "preshow-title"]);
     expect(describeLook(BUILTIN_LOOKS.stage)).toBe("Show title · clock · timer · owners · Next · stage and priority messages");
     expect(describeLook(foh)).toBe("Operator, plus timecode");
@@ -63,6 +63,30 @@ describe("built-in looks", () => {
     expect(lookShowsOwners(normalizeLook({ ...host, blocks: { ...host.blocks, "item-owner": false, next: false } }))).toBe(false);
     const roundTrip = readDisplayLooks(serializeDisplayLooks({ looks: [quiet, host], defaults: { operator: "operator", stage: "stage" } }));
     expect(roundTrip.looks).toEqual([quiet, host]);
+  });
+
+  it("keep today's Next, clock and timer: one item, seconds, the org's format, standard size, no show end", () => {
+    for (const look of [BUILTIN_LOOKS.operator, BUILTIN_LOOKS.stage]) {
+      expect(look).toMatchObject({ nextCount: 1, clockSeconds: true, clockFormat: "org", timerSize: "standard" });
+      expect(look.blocks["show-end"]).toBe(false);
+    }
+  });
+
+  it("reads looks saved before the Next, clock and timer options existed as today's screens", () => {
+    const { nextCount: _a, clockSeconds: _b, clockFormat: _c, timerSize: _d, ...old } = duplicateLook(BUILTIN_LOOKS.operator, "look-older", "Older");
+    const doc = readDisplayLooks(JSON.stringify({ looks: [old], defaults: { operator: "operator", stage: "stage" } }));
+    expect(doc.looks[0]).toMatchObject({ nextCount: 1, clockSeconds: true, clockFormat: "org", timerSize: "standard", blocks: { "show-end": false } });
+  });
+
+  it("lets a look list up to three items, set the clock and use a large timer, and says so", () => {
+    const far = normalizeLook({
+      ...duplicateLook(BUILTIN_LOOKS.stage, "look-far", "Back wall"),
+      nextCount: 3, clockSeconds: false, clockFormat: "24hr", timerSize: "large",
+      blocks: { ...BUILTIN_LOOKS.stage.blocks, "show-end": true },
+    });
+    expect(describeLook(far)).toBe("Stage, plus show end, 3 items on Next, clock without seconds, 24-hour clock and large timer");
+    expect(readDisplayLooks(serializeDisplayLooks({ looks: [far], defaults: { operator: "operator", stage: "stage" } })).looks[0]).toEqual(far);
+    expect(() => serializeDisplayLooks({ looks: [{ ...far, nextCount: 4 as 3 }], defaults: { operator: "operator", stage: "stage" } })).toThrow();
   });
 
   it("cannot be changed: duplicate to change", () => {

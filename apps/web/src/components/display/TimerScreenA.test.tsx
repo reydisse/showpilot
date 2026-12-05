@@ -107,3 +107,17 @@ describe("look options: show title, owners", () => {
     expect(right.firstElementChild?.textContent).toBe("Pastor Mike");
   });
 });
+
+describe("Next with several items", () => {
+  it("lists later items under Next on one title edge, each with its time and owner", () => {
+    const { container } = render(<DisplayFooter label="Next" title="Welcome" owner="Pastor Mike" duration="3:00" later={[{ title: "Message", duration: "25:00", owner: "Pastor John" }, { title: "Response Song", duration: "4:00" }]} />);
+    const rows = [...container.querySelectorAll(".tda-foot-row")];
+    expect(rows.map((row) => row.textContent)).toEqual(["NextWelcome3:00Pastor Mike", "NextMessage25:00Pastor John", "NextResponse Song4:00"]);
+    expect(rows[1].querySelector(".tda-foot-label")?.getAttribute("aria-hidden")).toBe("true");
+  });
+
+  it("draws one row, as today, without later items", () => {
+    const { container } = render(<DisplayFooter label="Next" title="Welcome" duration="3:00" />);
+    expect(container.querySelector(".tda-foot-list")).toBeNull();
+  });
+});
