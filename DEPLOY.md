@@ -3090,7 +3090,9 @@ GET https://showpilot.tech/api/health   → 200 {"status":"ok","commit":"<git sh
 ```
 
 It is dependency-free (no DB/auth), so it reflects Worker liveness; `commit`
-is the deployed git SHA (`VITE_COMMIT_SHA` from deploy.yml; `"dev"` locally).
+is the deployed git SHA. Production builds stamp `VITE_COMMIT_SHA` when deploy
+sets it, otherwise `WORKERS_CI_COMMIT_SHA` or the checked-out commit. Local
+dev stays `"dev"`.
 
 One-time setup with UptimeRobot (or Better Stack — equivalent steps):
 
