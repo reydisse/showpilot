@@ -40,8 +40,8 @@ interface Picker { mode: DisplayLinkMode; looks: DisplayLook[]; defaultId: strin
 
 async function loadLooks(orgSlug: string): Promise<DisplayLooksDoc | null> {
   try {
-    const { getDisplaySettingsBySlug } = await import("@/lib/settings");
-    return (await getDisplaySettingsBySlug({ data: { orgSlug } })).looks ?? null;
+    const { getDisplayLooksBySlug } = await import("@/lib/display-looks-read");
+    return await getDisplayLooksBySlug({ data: { orgSlug } });
   } catch {
     return null; // Without the list, the link has no look and uses the org default.
   }

@@ -7,7 +7,7 @@ import { BUILTIN_LOOKS, EMPTY_LOOKS_DOC, duplicateLook } from "@/lib/display-loo
 
 const api = vi.hoisted(() => ({ create: vi.fn(), settings: vi.fn() }));
 vi.mock("@/lib/display-access", () => ({ createDisplayLink: api.create }));
-vi.mock("@/lib/settings", () => ({ getDisplaySettingsBySlug: api.settings }));
+vi.mock("@/lib/display-looks-read", () => ({ getDisplayLooksBySlug: api.settings }));
 
 function Harness() {
   const links = useDisplayLinkMenu("venue");
@@ -25,7 +25,7 @@ const writeText = vi.fn();
 beforeEach(() => {
   api.create.mockResolvedValue({ path: "/timer/venue?displayPass=pass-token", expiresAt: Date.parse("2026-11-29T22:42:00Z") });
   writeText.mockResolvedValue(undefined);
-  api.settings.mockResolvedValue({ looks: EMPTY_LOOKS_DOC });
+  api.settings.mockResolvedValue(EMPTY_LOOKS_DOC);
   Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText } });
 });
 afterEach(() => { cleanup(); vi.resetAllMocks(); });
@@ -72,7 +72,7 @@ it("shows the created link selected when the browser blocks the copy", async () 
 
 it("opens the look picker with the default preselected when the org has more than one look for the mode", async () => {
   const foh = duplicateLook(BUILTIN_LOOKS.operator, "look-foh", "FOH booth");
-  api.settings.mockResolvedValue({ looks: { looks: [foh], defaults: { operator: "operator", stage: "stage" } } });
+  api.settings.mockResolvedValue({ looks: [foh], defaults: { operator: "operator", stage: "stage" } });
   await choose(/Copy operator link/);
   const dialog = screen.getByRole("dialog");
   expect(dialog.textContent).toContain("Copy operator link");
