@@ -126,7 +126,11 @@ export function formatServiceDate(serviceDate?: string | null): string {
  * 3. A member pass is operator unless the address lowers it with view=stage.
  *    view=minimal retired into stage. Unknown view values fall back to the pass.
  */
-export function displayMode(input: { audience: DisplayAudience; view: string | null; clean: boolean }): DisplayAudience {
-  if (input.audience === "stage" || input.clean) return "stage";
-  return input.view === "stage" || input.view === "minimal" ? "stage" : "operator";
+export function displayMode(input: { audience: DisplayAudience; view: string | null; clean: boolean; lookAudience?: DisplayAudience | null }): DisplayAudience {
+  if (input.audience === "stage") return "stage";
+  if (input.view === "stage" || input.view === "minimal") return "stage";
+  // 4. A member pass carrying a look follows the look's audience. A Desktop output
+  //    (output=clean) can show an operator look; without a look it stays stage.
+  if (input.lookAudience) return input.lookAudience;
+  return input.clean ? "stage" : "operator";
 }

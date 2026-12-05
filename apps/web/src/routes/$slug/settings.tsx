@@ -19,6 +19,7 @@ import { createFileRoute, useRouter, useBlocker } from "@tanstack/react-router";
 import { PageSkeleton } from "@/components/ui/Skeleton";
 import { ShowReportExport } from "@/components/settings/ShowReportExport";
 import { LooksSection } from "@/components/settings/LooksSection";
+import { ScreensSection } from "@/components/settings/ScreensSection";
 import { DISPLAY_LOOKS_KEY, serializeDisplayLooks } from "@/lib/display-looks";
 import { createContext, useContext, useState, useCallback } from "react";
 import { AutosaveStatus, ChipA, Field, Panel, SettingRow, SettingsHeader, TabsA, ToggleA, buttonA, inputA, linkA, primaryA, readOnlyA } from "@/components/settings/settings-a";
@@ -28,6 +29,7 @@ import {
   Puzzle,
   SlidersHorizontal,
   PanelsTopLeft,
+  MonitorSpeaker,
   Type,
   Bell,
   Webhook,
@@ -147,6 +149,7 @@ type SectionId =
   | "integrations"
   | "production"
   | "looks"
+  | "screens"
   | "lowerthirds"
   | "kiosk"
   | "companion"
@@ -165,6 +168,7 @@ function parseSectionId(value: unknown): SectionId | undefined {
     case "integrations":
     case "production":
     case "looks":
+    case "screens":
     case "lowerthirds":
     case "kiosk":
     case "companion":
@@ -197,6 +201,7 @@ const NAV_ITEMS: NavItem[] = [
   { id: "billing", label: "Billing", icon: CreditCard, group: "Organization" },
   { id: "production", label: "Production Defaults", icon: SlidersHorizontal, group: "Production" },
   { id: "looks", label: "Looks", icon: PanelsTopLeft, group: "Production" },
+  { id: "screens", label: "Screens", icon: MonitorSpeaker, group: "Production" },
   { id: "lowerthirds", label: "Lower Thirds", icon: Type, group: "Production" },
   { id: "kiosk", label: "Kiosk Displays", icon: Tv, group: "Production" },
   { id: "integrations", label: "Integrations", icon: Puzzle, group: "Connections" },
@@ -276,6 +281,8 @@ function OrganizationSettingsPage({
     if (item.id === "integrations") return canViewIntegrations;
     if (item.id === "production") return canViewProduction;
     if (item.id === "looks") return canViewProduction;
+    // Screens assign looks to hardware on this computer: Device access edits; Looks editors see it read-only.
+    if (item.id === "screens") return hasPermission(role, "devices:access") || canViewProduction;
     if (item.id === "lowerthirds") return canViewLowerThirds;
     if (item.id === "kiosk") return canManageMembers;
     if (item.id === "companion") return hasPermission(role, "settings:api_keys");
@@ -432,6 +439,7 @@ function OrganizationSettingsPage({
                 }}
               />
             )}
+            {resolvedSection === "screens" && <ScreensSection slug={slug} canEdit={hasPermission(role, "devices:access")} />}
             {resolvedSection === "lowerthirds" && <LowerThirdsSection {...sectionProps} />}
             {resolvedSection === "kiosk" && <KioskSection orgId={orgId} slug={slug} userId={user.id} members={members} />}
             {resolvedSection === "companion" && <CompanionSection orgId={orgId} slug={slug} />}
