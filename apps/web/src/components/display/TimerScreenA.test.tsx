@@ -1,6 +1,6 @@
 import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
-import { ChatEventBand, IdleMain, TimecodeBlock, chatNumeralShare, idleBadge, numeralSize } from "./TimerScreenA";
+import { ChatEventBand, DisplayFooter, IdleMain, ItemTitle, TimecodeBlock, chatNumeralShare, idleBadge, numeralSize } from "./TimerScreenA";
 
 afterEach(cleanup);
 
@@ -75,5 +75,35 @@ describe("timecode block", () => {
   it("draws nothing for a show without timecode", () => {
     const { container } = render(<TimecodeBlock sample={null} connected audience="operator" sourceLine rule />);
     expect(container.innerHTML).toBe("");
+  });
+});
+
+describe("look options: show title, owners", () => {
+  it("puts the show title above the countdown, Late by and Standing by, and leaves it off when not asked", () => {
+    const { unmount } = render(<IdleMain phase={{ kind: "countdown", remainingMs: 600_000, step: "hour" }} startLine={null} autoStart={false} band={false} title="Traditional Service" />);
+    const main = screen.getByRole("main");
+    expect(main.firstElementChild?.textContent).toBe("Traditional Service");
+    unmount();
+    render(<IdleMain phase={{ kind: "standing-by" }} startLine={null} autoStart={false} band={false} title="Traditional Service" />);
+    expect(screen.getByText("Traditional Service")).toBeTruthy();
+    cleanup();
+    render(<IdleMain phase={{ kind: "countdown", remainingMs: 600_000, step: "hour" }} startLine={null} autoStart={false} band={false} />);
+    expect(screen.queryByText("Traditional Service")).toBeNull();
+  });
+
+  it("puts the owner on a line under the title, and the plain title when there is no owner", () => {
+    const { container, unmount } = render(<ItemTitle title="Praise and Worship" owner="Worship Team" />);
+    expect([...container.querySelector(".tda-title-block")!.children].map((node) => node.textContent)).toEqual(["Praise and Worship", "Worship Team"]);
+    unmount();
+    const plain = render(<ItemTitle title="Praise and Worship" />);
+    expect(plain.container.innerHTML).toBe('<p class="tda-title">Praise and Worship</p>');
+  });
+
+  it("keeps the next item and its bold time together, with the owner at the right end of the footer", () => {
+    const { container } = render(<DisplayFooter label="First up" title="Welcome" owner="Pastor Mike" duration="3:00" />);
+    const [left, right] = [...container.querySelector("footer")!.children];
+    expect(left.textContent).toBe("First upWelcome3:00");
+    expect(screen.getByText("3:00").className).toContain("tda-foot-time");
+    expect(right.firstElementChild?.textContent).toBe("Pastor Mike");
   });
 });

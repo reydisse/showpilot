@@ -6,6 +6,7 @@ import {
   deleteLook,
   describeLook,
   duplicateLook,
+  lookShowsOwners,
   lookChatKinds,
   looksFor,
   normalizeLook,
@@ -23,12 +24,45 @@ stageTc.blocks.timecode = true;
 const doc: DisplayLooksDoc = { looks: [foh, stageTc], defaults: { operator: "look-foh", stage: "stage" } };
 
 describe("built-in looks", () => {
-  it("equal today's screens: operator shows everything but timecode; stage never shows operator-only blocks", () => {
-    expect(Object.entries(BUILTIN_LOOKS.operator.blocks).filter(([, on]) => !on).map(([id]) => id)).toEqual(["timecode"]);
-    expect(Object.entries(BUILTIN_LOOKS.stage.blocks).filter(([, on]) => on).map(([id]) => id)).toEqual(["clock", "item-title", "progress", "next"]);
-    expect(describeLook(BUILTIN_LOOKS.stage)).toBe("Clock · timer · Next · stage and priority messages");
+  it("operator equals today's screen; stage adds the show title and owners and never shows operator-only blocks", () => {
+    expect(Object.entries(BUILTIN_LOOKS.operator.blocks).filter(([, on]) => !on).map(([id]) => id)).toEqual(["timecode", "item-owner", "preshow-title"]);
+    expect(Object.entries(BUILTIN_LOOKS.stage.blocks).filter(([, on]) => on).map(([id]) => id)).toEqual(["clock", "item-title", "item-owner", "progress", "next", "preshow-title"]);
+    expect(describeLook(BUILTIN_LOOKS.stage)).toBe("Show title · clock · timer · owners · Next · stage and priority messages");
     expect(describeLook(foh)).toBe("Operator, plus timecode");
     expect(describeLook(normalizeLook({ ...foh, blocks: { ...foh.blocks, "chat-cues": false, elapsed: false } }))).toBe("Operator, plus timecode, without cues and elapsed");
+  });
+
+  it("every stage screen names owners and shows the show title (Rey, Dec 5); operator screens do not change", () => {
+    expect(BUILTIN_LOOKS.stage).toMatchObject({ nextOwner: true, blocks: { "item-owner": true, "preshow-title": true } });
+    expect(lookShowsOwners(BUILTIN_LOOKS.stage)).toBe(true);
+    expect(BUILTIN_LOOKS.operator).toMatchObject({ nextOwner: false, blocks: { "item-owner": false, "preshow-title": false } });
+    expect(lookShowsOwners(BUILTIN_LOOKS.operator)).toBe(false);
+  });
+
+  it("reads looks saved before the new options existed as their built-in does", () => {
+    const { nextOwner: _stage, ...oldStage } = duplicateLook(BUILTIN_LOOKS.stage, "look-old-stage", "Old stage");
+    const { nextOwner: _operator, ...oldOperator } = duplicateLook(BUILTIN_LOOKS.operator, "look-old-op", "Old operator");
+    const doc = readDisplayLooks(JSON.stringify({
+      looks: [
+        { ...oldStage, blocks: { clock: true, "item-title": true, progress: true, next: true } },
+        { ...oldOperator, blocks: { clock: true, "item-title": true, next: true } },
+      ],
+      defaults: { operator: "operator", stage: "stage" },
+    }));
+    expect(doc.looks[0]).toMatchObject({ nextOwner: true, blocks: { "item-owner": true, "preshow-title": true, next: true } });
+    expect(doc.looks[1]).toMatchObject({ nextOwner: false, blocks: { "item-owner": false, "preshow-title": false } });
+  });
+
+  it("lets a look turn owners and the show title off or on, and says so", () => {
+    const quiet = normalizeLook({ ...duplicateLook(BUILTIN_LOOKS.stage, "look-quiet", "Quiet"), nextOwner: false, blocks: { ...BUILTIN_LOOKS.stage.blocks, "item-owner": false, "preshow-title": false } });
+    expect(lookShowsOwners(quiet)).toBe(false);
+    expect(describeLook(quiet)).toBe("Stage, without owner, show title before the show and owner on Next");
+    const host = normalizeLook({ ...duplicateLook(BUILTIN_LOOKS.operator, "look-host", "Host"), nextOwner: true, blocks: { ...BUILTIN_LOOKS.operator.blocks, "item-owner": true } });
+    expect(describeLook(host)).toBe("Operator, plus owner and owner on Next");
+    // Next turned off: its owner option no longer names anyone.
+    expect(lookShowsOwners(normalizeLook({ ...host, blocks: { ...host.blocks, "item-owner": false, next: false } }))).toBe(false);
+    const roundTrip = readDisplayLooks(serializeDisplayLooks({ looks: [quiet, host], defaults: { operator: "operator", stage: "stage" } }));
+    expect(roundTrip.looks).toEqual([quiet, host]);
   });
 
   it("cannot be changed: duplicate to change", () => {
