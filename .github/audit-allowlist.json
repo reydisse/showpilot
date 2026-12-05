@@ -400,5 +400,11 @@
     "package": "tar",
     "expiry": "2027-02-28",
     "reason": "Only via apps/mobile > expo > @expo/cli (developer and build tooling, not shipped to the web Worker or apps). Fixed only in tar 8; forcing a major version under Expo's CLI needs a separately reviewed Expo upgrade. tar is pinned to the latest 7.x (7.5.24) meanwhile."
+  },
+  {
+    "advisory": "GHSA-9239-v992-p74f",
+    "package": "tar",
+    "expiry": "2027-02-28",
+    "reason": "Only via apps/mobile > expo > @expo/cli (developer and build tooling, not shipped to the web Worker or apps). Fixed only in tar 8; forcing a major version under Expo's CLI needs a separately reviewed Expo upgrade. tar is pinned to the latest 7.x (7.5.24) meanwhile."
   }
 ]
