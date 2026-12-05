@@ -28,7 +28,7 @@ export interface LookBlock {
   /** Short hint after the label, e.g. "60 s". */
   hint?: string;
   chatKind?: DisplayChatKind;
-  /** Added after the built-in looks were fixed: off in both, so today's screens do not change. */
+  /** Added after the built-in Operator look was fixed: off there, so operator screens do not change. On for Stage (Rey, Dec 5). */
   addedLater?: boolean;
 }
 
@@ -95,8 +95,9 @@ export const BUILTIN_LOOKS: Record<LookAudience, DisplayLook> = {
   },
   stage: {
     id: BUILTIN_STAGE_ID, name: "Stage", audience: "stage", builtIn: true,
-    blocks: allBlocks((block) => block.audiences.includes("stage") && block.id !== "timecode" && !block.addedLater),
-    timecodeSourceLine: false, nextOwner: false, headerOrder: ["status-badge", "timecode", "clock"], footerOrder: ["next", "elapsed"],
+    // Every stage screen shows the show title before the show and item owners (Rey, Dec 5).
+    blocks: allBlocks((block) => block.audiences.includes("stage") && block.id !== "timecode"),
+    timecodeSourceLine: false, nextOwner: true, headerOrder: ["status-badge", "timecode", "clock"], footerOrder: ["next", "elapsed"],
   },
 };
 
@@ -153,7 +154,8 @@ export function normalizeLook(look: Omit<DisplayLook, "blocks" | "nextOwner"> & 
       block.audiences.includes(look.audience) ? (look.blocks[block.id] ?? base.blocks[block.id]) : false,
     ])) as Record<LookBlockId, boolean>,
     timecodeSourceLine: look.audience === "operator" && look.timecodeSourceLine,
-    nextOwner: look.nextOwner === true,
+    // A look saved before this option existed follows its built-in, like a missing block.
+    nextOwner: look.nextOwner ?? base.nextOwner,
     headerOrder: fullOrder(look.headerOrder, HEADER_RIGHT_BLOCKS),
     footerOrder: fullOrder(look.footerOrder, FOOTER_BLOCKS),
   };
@@ -249,13 +251,14 @@ const list = (words: string[]) => words.length < 2 ? words.join("") : `${words.s
 /** One line for the Looks list: the built-ins say what they show; a saved look says how it differs. */
 export function describeLook(look: DisplayLook): string {
   if (look.id === BUILTIN_OPERATOR_ID) return "Name, status, clock, alerts, cues, timer, Late by, Next, elapsed";
-  if (look.id === BUILTIN_STAGE_ID) return "Clock · timer · Next · stage and priority messages";
+  if (look.id === BUILTIN_STAGE_ID) return "Show title · clock · timer · owners · Next · stage and priority messages";
   const base = BUILTIN_LOOKS[look.audience];
   const offered = LOOK_BLOCKS.filter((block) => block.audiences.includes(look.audience));
   const added = offered.filter((block) => look.blocks[block.id] && !base.blocks[block.id]).map((block) => BLOCK_WORDS[block.id]);
   const removed = offered.filter((block) => !look.blocks[block.id] && base.blocks[block.id]).map((block) => BLOCK_WORDS[block.id]);
   const parts = [base.name];
-  if (look.nextOwner && look.blocks.next) added.push("owner on Next");
+  if (look.nextOwner && look.blocks.next && !base.nextOwner) added.push("owner on Next");
+  if (!look.nextOwner && look.blocks.next && base.nextOwner) removed.push("owner on Next");
   if (added.length) parts.push(`plus ${list(added)}`);
   if (removed.length) parts.push(`without ${list(removed)}`);
   return parts.length === 1 ? `Same blocks as ${base.name}` : parts.join(", ");

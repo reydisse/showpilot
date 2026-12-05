@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { BUILTIN_LOOKS, duplicateLook, normalizeLook, serializeDisplayLooks, type DisplayLook } from "../display-looks";
+import { BUILTIN_LOOKS, duplicateLook, normalizeLook, serializeDisplayLooks } from "../display-looks";
 
 const mocks = vi.hoisted(() => ({ access: vi.fn(), settings: vi.fn(), rundown: vi.fn(), org: vi.fn() }));
 vi.mock("@tanstack/react-start", () => ({ createServerFn: () => {
@@ -13,12 +13,11 @@ vi.mock("../settings-read.server", () => ({ readRoutedSettingRows: mocks.setting
 vi.mock("../rundown", () => ({ getRundownStateForOrg: mocks.rundown }));
 import { displayOwners, getDisplayItemOwnersBySlug } from "../display-owners";
 
-const withOwner = (base: DisplayLook, id: string): DisplayLook =>
-  normalizeLook({ ...duplicateLook(base, id, id), blocks: { ...base.blocks, "item-owner": true } });
-const stageOwners = withOwner(BUILTIN_LOOKS.stage, "look-stage-owners");
-const operatorOwners = withOwner(BUILTIN_LOOKS.operator, "look-op-owners");
+// The built-in Stage look names owners (Rey, Dec 5); "Quiet" is a stage look that does not.
+const quietStage = normalizeLook({ ...duplicateLook(BUILTIN_LOOKS.stage, "look-quiet", "Quiet"), nextOwner: false, blocks: { ...BUILTIN_LOOKS.stage.blocks, "item-owner": false } });
+const operatorOwners = normalizeLook({ ...duplicateLook(BUILTIN_LOOKS.operator, "look-op-owners", "Op owners"), blocks: { ...BUILTIN_LOOKS.operator.blocks, "item-owner": true } });
 const looks = (defaults = { operator: "operator", stage: "stage" }) =>
-  [{ value: serializeDisplayLooks({ looks: [stageOwners, operatorOwners], defaults }) }];
+  [{ value: serializeDisplayLooks({ looks: [quietStage, operatorOwners], defaults }) }];
 const request = (mode: "operator" | "stage", look: string | null) =>
   getDisplayItemOwnersBySlug({ data: { orgSlug: "venue", serviceDate: "2026-12-06", mode, look } });
 
@@ -38,32 +37,35 @@ beforeEach(() => {
 
 describe("display item owners", () => {
   it("returns names only, and only for items that have an owner", async () => {
-    const owners = await request("stage", stageOwners.id);
+    const owners = await request("stage", null);
     expect(owners).toEqual({ a: "Pastor Mike" });
     expect(JSON.stringify(owners)).not.toContain("Private");
   });
 
   it("returns nothing, and never reads the rundown, when the look does not show owners", async () => {
-    expect(await request("stage", null)).toEqual({});
-    expect(await request("operator", "operator")).toEqual({});
+    expect(await request("stage", quietStage.id)).toEqual({});
+    expect(await request("operator", null)).toEqual({});
     expect(mocks.rundown).not.toHaveBeenCalled();
   });
 
   it("follows the org default when the link has no look", async () => {
-    mocks.settings.mockResolvedValue(looks({ operator: "operator", stage: stageOwners.id }));
-    expect(await request("stage", null)).toEqual({ a: "Pastor Mike" });
+    mocks.settings.mockResolvedValue(looks({ operator: operatorOwners.id, stage: quietStage.id }));
+    expect(await request("stage", null)).toEqual({});
+    expect(await request("operator", null)).toEqual({ a: "Pastor Mike" });
   });
 
-  it("treats a kiosk token as a stage screen: an operator look cannot unlock names", async () => {
+  it("treats a kiosk token as a stage screen: an operator look cannot change what it gets", async () => {
     mocks.access.mockResolvedValue({ kind: "kiosk" });
+    mocks.settings.mockResolvedValue(looks({ operator: "operator", stage: quietStage.id }));
     expect(await request("operator", operatorOwners.id)).toEqual({});
     expect(mocks.rundown).not.toHaveBeenCalled();
-    expect(await request("operator", stageOwners.id)).toEqual({ a: "Pastor Mike" });
+    mocks.settings.mockResolvedValue(looks());
+    expect(await request("operator", null)).toEqual({ a: "Pastor Mike" });
   });
 
   it("needs a display pass before reading anything", async () => {
     mocks.access.mockRejectedValue(new Error("A valid display pass is required."));
-    await expect(request("stage", stageOwners.id)).rejects.toThrow("display pass");
+    await expect(request("stage", null)).rejects.toThrow("display pass");
     expect(mocks.settings).not.toHaveBeenCalled();
     expect(mocks.rundown).not.toHaveBeenCalled();
   });
