@@ -53,11 +53,12 @@ export const TIMER_SCREEN_CSS = `
     font-size: ${uf(24, 18)}; font-weight: 600; letter-spacing: 0.1em; text-transform: uppercase; color: ${DISPLAY_TOKENS.ink2}; }
   .tda-title { max-width: 100%; font-size: ${uf(84, 26)}; font-weight: 600; line-height: 1.1; letter-spacing: -0.015em;
     overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  /* Owner beside the item title (Looks › Owner): the title gives way first, the name keeps its room. */
-  .tda-title-row { display: flex; align-items: baseline; justify-content: center; gap: ${u(28)}; max-width: 100%; min-width: 0; }
-  .tda-title-row .tda-title { min-width: 0; }
-  .tda-owner { flex-shrink: 0; max-width: 40%; font-size: ${uf(56, 20)}; font-weight: 500; color: ${DISPLAY_TOKENS.ink2};
-    overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  /* Owner (Looks › Owner): the title stays centred exactly as without it; the name sits at the right edge. */
+  .tda-title-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, auto) minmax(0, 1fr); align-items: baseline;
+    column-gap: ${u(32)}; width: 100%; }
+  .tda-title-row .tda-title { grid-column: 2; }
+  .tda-owner { grid-column: 3; justify-self: end; max-width: 100%; font-size: ${uf(48, 18)}; font-weight: 500; color: ${DISPLAY_TOKENS.ink2};
+    text-align: right; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .tda-foot-owner { font-size: ${uf(44, 22)}; color: ${DISPLAY_TOKENS.ink2}; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; max-width: 30vw; }
   .tda-label { font-size: ${uf(44, 18)}; font-weight: 650; letter-spacing: 0.14em; text-transform: uppercase; color: ${DISPLAY_TOKENS.ink2}; }
   .tda-num { font-weight: 600; line-height: 0.95; letter-spacing: -0.03em; white-space: nowrap; transition: color 0.3s ease; }
@@ -344,7 +345,7 @@ export function ProgressBar({ percent, color }: { percent: number; color: string
   return <div className="tda-bar" aria-hidden="true"><span style={{ width: `${Math.min(100, Math.max(0, percent))}%`, background: color }} /></div>;
 }
 
-/** The item title, with its owner to the right when the look names owners. */
+/** The item title, centred; its owner at the right edge when the look names owners. */
 export function ItemTitle({ title, owner }: { title: string | null; owner?: string }) {
   if (!owner) return title ? <p className="tda-title">{title}</p> : null;
   return (

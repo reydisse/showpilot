@@ -91,7 +91,7 @@ describe("look options: show title, owners", () => {
     expect(screen.queryByText("Traditional Service")).toBeNull();
   });
 
-  it("draws the owner to the right of the title, and the plain title when there is no owner", () => {
+  it("keeps the title centred with the owner at the right edge, and the plain title when there is no owner", () => {
     const { container, unmount } = render(<ItemTitle title="Praise and Worship" owner="Worship Team" />);
     expect([...container.querySelector(".tda-title-row")!.children].map((node) => node.textContent)).toEqual(["Praise and Worship", "Worship Team"]);
     unmount();
