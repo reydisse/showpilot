@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { ChatEventBand, DisplayFooter, IdleMain, ProgressBar, TimecodeBlock, TimerShell, numeralSize } from "@/components/display/TimerScreenA";
+import { ChatEventBand, DisplayFooter, IdleMain, ItemTitle, ProgressBar, TimecodeBlock, TimerShell, numeralSize } from "@/components/display/TimerScreenA";
 import type { DisplayChatRow } from "@/lib/display-chat-events";
 import type { DisplayLook } from "@/lib/display-looks";
 
@@ -65,7 +65,7 @@ export function LookPreview({ look, state = "live", width }: { look: DisplayLook
   };
   const elapsed = operator && show.elapsed && !preShow ? "00:41:12" : undefined;
   const footer = show.next || elapsed ? (
-    <DisplayFooter label={preShow ? "First up" : "Next"} title="Welcome and Announcements" duration="3:00" elapsed={elapsed} showNext={show.next} elapsedFirst={look.footerOrder[0] === "elapsed"} />
+    <DisplayFooter label={preShow ? "First up" : "Next"} title="Welcome and Announcements" owner={look.nextOwner ? "Sam Rivera" : undefined} duration="3:00" elapsed={elapsed} showNext={show.next} elapsedFirst={look.footerOrder[0] === "elapsed"} />
   ) : null;
   return (
     <ScaledFrame label={`Preview of ${look.name}`} width={width}>
@@ -86,11 +86,11 @@ export function LookPreview({ look, state = "live", width }: { look: DisplayLook
         controls={null}
       >
         {preShow ? (
-          <IdleMain phase={{ kind: "countdown", remainingMs: 41 * 60_000 + 57_000, step: "hour" }} startLine={<p className="tda-sub">{operator ? "Scheduled start" : "Starts at"} <strong>10:30 AM</strong></p>} autoStart={false} band={false} chatRows={rows.length} />
+          <IdleMain phase={{ kind: "countdown", remainingMs: 41 * 60_000 + 57_000, step: "hour" }} startLine={<p className="tda-sub">{operator ? "Scheduled start" : "Starts at"} <strong>10:30 AM</strong></p>} autoStart={false} band={false} chatRows={rows.length} title={show["preshow-title"] ? "Traditional Service" : undefined} />
         ) : (
           <main className="tda-main">
             {operator && show["item-type"] ? <span className="tda-chip">Song</span> : null}
-            {show["item-title"] ? <p className="tda-title">Praise and Worship</p> : null}
+            <ItemTitle title={show["item-title"] ? "Praise and Worship" : null} owner={show["item-owner"] ? "Worship Team" : undefined} />
             <p className="tda-num" style={{ fontSize: numeralSize("12:34", false, rows.length), color: "#f4f4f5" }}>12:34</p>
             {show.progress ? <ProgressBar percent={42} color="#f4f4f5" /> : null}
           </main>

@@ -4,6 +4,7 @@ import type { NamedTimerSample } from "@/lib/named-timers";
 import type { ReactNode } from "react";
 import { RelaySequenceTracker } from "@showpilot/shared";
 import { getRundownStateBySlug } from "@/lib/display-data";
+import { getDisplayItemOwnersBySlug } from "@/lib/display-owners";
 import { closeConfidenceOutputWindow, confidenceOutputReady } from "@/lib/confidence-output";
 import { isDesktopRuntime } from "@/lib/desktop-runtime";
 import { ConfidenceSlide, ConfidenceScreen, useConfidenceLayout } from "@/components/confidence/ConfidenceSlide";
@@ -12,10 +13,10 @@ import { secondaryTimerColor } from "@/lib/stage-timer-color";
 import { applyLyricSizeSetting, chooseLyricFit, largestFittingSize } from "@/lib/lyrics-fit";
 import { createFileRoute } from "@tanstack/react-router";
 import { DisplayAccessGate, useDisplayAudience } from "@/components/display/DisplayAccessGate";
-import { ChatEventBand, TimecodeBlock, ConnectingScreen, DISPLAY_TOKENS, DisplayControls, DisplayFooter, IdleMain, ProgressBar, TimerShell, idleBadge, numeralSize, type Badge } from "@/components/display/TimerScreenA";
+import { ChatEventBand, TimecodeBlock, ConnectingScreen, DISPLAY_TOKENS, DisplayControls, DisplayFooter, IdleMain, ItemTitle, ProgressBar, TimerShell, idleBadge, numeralSize, type Badge } from "@/components/display/TimerScreenA";
 import { useDisplayChatEvents } from "@/hooks/useDisplayChatEvents";
 import { DISPLAY_CHAT_MAX_ROWS } from "@/lib/display-chat-events";
-import { EMPTY_LOOKS_DOC, findLook, lookChatKinds, resolveLook, type DisplayLook, type DisplayLooksDoc } from "@/lib/display-looks";
+import { EMPTY_LOOKS_DOC, findLook, lookChatKinds, lookShowsOwners, resolveLook, type DisplayLook, type DisplayLooksDoc } from "@/lib/display-looks";
 import { displayMode, formatServiceDate, formatStartTime, idlePhase, serverClockOffset, type DisplayAudience, type IdlePhase } from "@/lib/display-countdown";
 import { useState, useEffect, useRef, useCallback, useMemo, useLayoutEffect } from "react";
 import { getDisplaySettingsBySlug, type DisplaySettingsBySlug } from "@/lib/settings";
@@ -690,6 +691,10 @@ function TimerKioskPage() {
   // Desktop outputs (output=clean) showing an operator look get cues and alerts too.
   const chatEvents = useDisplayChatEvents(orgSlug, operatorView && chatKinds.length > 0, lookParam);
   const chatRows = chatEvents.rows.filter((row) => chatKinds.includes(row.kind));
+  const owners = useDisplayItemOwners({
+    orgSlug, enabled: looksLoaded && lookShowsOwners(look), mode, look: lookParam,
+    serviceDate: relayServiceDate, showId: relayShowId, revision: state?.revision,
+  });
   // The relay's live values win; the settings poll covers a relay that has not loaded the show yet.
   const metaMatches = !state?.showId || state.showId === showMeta.id;
   const scheduledStartTime = state?.scheduledStartTime !== undefined ? state.scheduledStartTime : metaMatches ? showMeta.start : null;
@@ -760,6 +765,7 @@ function TimerKioskPage() {
       isFullscreen={isFullscreen}
       toggleFullscreen={toggleFullscreen}
       progress={progress}
+      owners={owners}
       firstItem={firstItem}
       showName={showName}
       showDate={serviceName?.trim() ? showDate : ""}
@@ -951,7 +957,10 @@ function FullTimerView({
   chatRowCount = 0,
   look,
   timecode = null,
+  owners = {},
 }: {
+  /** Item id → owner, fetched only when the look names owners. */
+  owners?: Record<string, string>;
   /** The header timecode block, when the look shows it and the show has timecode. */
   timecode?: ReactNode;
   mode: DisplayAudience;
@@ -1047,6 +1056,7 @@ function FullTimerView({
       <DisplayFooter
         label={preShow ? "First up" : "Next"}
         title={footerItem?.title ?? "Last item"}
+        owner={look.nextOwner && footerItem ? owners[footerItem.id] : undefined}
         duration={footerItem ? formatDurationShort(footerItem.duration) : undefined}
         elapsed={elapsedText}
         showNext={show.next}
@@ -1078,13 +1088,13 @@ function FullTimerView({
     ) : (
       <main className="tda-main" key={`live:${currentItem.id}`}>
         {operator && show["item-type"] ? <span className="tda-chip">{currentItem.type}</span> : null}
-        {show["item-title"] ? <p className="tda-title">{currentItem.title}</p> : null}
+        <ItemTitle title={show["item-title"] ? currentItem.title : null} owner={show["item-owner"] ? owners[currentItem.id] : undefined} />
         <p className="tda-num" style={{ fontSize: numeralSize(displayTime, Boolean(stageMessage), chatRowCount), color: liveColor }}>{displayTime}</p>
         {show.progress && currentItem.duration > 0 && timer?.mode !== "clock" ? <ProgressBar percent={progress} color={liveColor} /> : null}
       </main>
     );
   } else if (idle) {
-    main = receded ? null : <IdleMain phase={idle} startLine={startLine} autoStart={autoStart} band={Boolean(stageMessage)} chatRows={chatRowCount} />;
+    main = receded ? null : <IdleMain phase={idle} startLine={startLine} autoStart={autoStart} band={Boolean(stageMessage)} chatRows={chatRowCount} title={preShow && show["preshow-title"] ? showName : undefined} />;
   } else {
     main = null;
   }
@@ -1112,4 +1122,31 @@ function FullTimerView({
       </TimerShell>
     </>
   );
+}
+
+/**
+ * Owner names for a look that shows them (Looks › Owner, Next › Show owner).
+ * Fetched apart from the live feed, which never carries names; refreshed when the
+ * rundown changes and once a minute. Keeps the last names through a failed read.
+ */
+function useDisplayItemOwners({ orgSlug, enabled, mode, look, serviceDate, showId, revision }: {
+  orgSlug: string; enabled: boolean; mode: DisplayAudience; look: string | null; serviceDate: string; showId: string | null; revision?: number;
+}): Record<string, string> {
+  const [owners, setOwners] = useState<Record<string, string>>({});
+  useEffect(() => {
+    if (!enabled) { setOwners({}); return; }
+    let cancelled = false;
+    const load = async () => {
+      try {
+        const next = await getDisplayItemOwnersBySlug({ data: { orgSlug, serviceDate, showId: showId || undefined, mode, look } });
+        if (!cancelled) setOwners((previous) => JSON.stringify(previous) === JSON.stringify(next) ? previous : next);
+      } catch {
+        // Keep the names already on screen.
+      }
+    };
+    void load();
+    const interval = setInterval(() => void load(), 60_000);
+    return () => { cancelled = true; clearInterval(interval); };
+  }, [enabled, orgSlug, serviceDate, showId, mode, look, revision]);
+  return owners;
 }
