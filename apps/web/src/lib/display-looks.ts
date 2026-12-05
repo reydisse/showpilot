@@ -41,7 +41,7 @@ export const LOOK_BLOCKS: readonly LookBlock[] = [
   { id: "chat-cues", label: "Chat cues", region: "band", audiences: ["operator"], hint: "30 s", chatKind: "cue" },
   { id: "item-type", label: "Item type", region: "main", audiences: ["operator"] },
   { id: "item-title", label: "Item title", region: "main", audiences: ["operator", "stage"] },
-  { id: "item-owner", label: "Owner", region: "main", audiences: ["operator", "stage"], hint: "beside the item title", addedLater: true },
+  { id: "item-owner", label: "Owner", region: "main", audiences: ["operator", "stage"], hint: "under the item title", addedLater: true },
   { id: "progress", label: "Progress bar", region: "main", audiences: ["operator", "stage"] },
   { id: "hard-stop", label: "Hard stop", region: "main", audiences: ["operator", "stage"], hint: "on hard-stop items", addedLater: true },
   { id: "late-by", label: "Late by", region: "main", audiences: ["operator"], hint: "before the show" },
