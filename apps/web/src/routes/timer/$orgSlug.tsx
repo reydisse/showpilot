@@ -15,7 +15,7 @@ import { DisplayAccessGate, useDisplayAudience } from "@/components/display/Disp
 import { ChatEventBand, ConnectingScreen, DISPLAY_TOKENS, DisplayControls, DisplayFooter, IdleMain, ProgressBar, TimerShell, idleBadge, numeralSize, type Badge } from "@/components/display/TimerScreenA";
 import { useDisplayChatEvents } from "@/hooks/useDisplayChatEvents";
 import { DISPLAY_CHAT_MAX_ROWS } from "@/lib/display-chat-events";
-import { operatorDisplayBlocks, operatorDisplayChatKinds, type OperatorDisplayBlocks } from "@/lib/operator-display-blocks";
+import { EMPTY_LOOKS_DOC, lookChatKinds, resolveLook, type DisplayLook, type DisplayLooksDoc } from "@/lib/display-looks";
 import { displayMode, formatServiceDate, formatStartTime, idlePhase, serverClockOffset, type DisplayAudience, type IdlePhase } from "@/lib/display-countdown";
 import { useState, useEffect, useRef, useCallback, useMemo, useLayoutEffect } from "react";
 import { getDisplaySettingsBySlug, type DisplaySettingsBySlug } from "@/lib/settings";
@@ -247,6 +247,8 @@ function TimerKioskPage() {
 
   // view= can only lower a member pass to stage mode (see displayMode).
   const viewParam = useMemo(() => typeof window === "undefined" ? null : new URLSearchParams(window.location.search).get("view"), []);
+  // The link carries its look (look=); a link without one uses the org default for its mode.
+  const lookParam = useMemo(() => typeof window === "undefined" ? null : new URLSearchParams(window.location.search).get("look"), []);
 
   const [state, setState] = useState<KioskRundownState | null>(null);
   // Server clock offset, so a wrong device clock cannot shift the countdown.
@@ -259,8 +261,9 @@ function TimerKioskPage() {
   const audience = useDisplayAudience();
   const [autoStartShow, setAutoStartShow] = useState(false);
   const [showMeta, setShowMeta] = useState<{ id: string; name: string; start: string | null }>({ id: "", name: "", start: null });
-  // Production Defaults › Operator screen. Until the first poll, nothing is shown.
-  const [operatorBlocks, setOperatorBlocks] = useState<OperatorDisplayBlocks | null>(null);
+  // Settings › Looks. Until the first poll, the built-in look for the mode is drawn and no chat connects.
+  const [looks, setLooks] = useState<DisplayLooksDoc>(EMPTY_LOOKS_DOC);
+  const [looksLoaded, setLooksLoaded] = useState(false);
   const [stageMessage, setStageMessage] = useState("");
   const [messagePriority, setMessagePriority] = useState(false);
   const [messageProminent, setMessageProminent] = useState(false);
@@ -350,8 +353,9 @@ function TimerKioskPage() {
         setOrgTimezone(settings.orgTimezone);
         setOvertimeBehavior(settings.overtimeBehavior);
         setAutoStartShow(settings.autoStartShow === true);
-        const blocks = settings.operatorBlocks ?? operatorDisplayBlocks({});
-        setOperatorBlocks((previous) => previous && JSON.stringify(previous) === JSON.stringify(blocks) ? previous : blocks);
+        const nextLooks = settings.looks ?? EMPTY_LOOKS_DOC;
+        setLooks((previous) => JSON.stringify(previous) === JSON.stringify(nextLooks) ? previous : nextLooks);
+        setLooksLoaded(true);
         setShowMeta((previous) => previous.id === settings.activeShowId && previous.name === settings.activeShowName && previous.start === settings.activeShowStartTime
           ? previous
           : { id: settings.activeShowId, name: settings.activeShowName ?? "", start: settings.activeShowStartTime ?? null });
@@ -681,8 +685,9 @@ function TimerKioskPage() {
   const mode: DisplayAudience = displayMode({ audience, view: viewParam, clean: cleanOutput });
   const operatorView = mode === "operator";
   // Chat cues and alerts: operator screens only, and only the kinds admins left on.
-  const chatKinds = operatorBlocks ? operatorDisplayChatKinds(operatorBlocks) : [];
-  const chatEvents = useDisplayChatEvents(orgSlug, operatorView && !cleanOutput && chatKinds.length > 0);
+  const look: DisplayLook = resolveLook(looks, mode, lookParam);
+  const chatKinds = looksLoaded ? lookChatKinds(look) : [];
+  const chatEvents = useDisplayChatEvents(orgSlug, operatorView && !cleanOutput && chatKinds.length > 0, lookParam);
   const chatRows = chatEvents.rows.filter((row) => chatKinds.includes(row.kind));
   // The relay's live values win; the settings poll covers a relay that has not loaded the show yet.
   const metaMatches = !state?.showId || state.showId === showMeta.id;
@@ -758,6 +763,7 @@ function TimerKioskPage() {
       startLine={startLine}
       autoStart={autoStartShow && operatorView}
       mode={mode}
+      look={look}
       chatRowCount={operatorView ? Math.min(chatRows.length, DISPLAY_CHAT_MAX_ROWS) : 0}
       chat={operatorView && chatRows.length > 0 ? (
         <ChatEventBand
@@ -888,8 +894,11 @@ function FullTimerView({
   mode,
   chat,
   chatRowCount = 0,
+  look,
 }: {
   mode: DisplayAudience;
+  /** Settings › Looks: which blocks this screen draws. Timer, stage and priority messages are always on. */
+  look: DisplayLook;
   /** Chat rows on screen; the numerals give them room (handoff, Dec 4). */
   chatRowCount?: number;
   /** Operator mode only: chat cues and alerts, pinned above every message. */
@@ -923,11 +932,14 @@ function FullTimerView({
   const paused = timer?.playback === "pause";
   const live = Boolean(currentItem && idle === null);
   const operator = mode === "operator";
+  const show = look.blocks;
+  // A look without Late by reads Standing by instead, as stage screens do.
+  if (idle?.kind === "late" && !show["late-by"]) idle = { kind: "standing-by" };
 
   // Live colours: digits stay solid in every phase (no blinking).
   const liveColor = paused ? DISPLAY_TOKENS.ink2 : phase === "alert" ? DISPLAY_TOKENS.warn : phase === "danger" || phase === "overtime" ? DISPLAY_TOKENS.danger : DISPLAY_TOKENS.ink;
   // Stage mode keeps only "Paused"; colour and the minus sign carry every other phase.
-  const badge: Badge | null = !operator
+  const badge: Badge | null = operator && !show["status-badge"] ? null : !operator
     ? live && paused ? { label: "Paused", tone: "neutral" } : null
     : live
     ? paused
@@ -1027,14 +1039,17 @@ function FullTimerView({
 
   const footerItem = live ? nextItem : preShow ? firstItem : nextItem;
   const controls = <DisplayControls brand={operator} isFullscreen={isFullscreen} toggleFullscreen={toggleFullscreen} />;
-  const footer = idle?.kind === "complete" || idle?.kind === "no-show" || (!footerItem && !live)
+  const elapsedText = preShow || !operator || !show.elapsed ? undefined : formatElapsedClock(totalElapsed);
+  const footer = idle?.kind === "complete" || idle?.kind === "no-show" || (!footerItem && !live) || (!show.next && !elapsedText)
     ? null
     : (
       <DisplayFooter
         label={preShow ? "First up" : "Next"}
         title={footerItem?.title ?? "Last item"}
         duration={footerItem ? formatDurationShort(footerItem.duration) : undefined}
-        elapsed={preShow || !operator ? undefined : formatElapsedClock(totalElapsed)}
+        elapsed={elapsedText}
+        showNext={show.next}
+        elapsedFirst={look.footerOrder[0] === "elapsed"}
         controls={controls}
       />
     );
@@ -1061,10 +1076,10 @@ function FullTimerView({
       </div>
     ) : (
       <main className="tda-main" key={`live:${currentItem.id}`}>
-        {operator ? <span className="tda-chip">{currentItem.type}</span> : null}
-        <p className="tda-title">{currentItem.title}</p>
+        {operator && show["item-type"] ? <span className="tda-chip">{currentItem.type}</span> : null}
+        {show["item-title"] ? <p className="tda-title">{currentItem.title}</p> : null}
         <p className="tda-num" style={{ fontSize: numeralSize(displayTime, Boolean(stageMessage), chatRowCount), color: liveColor }}>{displayTime}</p>
-        {currentItem.duration > 0 && timer?.mode !== "clock" ? <ProgressBar percent={progress} color={liveColor} /> : null}
+        {show.progress && currentItem.duration > 0 && timer?.mode !== "clock" ? <ProgressBar percent={progress} color={liveColor} /> : null}
       </main>
     );
   } else if (idle) {
@@ -1077,10 +1092,11 @@ function FullTimerView({
     <>
       <style dangerouslySetInnerHTML={{ __html: TIMER_CSS }} />
       <TimerShell
-        name={!operator ? "" : idle?.kind === "no-show" ? "No active show" : showName}
+        name={!operator || !show["show-name"] ? "" : idle?.kind === "no-show" ? "No active show" : showName}
         date={preShow && idle?.kind !== "no-show" ? showDate : undefined}
         badge={badge}
-        clock={clockTime}
+        clock={show.clock ? clockTime : ""}
+        headerRight={look.headerOrder}
         quietClock={!operator}
         reconnecting={connected ? null : chat ? "Reconnecting · timer, cues and alerts unconfirmed" : preShow ? "Reconnecting · start time unconfirmed" : "Reconnecting · timer unconfirmed"}
         overtime={live && phase === "overtime" && !paused ? (overtimeBehavior === "flash" ? "pulse" : "tint") : "none"}

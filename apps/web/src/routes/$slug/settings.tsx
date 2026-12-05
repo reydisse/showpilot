@@ -1,5 +1,4 @@
 import { plainFailure } from "@showpilot/shared/ui-feedback";
-import { OPERATOR_DISPLAY_BLOCKS } from "@/lib/operator-display-blocks";
 import { QuietActivity } from "@/components/ui/QuietActivity";
 import { ProPresenterOutputControl } from "@/components/rundown/ProPresenterOutputControl";
 import { NotificationPreferences } from "@/components/settings/NotificationPreferences";
@@ -19,6 +18,8 @@ import { WorkspaceSettings } from "@/components/workspace/WorkspaceSettings";
 import { createFileRoute, useRouter, useBlocker } from "@tanstack/react-router";
 import { PageSkeleton } from "@/components/ui/Skeleton";
 import { ShowReportExport } from "@/components/settings/ShowReportExport";
+import { LooksSection } from "@/components/settings/LooksSection";
+import { DISPLAY_LOOKS_KEY, serializeDisplayLooks } from "@/lib/display-looks";
 import { createContext, useContext, useState, useCallback } from "react";
 import { AutosaveStatus, ChipA, Field, Panel, SettingRow, SettingsHeader, TabsA, ToggleA, buttonA, inputA, linkA, primaryA, readOnlyA } from "@/components/settings/settings-a";
 import {
@@ -26,6 +27,7 @@ import {
   Users,
   Puzzle,
   SlidersHorizontal,
+  PanelsTopLeft,
   Type,
   Bell,
   Webhook,
@@ -144,6 +146,7 @@ type SectionId =
   | "billing"
   | "integrations"
   | "production"
+  | "looks"
   | "lowerthirds"
   | "kiosk"
   | "companion"
@@ -161,6 +164,7 @@ function parseSectionId(value: unknown): SectionId | undefined {
     case "billing":
     case "integrations":
     case "production":
+    case "looks":
     case "lowerthirds":
     case "kiosk":
     case "companion":
@@ -192,6 +196,7 @@ const NAV_ITEMS: NavItem[] = [
   { id: "people", label: "Import People", icon: UserPlus, group: "Organization", hidden: true },
   { id: "billing", label: "Billing", icon: CreditCard, group: "Organization" },
   { id: "production", label: "Production Defaults", icon: SlidersHorizontal, group: "Production" },
+  { id: "looks", label: "Looks", icon: PanelsTopLeft, group: "Production" },
   { id: "lowerthirds", label: "Lower Thirds", icon: Type, group: "Production" },
   { id: "kiosk", label: "Kiosk Displays", icon: Tv, group: "Production" },
   { id: "integrations", label: "Integrations", icon: Puzzle, group: "Connections" },
@@ -270,6 +275,7 @@ function OrganizationSettingsPage({
     if (item.id === "billing") return canViewBilling;
     if (item.id === "integrations") return canViewIntegrations;
     if (item.id === "production") return canViewProduction;
+    if (item.id === "looks") return canViewProduction;
     if (item.id === "lowerthirds") return canViewLowerThirds;
     if (item.id === "kiosk") return canManageMembers;
     if (item.id === "companion") return hasPermission(role, "settings:api_keys");
@@ -407,6 +413,24 @@ function OrganizationSettingsPage({
             {resolvedSection === "integrations" && <IntegrationsSection {...sectionProps} />}
             {resolvedSection === "production" && (
               <ProductionSection {...sectionProps} confidenceLayoutValue={confidenceLayoutValue} onConfidenceLayoutApplied={value => { setConfidenceLayoutValue(value); if (value !== undefined) acceptSavedSetting(CONFIDENCE_LAYOUT_KEY, value); }} onConfidenceDirtyChange={setConfidenceDirty} />
+            )}
+            {resolvedSection === "looks" && (
+              <LooksSection
+                raw={getSetting(DISPLAY_LOOKS_KEY) || undefined}
+                canEdit={canViewProduction}
+                userName={user.name ?? ""}
+                save={async (next, expected) => {
+                  const value = serializeDisplayLooks(next);
+                  try {
+                    const result = await updateOrgSetting({ data: { orgId, key: DISPLAY_LOOKS_KEY, value, expectedValue: expected, requestId: crypto.randomUUID() } });
+                    if (result.outcome !== "applied") return { ok: false, conflict: true };
+                    acceptSavedSetting(DISPLAY_LOOKS_KEY, value);
+                    return { ok: true, value };
+                  } catch {
+                    return { ok: false, conflict: false };
+                  }
+                }}
+              />
             )}
             {resolvedSection === "lowerthirds" && <LowerThirdsSection {...sectionProps} />}
             {resolvedSection === "kiosk" && <KioskSection orgId={orgId} slug={slug} userId={user.id} members={members} />}
@@ -1270,7 +1294,6 @@ function ProductionSection({ orgId, slug, getSetting, editSetting, saveSetting, 
   const sections = [
     { id: "timing", label: "Timing" },
     { id: "clock", label: "Clock" },
-    { id: "operator-screen", label: "Operator screen" },
     { id: "confidence-screen", label: "Confidence screen" },
     { id: "confidence-output", label: "Confidence output" },
   ];
@@ -1334,24 +1357,6 @@ function ProductionSection({ orgId, slug, getSetting, editSetting, saveSetting, 
                 { value: "utc", label: "UTC" },
               ]} />
             </FieldGroup>
-          </div>
-        </Panel></section>
-        <section id="operator-screen" className="scroll-mt-20"><Panel title="Operator screen">
-          <p className="text-xs leading-[1.5] text-[var(--sa-ink-2)]">
-            What operator screens show besides the timer. Stage screens never show these.
-          </p>
-          <div className="mt-2 divide-y divide-[var(--sa-border)]">
-            {OPERATOR_DISPLAY_BLOCKS.map((block) => (
-              <SettingToggle
-                key={block.id}
-                settingKey={block.settingKey as SettingChange["key"]}
-                label={block.label}
-                description={block.help}
-                defaultEnabled={block.defaultOn}
-                getSetting={getSetting}
-                saveSetting={saveSetting}
-              />
-            ))}
           </div>
         </Panel></section>
         <ConfidenceSection orgId={orgId} slug={slug} initialValue={confidenceLayoutValue} onApplied={onConfidenceLayoutApplied} onDirtyChange={onConfidenceDirtyChange} />

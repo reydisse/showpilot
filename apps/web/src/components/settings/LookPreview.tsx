@@ -1,0 +1,93 @@
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import { createPortal } from "react-dom";
+import { ChatEventBand, DisplayFooter, IdleMain, ProgressBar, TimerShell, numeralSize } from "@/components/display/TimerScreenA";
+import type { DisplayChatRow } from "@/lib/display-chat-events";
+import type { DisplayLook } from "@/lib/display-looks";
+
+// Draws the real display at 1920 × 1080 inside a scaled frame, with sample data.
+// The display sizes itself in vw/vh, so it renders into an iframe of that size.
+
+export type PreviewState = "live" | "pre-show";
+const SAMPLE_ROWS: DisplayChatRow[] = [
+  { id: "sample-cue", kind: "cue", text: "Standby: lyrics on screen for verse 2", senderName: "Jordan Lee", timestamp: Date.UTC(2026, 10, 29, 15, 41, 16), remainingMs: 21_000 },
+];
+
+function ScaledFrame({ children, label, width }: { children: ReactNode; label: string; width?: number }) {
+  const box = useRef<HTMLDivElement>(null);
+  const [scale, setScale] = useState(width ? width / 1920 : 0.25);
+  const [body, setBody] = useState<HTMLElement | null>(null);
+  useEffect(() => {
+    if (width || !box.current) return;
+    const node = box.current;
+    const observer = new ResizeObserver(() => setScale(node.clientWidth / 1920));
+    observer.observe(node);
+    setScale(node.clientWidth / 1920);
+    return () => observer.disconnect();
+  }, [width]);
+  const attach = (frame: HTMLIFrameElement | null) => {
+    const doc = frame?.contentDocument;
+    if (!doc || doc.body.dataset.ready) return;
+    doc.body.dataset.ready = "1";
+    doc.body.style.margin = "0";
+    doc.body.style.height = "1080px";
+    doc.body.style.background = "#0b0b0c";
+    // The app's fonts (Inter) and resets.
+    for (const node of Array.from(document.querySelectorAll('link[rel="stylesheet"], style'))) doc.head.appendChild(node.cloneNode(true));
+    setBody(doc.body);
+  };
+  return (
+    <div ref={box} className="relative w-full overflow-hidden rounded-lg border border-[var(--sa-border-strong)] bg-[#0b0b0c]" style={{ aspectRatio: "16 / 9", width }}>
+      <iframe
+        ref={attach}
+        title={label}
+        tabIndex={-1}
+        aria-hidden="true"
+        className="pointer-events-none absolute left-0 top-0 origin-top-left border-0"
+        style={{ width: 1920, height: 1080, transform: `scale(${scale})` }}
+      />
+      {body ? createPortal(<div style={{ height: "100vh" }}>{children}</div>, body) : null}
+    </div>
+  );
+}
+
+/** The screen a look draws, with sample show, cue and times. Never touches a live screen. */
+export function LookPreview({ look, state = "live", width }: { look: DisplayLook; state?: PreviewState; width?: number }) {
+  const show = look.blocks;
+  const operator = look.audience === "operator";
+  const rows = operator ? SAMPLE_ROWS.filter((row) => (row.kind === "cue" ? show["chat-cues"] : show["chat-alerts"])) : [];
+  const preShow = state === "pre-show";
+  const elapsed = operator && show.elapsed && !preShow ? "00:41:12" : undefined;
+  const footer = show.next || elapsed ? (
+    <DisplayFooter label={preShow ? "First up" : "Next"} title="Welcome and Announcements" duration="3:00" elapsed={elapsed} showNext={show.next} elapsedFirst={look.footerOrder[0] === "elapsed"} />
+  ) : null;
+  return (
+    <ScaledFrame label={`Preview of ${look.name}`} width={width}>
+      <TimerShell
+        name={operator && show["show-name"] ? "Traditional Service" : ""}
+        date={preShow && operator && show["show-name"] ? "Sunday, Nov 29" : undefined}
+        badge={operator && show["status-badge"] ? (preShow ? { label: "Pre-show", tone: "neutral" } : { label: "Live", tone: "ok" }) : null}
+        clock={show.clock ? (preShow ? "9:48:03 AM" : "10:41:26 AM") : ""}
+        quietClock={!operator}
+        headerRight={look.headerOrder}
+        reconnecting={null}
+        overtime="none"
+        chat={rows.length ? <ChatEventBand rows={rows} connected formatTime={() => "10:41:16 AM"} /> : null}
+        message={null}
+        slide={null}
+        footer={footer}
+        controls={null}
+      >
+        {preShow ? (
+          <IdleMain phase={{ kind: "countdown", remainingMs: 41 * 60_000 + 57_000, step: "hour" }} startLine={<p className="tda-sub">{operator ? "Scheduled start" : "Starts at"} <strong>10:30 AM</strong></p>} autoStart={false} band={false} chatRows={rows.length} />
+        ) : (
+          <main className="tda-main">
+            {operator && show["item-type"] ? <span className="tda-chip">Song</span> : null}
+            {show["item-title"] ? <p className="tda-title">Praise and Worship</p> : null}
+            <p className="tda-num" style={{ fontSize: numeralSize("12:34", false, rows.length), color: "#f4f4f5" }}>12:34</p>
+            {show.progress ? <ProgressBar percent={42} color="#f4f4f5" /> : null}
+          </main>
+        )}
+      </TimerShell>
+    </ScaledFrame>
+  );
+}

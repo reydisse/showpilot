@@ -1,5 +1,5 @@
 import { encryptSettingValue, maskSettingValue } from "./credential-settings.server";
-import { OPERATOR_DISPLAY_SETTING_KEYS, operatorDisplayBlocks, type OperatorDisplayBlocks } from "./operator-display-blocks";
+import { DISPLAY_LOOKS_KEY, EMPTY_LOOKS_DOC, displayLooksSchema, readDisplayLooks, type DisplayLooksDoc } from "./display-looks";
 import { CREDENTIAL_MASK, isCredentialField } from "./credential-fields";
 import { EDITABLE_SETTING_KEYS, isEditableSettingKey, permissionForSettingKey, genericSettingKeySchema } from "./editable-settings";
 import { settingWriteSchema } from "./setting-writes";
@@ -182,6 +182,7 @@ export const updateOrgSetting = createServerFn({ method: "POST" })
   .handler(async ({ data }) => {
     const userId = await assertOrgPermission(data.orgId, permissionForSettingKey(data.key));
     if (data.key === CONFIDENCE_LAYOUT_KEY) confidenceLayoutSchema.parse(JSON.parse(data.value));
+    if (data.key === DISPLAY_LOOKS_KEY) displayLooksSchema.parse(JSON.parse(data.value));
     await assertIntegrationPlanAllows(data.orgId, data.key, data.value);
     return applySettingWrite(getD1(), data, userId);
   });
@@ -316,8 +317,8 @@ export interface DisplaySettingsBySlug {
   /** The active show's name and scheduled start (ISO), for a display opened before the relay knows them. */
   activeShowName: string;
   activeShowStartTime: string | null;
-  /** Production Defaults › Operator screen: which blocks operator screens show. */
-  operatorBlocks: OperatorDisplayBlocks;
+  /** Settings › Looks: saved looks and the default per mode. The screen picks one with resolveLook. */
+  looks: DisplayLooksDoc;
 }
 
 export const getDisplaySettingsBySlug = createServerFn({ method: "GET" })
@@ -340,7 +341,7 @@ export const getDisplaySettingsBySlug = createServerFn({ method: "GET" })
         autoStartShow: false,
         activeShowName: "",
         activeShowStartTime: null,
-        operatorBlocks: operatorDisplayBlocks({}),
+        looks: EMPTY_LOOKS_DOC,
       };
     }
 
@@ -350,7 +351,7 @@ export const getDisplaySettingsBySlug = createServerFn({ method: "GET" })
         CONFIDENCE_LAYOUT_KEY, "clock-format", "timezone-display", "org-timezone",
         "overtime-behavior", "default-timer-mode", "default-countdown-minutes",
         "active-service-date", "active-show-id", "auto-start-show",
-        ...OPERATOR_DISPLAY_SETTING_KEYS,
+        DISPLAY_LOOKS_KEY,
       ]),
       prisma.rundown.findMany({
         where: { orgId: org.id },
@@ -387,7 +388,7 @@ export const getDisplaySettingsBySlug = createServerFn({ method: "GET" })
       autoStartShow: map["auto-start-show"] === "true",
       activeShowName: selectedShow?.name ?? "",
       activeShowStartTime: selectedShow?.scheduledStartTime?.toISOString() ?? null,
-      operatorBlocks: operatorDisplayBlocks(map),
+      looks: readDisplayLooks(map[DISPLAY_LOOKS_KEY]),
     };
   });
 

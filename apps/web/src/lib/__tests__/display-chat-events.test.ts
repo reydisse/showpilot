@@ -9,7 +9,6 @@ import {
   type DisplayChatKind,
   type DisplayChatRow,
 } from "../display-chat-events";
-import { operatorDisplayBlocks, operatorDisplayChatKinds } from "../operator-display-blocks";
 
 const both = new Set<DisplayChatKind>(["alert", "cue"]);
 const message = (over: Record<string, unknown> = {}) => ({
@@ -104,13 +103,5 @@ describe("rows on screen", () => {
       { id: "new", kind: "alert", text: "new", senderName: "", timestamp: 20_000 },
     ] });
     expect(next.map((r) => [r.id, r.remainingMs])).toEqual([["kept", 12_000], ["new", 55_000]]);
-  });
-});
-
-describe("Production Defaults › Operator screen", () => {
-  it("turns chat cues and alerts on by default and lets admins turn each off", () => {
-    expect(operatorDisplayChatKinds(operatorDisplayBlocks({}))).toEqual(["alert", "cue"]);
-    expect(operatorDisplayChatKinds(operatorDisplayBlocks({ "operator-display-chat-cues": "false" }))).toEqual(["alert"]);
-    expect(operatorDisplayChatKinds(operatorDisplayBlocks({ "operator-display-chat-alerts": "false", "operator-display-chat-cues": "false" }))).toEqual([]);
   });
 });
