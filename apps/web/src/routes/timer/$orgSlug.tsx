@@ -12,7 +12,7 @@ import { secondaryTimerColor } from "@/lib/stage-timer-color";
 import { applyLyricSizeSetting, chooseLyricFit, largestFittingSize } from "@/lib/lyrics-fit";
 import { createFileRoute } from "@tanstack/react-router";
 import { DisplayAccessGate, useDisplayAudience } from "@/components/display/DisplayAccessGate";
-import { ChatEventBand, ConnectingScreen, DISPLAY_TOKENS, DisplayControls, DisplayFooter, IdleMain, ProgressBar, TimerShell, idleBadge, numeralSize, type Badge } from "@/components/display/TimerScreenA";
+import { ChatEventBand, TimecodeBlock, ConnectingScreen, DISPLAY_TOKENS, DisplayControls, DisplayFooter, IdleMain, ProgressBar, TimerShell, idleBadge, numeralSize, type Badge } from "@/components/display/TimerScreenA";
 import { useDisplayChatEvents } from "@/hooks/useDisplayChatEvents";
 import { DISPLAY_CHAT_MAX_ROWS } from "@/lib/display-chat-events";
 import { EMPTY_LOOKS_DOC, lookChatKinds, resolveLook, type DisplayLook, type DisplayLooksDoc } from "@/lib/display-looks";
@@ -764,6 +764,15 @@ function TimerKioskPage() {
       autoStart={autoStartShow && operatorView}
       mode={mode}
       look={look}
+      timecode={look.blocks.timecode && timecodeShowId ? (
+        <TimecodeBlock
+          sample={lyricsTimecode}
+          connected={timecodeConnected}
+          audience={mode}
+          sourceLine={look.timecodeSourceLine}
+          rule={look.blocks.clock && look.headerOrder.indexOf("timecode") < look.headerOrder.indexOf("clock")}
+        />
+      ) : null}
       chatRowCount={operatorView ? Math.min(chatRows.length, DISPLAY_CHAT_MAX_ROWS) : 0}
       chat={operatorView && chatRows.length > 0 ? (
         <ChatEventBand
@@ -895,7 +904,10 @@ function FullTimerView({
   chat,
   chatRowCount = 0,
   look,
+  timecode = null,
 }: {
+  /** The header timecode block, when the look shows it and the show has timecode. */
+  timecode?: ReactNode;
   mode: DisplayAudience;
   /** Settings › Looks: which blocks this screen draws. Timer, stage and priority messages are always on. */
   look: DisplayLook;
@@ -1097,6 +1109,7 @@ function FullTimerView({
         badge={badge}
         clock={show.clock ? clockTime : ""}
         headerRight={look.headerOrder}
+        timecode={timecode}
         quietClock={!operator}
         reconnecting={connected ? null : chat ? "Reconnecting · timer, cues and alerts unconfirmed" : preShow ? "Reconnecting · start time unconfirmed" : "Reconnecting · timer unconfirmed"}
         overtime={live && phase === "overtime" && !paused ? (overtimeBehavior === "flash" ? "pulse" : "tint") : "none"}

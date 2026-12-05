@@ -11,7 +11,10 @@ export type TimecodePresentationSample = Pick<
   TimecodeState,
   "display" | "running" | "serverTime" | "signal" | "showId"
 > &
-  Partial<Pick<TimecodeState, "format" | "totalFrames">>;
+  Partial<Pick<TimecodeState, "format" | "totalFrames">> & {
+    /** Display projection only (see TimecodeDisplayState.sourceKind). */
+    sourceKind?: TimecodeState["source"];
+  };
 type ClockSample = TimecodePresentationSample &
   Required<Pick<TimecodeState, "format" | "totalFrames">>;
 type LiveClockSample = ClockSample & {

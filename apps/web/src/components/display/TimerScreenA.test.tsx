@@ -1,6 +1,6 @@
 import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
-import { ChatEventBand, IdleMain, chatNumeralShare, idleBadge, numeralSize } from "./TimerScreenA";
+import { ChatEventBand, IdleMain, TimecodeBlock, chatNumeralShare, idleBadge, numeralSize } from "./TimerScreenA";
 
 afterEach(cleanup);
 
@@ -57,5 +57,23 @@ describe("chat cues and alerts on the operator screen", () => {
     expect(container.querySelector(".tda-band-dim")).not.toBeNull();
     rerender(<ChatEventBand rows={[]} connected formatTime={() => "10:41 AM"} />);
     expect(container.querySelector(".tda-band")).toBeNull();
+  });
+});
+
+describe("timecode block", () => {
+  const held = { display: "01:02:14:08", view: { line: "MTC · Signal lost · held", lineTone: "warn" as const, digitsTone: "ink3" as const, dashes: false, stageHeld: true } };
+  it("gives operators the source and state line, and stage only TC, the digits and Held", () => {
+    const { container, rerender } = render(<TimecodeBlock sample={null} connected audience="operator" sourceLine rule preview={held} />);
+    expect(container.textContent).toContain("MTC · Signal lost · held");
+    expect(container.textContent).toContain("01:02:14:08");
+    rerender(<TimecodeBlock sample={null} connected audience="operator" sourceLine={false} rule preview={held} />);
+    expect(container.textContent).not.toContain("Signal lost");
+    rerender(<TimecodeBlock sample={null} connected audience="stage" sourceLine rule preview={held} />);
+    expect(container.textContent).toBe("TC01:02:14:08Held");
+  });
+
+  it("draws nothing for a show without timecode", () => {
+    const { container } = render(<TimecodeBlock sample={null} connected audience="operator" sourceLine rule />);
+    expect(container.innerHTML).toBe("");
   });
 });

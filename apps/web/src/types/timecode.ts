@@ -84,6 +84,12 @@ export type TimecodeDisplayState = Pick<
   TimecodeState,
   "display" | "running" | "serverTime" | "lyrics" | "showId" | "serviceDate" | "signal" | "format" | "totalFrames"
 > & {
+  /**
+   * Which kind of source drives the clock (MTC, LTC, network or internal), for the
+   * display's timecode block. Not secret. Named sourceKind, not source: operator
+   * clients tell full state from display state by the presence of `source`.
+   */
+  sourceKind?: TimecodeState["source"];
   namedTimers?: NamedTimerSample;
   automation: { status: "ok" | "failed"; failedCueCount: number };
 };

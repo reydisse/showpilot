@@ -1,13 +1,13 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { ChatEventBand, DisplayFooter, IdleMain, ProgressBar, TimerShell, numeralSize } from "@/components/display/TimerScreenA";
+import { ChatEventBand, DisplayFooter, IdleMain, ProgressBar, TimecodeBlock, TimerShell, numeralSize } from "@/components/display/TimerScreenA";
 import type { DisplayChatRow } from "@/lib/display-chat-events";
 import type { DisplayLook } from "@/lib/display-looks";
 
 // Draws the real display at 1920 × 1080 inside a scaled frame, with sample data.
 // The display sizes itself in vw/vh, so it renders into an iframe of that size.
 
-export type PreviewState = "live" | "pre-show";
+export type PreviewState = "live" | "pre-show" | "no-signal";
 const SAMPLE_ROWS: DisplayChatRow[] = [
   { id: "sample-cue", kind: "cue", text: "Standby: lyrics on screen for verse 2", senderName: "Jordan Lee", timestamp: Date.UTC(2026, 10, 29, 15, 41, 16), remainingMs: 21_000 },
 ];
@@ -56,6 +56,13 @@ export function LookPreview({ look, state = "live", width }: { look: DisplayLook
   const operator = look.audience === "operator";
   const rows = operator ? SAMPLE_ROWS.filter((row) => (row.kind === "cue" ? show["chat-cues"] : show["chat-alerts"])) : [];
   const preShow = state === "pre-show";
+  // A fixed state: the preview never runs a clock.
+  const tcPreview = {
+    display: "01:02:14:08",
+    view: state === "no-signal"
+      ? { line: "MTC · Signal lost · held", lineTone: "warn" as const, digitsTone: "ink3" as const, dashes: false, stageHeld: true }
+      : { line: "MTC · Locked", lineTone: "ok" as const, digitsTone: "ink" as const, dashes: false, stageHeld: false },
+  };
   const elapsed = operator && show.elapsed && !preShow ? "00:41:12" : undefined;
   const footer = show.next || elapsed ? (
     <DisplayFooter label={preShow ? "First up" : "Next"} title="Welcome and Announcements" duration="3:00" elapsed={elapsed} showNext={show.next} elapsedFirst={look.footerOrder[0] === "elapsed"} />
@@ -69,6 +76,7 @@ export function LookPreview({ look, state = "live", width }: { look: DisplayLook
         clock={show.clock ? (preShow ? "9:48:03 AM" : "10:41:26 AM") : ""}
         quietClock={!operator}
         headerRight={look.headerOrder}
+        timecode={show.timecode ? <TimecodeBlock sample={null} connected audience={look.audience} sourceLine={look.timecodeSourceLine} rule={show.clock} preview={tcPreview} /> : null}
         reconnecting={null}
         overtime="none"
         chat={rows.length ? <ChatEventBand rows={rows} connected formatTime={() => "10:41:16 AM"} /> : null}
