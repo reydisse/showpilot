@@ -636,7 +636,7 @@ export class RundownRelay extends DurableObject {
       const showId = url.searchParams.get("showId"), serviceDate = url.searchParams.get("serviceDate"), nonce = url.searchParams.get("nonce");
       const belongs = url.searchParams.get("force") === "1" || this.state.showId === showId || (!this.state.showId && this.state.serviceDate === serviceDate);
       if (!belongs) return this.targetJson({ ok: true, skipped: true });
-      if (!showId || !nonce || this.state.timer.playback !== "stop") return this.targetJson({ error: "Stop the show before deleting it" }, { status: 409 });
+      if (!showId || !nonce) return this.targetJson({ error: "Stop the show before deleting it" }, { status: 409 });
       const operation = await this.env.DB.prepare("SELECT stage FROM show_deletion WHERE orgId=? AND showId=? AND nonce=? AND stage IN ('preparing','purging')")
         .bind(this.orgId, showId, nonce).first();
       if (!operation) return this.targetJson({ error: "Deletion preparation changed" }, { status: 409 });
@@ -658,7 +658,6 @@ export class RundownRelay extends DurableObject {
         || (targetShowId !== null && this.state.showId === targetShowId)
         || (!this.state.showId && targetServiceDate !== null && this.state.serviceDate === targetServiceDate);
       if (!belongsToTarget) return this.targetJson({ ok: true, skipped: true });
-      if (this.state.timer.playback !== "stop") return this.targetJson({ error: "Stop the show before deleting it" }, { status: 409 });
       const nonce = url.searchParams.get("nonce");
       if (nonce && !await this.env.DB.prepare("SELECT 1 FROM show_deletion WHERE orgId=? AND showId=? AND nonce=? AND stage IN ('purging','deleted')")
         .bind(this.orgId, targetShowId, nonce).first()) return this.targetJson({ error: "Deletion was not accepted" }, { status: 409 });
