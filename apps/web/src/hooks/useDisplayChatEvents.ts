@@ -13,7 +13,7 @@ const TICK_MS = 250;
  * display pass and Production Defaults, and never connects a stage screen.
  * While reconnecting, rows stay on screen with their clear timers paused.
  */
-export function useDisplayChatEvents(orgSlug: string, enabled: boolean): { rows: DisplayChatRow[]; connected: boolean } {
+export function useDisplayChatEvents(orgSlug: string, enabled: boolean, lookId: string | null = null): { rows: DisplayChatRow[]; connected: boolean } {
   const [rows, setRows] = useState<DisplayChatRow[]>([]);
   const [connected, setConnected] = useState(false);
 
@@ -30,7 +30,8 @@ export function useDisplayChatEvents(orgSlug: string, enabled: boolean): { rows:
     const connect = () => {
       if (disposed) return;
       const protocol = window.location.protocol === "https:" ? "wss" : "ws";
-      const current = new WebSocket(`${protocol}://${window.location.host}/api/chat/${encodeURIComponent(orgSlug)}/display-ws`);
+      const query = lookId ? `?look=${encodeURIComponent(lookId)}` : "";
+      const current = new WebSocket(`${protocol}://${window.location.host}/api/chat/${encodeURIComponent(orgSlug)}/display-ws${query}`);
       socket = current;
       current.onmessage = (event) => {
         if (disposed || socket !== current) return;
@@ -57,7 +58,7 @@ export function useDisplayChatEvents(orgSlug: string, enabled: boolean): { rows:
       socket?.close();
       setConnected(false);
     };
-  }, [orgSlug, enabled]);
+  }, [orgSlug, enabled, lookId]);
 
   useEffect(() => {
     if (rows.length === 0) return;

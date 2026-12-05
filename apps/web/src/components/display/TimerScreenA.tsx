@@ -131,7 +131,12 @@ export function DisplayBadge({ badge }: { badge: Badge }) {
 
 export function TimerShell({
   name, date, badge, clock, quietClock = false, reconnecting, overtime, chat, message, slide, footer, controls, children,
+  headerRight = ["status-badge", "timecode", "clock"], timecode = null,
 }: {
+  /** The look's order for the header's right side; blocks it turns off are simply absent. */
+  headerRight?: readonly ("status-badge" | "timecode" | "clock")[];
+  /** The timecode block, when the look shows it. */
+  timecode?: ReactNode;
   /** Empty in stage mode: the top row keeps only the clock. */
   name: string;
   date?: string;
@@ -161,8 +166,11 @@ export function TimerShell({
           {name && date ? <p className="tda-date">{date}</p> : null}
         </div>
         <div className="tda-right">
-          {badge ? <DisplayBadge badge={badge} /> : null}
-          <time className="tda-clock" style={quietClock ? { color: DISPLAY_TOKENS.ink2 } : undefined} suppressHydrationWarning>{clock}</time>
+          {headerRight.map((block) => block === "status-badge"
+            ? (badge ? <DisplayBadge key={block} badge={badge} /> : null)
+            : block === "timecode"
+              ? (timecode ? <span key={block} style={{ display: "contents" }}>{timecode}</span> : null)
+              : (clock ? <time key={block} className="tda-clock" style={quietClock ? { color: DISPLAY_TOKENS.ink2 } : undefined} suppressHydrationWarning>{clock}</time> : null))}
         </div>
       </header>
       {chat}
@@ -220,21 +228,28 @@ export function DisplayControls({ brand, isFullscreen, toggleFullscreen }: { bra
   );
 }
 
-export function DisplayFooter({ label, title, duration, elapsed, controls }: { label: string; title: string; duration?: string; elapsed?: string; controls?: ReactNode }) {
+/** Footer: Next and Elapsed. A look can hide either and put Elapsed first. */
+export function DisplayFooter({ label, title, duration, elapsed, controls, showNext = true, elapsedFirst = false }: {
+  label: string; title: string; duration?: string; elapsed?: string; controls?: ReactNode; showNext?: boolean; elapsedFirst?: boolean;
+}) {
+  const next = showNext ? (
+    <div className="tda-foot-group">
+      <span className="tda-foot-label">{label}</span>
+      <span className="tda-foot-title">{title}</span>
+      {duration ? <span className="tda-foot-value">{duration}</span> : null}
+    </div>
+  ) : null;
+  const elapsedGroup = elapsed ? (
+    <span className="tda-foot-group">
+      <span className="tda-foot-label">Elapsed</span>
+      <span className="tda-foot-strong">{elapsed}</span>
+    </span>
+  ) : null;
   return (
     <footer className="tda-foot">
-      <div className="tda-foot-group">
-        <span className="tda-foot-label">{label}</span>
-        <span className="tda-foot-title">{title}</span>
-        {duration ? <span className="tda-foot-value">{duration}</span> : null}
-      </div>
+      {elapsedFirst ? elapsedGroup ?? <span /> : next ?? <span />}
       <div className="tda-foot-group" style={{ alignItems: "center", gap: uf(28, 12) }}>
-        {elapsed ? (
-          <span className="tda-foot-group">
-            <span className="tda-foot-label">Elapsed</span>
-            <span className="tda-foot-strong">{elapsed}</span>
-          </span>
-        ) : null}
+        {elapsedFirst ? next : elapsedGroup}
         {controls}
       </div>
     </footer>

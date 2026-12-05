@@ -142,15 +142,24 @@ describe("operator screen chat cues and alerts", () => {
       run: async () => ({ success: true, meta: { changes: 0 } }),
     }) }) },
   };
-  const open = (cookie?: string) => server.fetch(new Request("https://app.example/api/chat/org-1/display-ws?kinds=text&displayExpiresAt=9999999999999&room=planning", {
+  // A saved operator look without cues, and one without any chat.
+  const looks = (defaultId: string) => JSON.stringify({
+    looks: [
+      { id: "look-alerts-only", name: "Alerts only", audience: "operator", blocks: { "chat-cues": false }, timecodeSourceLine: true, headerOrder: [], footerOrder: [] },
+      { id: "look-no-chat", name: "No chat", audience: "operator", blocks: { "chat-cues": false, "chat-alerts": false }, timecodeSourceLine: true, headerOrder: [], footerOrder: [] },
+    ],
+    defaults: { operator: defaultId, stage: "stage" },
+  });
+  const open = (cookie?: string, look?: string) => server.fetch(new Request(`https://app.example/api/chat/org-1/display-ws?kinds=text&displayExpiresAt=9999999999999&room=planning${look ? `&look=${look}` : ""}`, {
     headers: { Upgrade: "websocket", ...(cookie ? { cookie } : {}) },
   }), chatBindings, {});
   beforeEach(() => { settings.length = 0; kioskRow = null; });
 
   it("forwards an operator pass to the production room with its own expiry and only enabled kinds", async () => {
     const pass = await issueDisplayPass("org-1", "timer", bindings.KIOSK_SECRET);
-    settings.push({ key: "operator-display-chat-cues", value: "false" });
-    expect((await open(`${displayCookieName("org-1", "timer")}=${pass.token}`)).status).toBe(200);
+    settings.push({ key: "display-looks", value: looks("operator") });
+    // The link's look decides: this one shows alerts only.
+    expect((await open(`${displayCookieName("org-1", "timer")}=${pass.token}`, "look-alerts-only")).status).toBe(200);
     const forwarded: Request = mocks.relay.mock.calls[0][0];
     const url = new URL(forwarded.url);
     expect(url.pathname).toBe("/internal/display-ws");
@@ -161,15 +170,28 @@ describe("operator screen chat cues and alerts", () => {
     expect(forwarded.headers.get("cookie")).toBeNull();
   });
 
-  it("refuses no pass, a kiosk (stage) token, and operator screens with both chat blocks off", async () => {
+  it("uses the org's default operator look when the link has none", async () => {
+    const pass = await issueDisplayPass("org-1", "timer", bindings.KIOSK_SECRET);
+    expect((await open(`${displayCookieName("org-1", "timer")}=${pass.token}`)).status).toBe(200);
+    expect(new URL((mocks.relay.mock.calls[0][0] as Request).url).searchParams.get("kinds")).toBe("alert,cue");
+    mocks.relay.mockClear();
+    settings.push({ key: "display-looks", value: looks("look-no-chat") });
+    expect((await open(`${displayCookieName("org-1", "timer")}=${pass.token}`)).status).toBe(403);
+    // A look id for the other audience, or one that no longer exists, falls back to the default.
+    expect((await open(`${displayCookieName("org-1", "timer")}=${pass.token}`, "stage")).status).toBe(403);
+    expect((await open(`${displayCookieName("org-1", "timer")}=${pass.token}`, "look-deleted")).status).toBe(403);
+    expect(mocks.relay).not.toHaveBeenCalled();
+  });
+
+  it("refuses no pass, a kiosk (stage) token, and an operator look without chat", async () => {
     expect((await open()).status).toBe(401);
     const { signToken } = await import("../kiosk-token");
     const kiosk = await signToken({ orgId: "org-1", orgSlug: "org-1", view: "timer", iat: Math.floor(Date.now() / 1000) }, bindings.KIOSK_SECRET);
     kioskRow = { id: "kiosk-1", orgId: "org-1", view: "timer", expiresAt: null, revokedAt: null };
     expect((await open(`${displayCookieName("org-1", "timer")}=${kiosk}`)).status).toBe(403);
     const pass = await issueDisplayPass("org-1", "timer", bindings.KIOSK_SECRET);
-    settings.push({ key: "operator-display-chat-alerts", value: "false" }, { key: "operator-display-chat-cues", value: "false" });
-    expect((await open(`${displayCookieName("org-1", "timer")}=${pass.token}`)).status).toBe(403);
+    settings.push({ key: "display-looks", value: looks("operator") });
+    expect((await open(`${displayCookieName("org-1", "timer")}=${pass.token}`, "look-no-chat")).status).toBe(403);
     expect(mocks.relay).not.toHaveBeenCalled();
   });
 });

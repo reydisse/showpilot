@@ -10,7 +10,7 @@ import handler from "@tanstack/react-start/server-entry";
 import { withDatabaseRequest } from "./lib/request-database.server";
 import { authenticateBridgeRequest, migrateLegacyBridgeInstallation } from "./lib/bridge-credentials.server";
 import { authenticateDisplayRequest } from "./lib/display-access.server";
-import { OPERATOR_DISPLAY_SETTING_KEYS, operatorDisplayBlocks, operatorDisplayChatKinds } from "./lib/operator-display-blocks";
+import { DISPLAY_LOOKS_KEY, lookChatKinds, readDisplayLooks, resolveLook } from "./lib/display-looks";
 import { readRoutedSettingRows } from "./lib/settings-read.server";
 import { getAuth } from "./lib/auth";
 import { AccessCheckUnavailableError, accessCheckUnavailableResponse } from "./lib/access-check-errors.server";
@@ -519,8 +519,10 @@ const appServer = {
         if (!authority) return new Response("Display pass required", { status: 401, headers: { "Cache-Control": "no-store" } });
         if (authority.kind !== "member") return new Response("Stage screens do not receive chat", { status: 403 });
         if (!e.BETTER_AUTH_SECRET) return new Response("Chat authority is not configured", { status: 503 });
-        const rows = await readRoutedSettingRows(e.DB, orgId, OPERATOR_DISPLAY_SETTING_KEYS);
-        const kinds = operatorDisplayChatKinds(operatorDisplayBlocks(Object.fromEntries(rows.map(row => [row.key, row.value]))));
+        // The screen's look (from its link, or the org's default operator look) decides the kinds.
+        const rows = await readRoutedSettingRows(e.DB, orgId, [DISPLAY_LOOKS_KEY]);
+        const look = resolveLook(readDisplayLooks(rows[0]?.value), "operator", url.searchParams.get("look"));
+        const kinds = lookChatKinds(look);
         if (kinds.length === 0) return new Response("Chat is off for operator screens", { status: 403 });
         const stub = e.CHAT_RELAY.get(e.CHAT_RELAY.idFromName(chatRelayKey(orgId, "production")));
         const doUrl = new URL("https://chat.internal/internal/display-ws");
