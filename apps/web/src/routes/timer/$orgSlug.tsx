@@ -724,7 +724,9 @@ function TimerKioskPage() {
 
   // ── Render by view mode ──
 
-  if (lyrics) {
+  // A priority message overrides the lyrics: the screen shows the same priority
+  // layout as every other screen (band, small timer, Next). Lyrics return when it clears.
+  if (lyrics && !(stageMessage && messagePriority)) {
     // Lyrics take the screen, but the stage still needs the running countdown and
     // any producer message ("Wrap up") while a song is up.
     const lyricStatus: LyricStatus | null = timer && timer.playback !== "stop" && (currentItem || timer.mode === "clock")
@@ -787,6 +789,46 @@ function TimerKioskPage() {
 
 type LyricStatus = { label: string; time: string; phase: TimerPhase; color: string };
 
+/**
+ * The stage message band from the old plain timer view (/timer/{org}), verbatim.
+ * Every screen, including the lyrics screen, draws messages with it (Rey, Dec 5).
+ * `large`: a new message for its first 5 s, or a priority message.
+ */
+function PlainMessageBand({ text, large }: { text: string; large: boolean }) {
+  const messagePriority = large;
+  const stageMessage = text;
+  return (
+    <div
+      className="message-bar"
+      style={{
+        display: "flex",
+        alignItems: "center",
+        justifyContent: "center",
+        padding: messagePriority ? "3vh 3vw" : "1.5vh 3vw",
+        background: messagePriority ? "rgba(255, 193, 7, 0.18)" : "rgba(255, 193, 7, 0.12)",
+        borderBottom: `2px solid rgba(255, 193, 7, ${messagePriority ? "0.5" : "0.3"})`,
+        flexShrink: messagePriority ? 0 : 0,
+        flex: messagePriority ? 1 : undefined,
+        minHeight: messagePriority ? 0 : undefined,
+        transition: "all 0.4s ease",
+      }}
+    >
+      <div data-stage-message-text
+        style={{
+          fontSize: messagePriority ? "min(8vw, 12vh)" : "min(3vw, 3.5vh)",
+          fontWeight: 700,
+          color: COLORS.accent,
+          textAlign: "center",
+          lineHeight: 1.1,
+          transition: "font-size 0.4s ease",
+        }}
+      >
+        {stageMessage}
+      </div>
+    </div>
+  );
+}
+
 function LyricsKiosk({ lyrics, timecode, connected, status, stageMessage, isFullscreen, toggleFullscreen }: { lyrics: LyricsDisplayState; timecode: TimecodePresentationSample | null; connected: boolean; status: LyricStatus | null; stageMessage: string; isFullscreen: boolean; toggleFullscreen: () => void }) {
   const lyricAreaRef = useRef<HTMLDivElement>(null);
   const lyricTextRef = useRef<HTMLParagraphElement>(null);
@@ -833,7 +875,11 @@ function LyricsKiosk({ lyrics, timecode, connected, status, stageMessage, isFull
     return () => { disposed = true; observer.disconnect(); text.getAnimations().forEach((animation) => animation.cancel()); };
   }, [lyrics.lyrics, style.size, style.font, layout.motion]);
   const justify = style.align === "left" ? "justify-start" : style.align === "right" ? "justify-end" : "justify-center";
-  return <main className="relative flex h-full min-h-0 w-full flex-col overflow-hidden bg-black px-[5vw] py-[4vh] text-white">
+  // Stage messages use the old plain timer band (Rey, Dec 5): thin above the lyrics.
+  // A priority message never reaches here; it shows the normal priority screen.
+  return <div className="flex h-full min-h-0 w-full flex-col overflow-hidden bg-black">
+    {stageMessage ? <PlainMessageBand text={stageMessage} large={false} /> : null}
+    <main className="relative flex min-h-0 w-full flex-1 flex-col overflow-hidden bg-black px-[5vw] py-[4vh] text-white">
     <style>{TIMER_CSS}</style>
     <header className="flex items-start justify-between gap-4">
       <div className="min-w-0"><p className="text-[clamp(.7rem,1.4vw,1.25rem)] font-bold uppercase tracking-[.18em] text-amber-400">{lyrics.sectionLabel}</p>{style.showReference && <h1 className="mt-1 text-[clamp(1rem,2vw,2rem)] font-semibold text-white/70">{lyrics.songTitle}</h1>}</div>
@@ -845,12 +891,10 @@ function LyricsKiosk({ lyrics, timecode, connected, status, stageMessage, isFull
         <button type="button" aria-label={isFullscreen ? "Exit fullscreen" : "Enter fullscreen"} onClick={toggleFullscreen} className="rounded-xl border border-white/10 px-3 py-2 text-xs text-white/50">{isFullscreen ? "Exit" : "Fullscreen"}</button>
       </div>
     </header>
-    {stageMessage && <div role="status" className="message-bar mt-[2vh] rounded-xl border-2 px-[3vw] py-[1.5vh] text-center" style={{ borderColor: "rgba(255, 193, 7, 0.5)", background: "rgba(255, 193, 7, 0.15)" }}>
-      <p data-stage-message-text className="whitespace-pre-line text-balance font-bold leading-tight text-[clamp(1.25rem,4vw,4rem)]" style={{ color: COLORS.accent, overflowWrap: "anywhere" }}>{stageMessage}</p>
-    </div>}
     <div ref={lyricAreaRef} data-lyrics-area className={`flex min-h-0 flex-1 items-center ${justify}`} style={{ textAlign: style.align }}><p ref={lyricTextRef} data-lyrics-current className="w-full whitespace-pre-line text-balance font-bold leading-[1.08] tracking-[-.025em]" style={{ overflowWrap: "anywhere", color: style.color, fontFamily: CONFIDENCE_FONTS[style.font] }}>{lyrics.lyrics}</p></div>
     <footer className="flex items-end justify-between gap-4">{style.showNext ? <span data-lyrics-next className="font-semibold" style={{ fontSize: `calc(clamp(.85rem,1.7vw,1.6rem) * ${style.nextSize})`, color: style.nextColor ?? style.color, opacity: style.nextOpacity }}>{lyrics.nextLabel ? `NEXT · ${lyrics.nextLabel}` : "END OF SONG"}</span> : <span />}{timecode ? <span className="font-mono text-[clamp(.7rem,1.2vw,1.1rem)] text-white/40"><TimecodeText state={timecode} connected={connected} /></span> : null}</footer>
-  </main>;
+    </main>
+  </div>;
 }
 
 function formatClockForZone(date: Date, clockFormat: ClockFormat, timeZone?: string): string {
@@ -968,67 +1012,10 @@ function FullTimerView({
       : null;
   const preShow = idle !== null && idle.kind !== "between" && idle.kind !== "complete";
 
-  // ── Stage messages keep exactly the look each screen had before ──
-  // Stage mode: the boxed message from the previous stage view (kiosk stage screens).
-  const stageBox = stageMessage ? (
-    <div style={{ display: "flex", alignItems: "center", justifyContent: "center", padding: priority ? "2vh 5vw" : "1.5vh 5vw", flex: priority ? 1 : undefined, flexShrink: 0, minHeight: 0 }}>
-      <div
-        className="message-bar"
-        style={{
-          padding: priority ? "3vh 4vw" : "2vh 4vw",
-          background: priority ? "rgba(255, 193, 7, 0.2)" : "rgba(255, 193, 7, 0.15)",
-          border: `3px solid rgba(255, 193, 7, ${priority ? "0.6" : "0.5"})`,
-          borderRadius: "12px",
-          maxWidth: "90vw",
-          width: "100%",
-          textAlign: "center",
-        }}
-      >
-        <div data-stage-message-text
-          style={{
-            fontSize: priority ? "min(10vw, 14vh)" : "min(5vw, 6vh)",
-            fontWeight: 700,
-            color: COLORS.accent,
-            lineHeight: 1.1,
-            transition: "font-size 0.4s ease",
-          }}
-        >
-          {stageMessage}
-        </div>
-      </div>
-    </div>
-  ) : null;
-  // Operator mode: the band from the previous full timer view.
-  const message = !operator ? stageBox : stageMessage ? (
-    <div
-      className="message-bar"
-      style={{
-        display: "flex",
-        alignItems: "center",
-        justifyContent: "center",
-        padding: messagePriority ? "3vh 3vw" : "1.5vh 3vw",
-        background: messagePriority ? "rgba(255, 193, 7, 0.18)" : "rgba(255, 193, 7, 0.12)",
-        borderBottom: `2px solid rgba(255, 193, 7, ${messagePriority ? "0.5" : "0.3"})`,
-        flexShrink: messagePriority ? 0 : 0,
-        flex: messagePriority ? 1 : undefined,
-        minHeight: messagePriority ? 0 : undefined,
-        transition: "all 0.4s ease",
-      }}
-    >
-      <div data-stage-message-text
-        style={{
-          fontSize: messagePriority ? "min(8vw, 12vh)" : "min(3vw, 3.5vh)",
-          fontWeight: 700,
-          color: COLORS.accent,
-          textAlign: "center",
-          lineHeight: 1.1,
-          transition: "font-size 0.4s ease",
-        }}
-      >
-        {stageMessage}
-      </div>
-    </div>
-  ) : null;
+  // ── Stage messages: the old plain timer band on every screen (Rey, Dec 5) ──
+  // Every screen draws stage messages exactly as the old plain timer did: the
+  // full-width band (large for 5 s when new, filling the screen when priority).
+  const message = stageMessage ? <PlainMessageBand text={stageMessage} large={messagePriority} /> : null;
 
   // ── ProPresenter slide band: unchanged ──
   const slide = ppSlide && ppSlide.text && !(messagePriority && stageMessage) ? (
