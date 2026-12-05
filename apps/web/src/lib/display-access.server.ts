@@ -31,17 +31,22 @@ function cookieValue(request: Request, name: string): string | null {
   return null;
 }
 
+/** The display credential a request presents, in the order authenticateDisplayRequest trusts them. */
+export function presentedDisplayToken(request: Request, orgId: string, surface: DisplaySurface): string | null {
+  const url = new URL(request.url);
+  const bearer = request.headers.get("authorization")?.match(/^Bearer\s+(\S+)$/i)?.[1];
+  return request.headers.get("x-showpilot-display-pass")
+    ?? url.searchParams.get("displayPass") ?? url.searchParams.get("kioskToken")
+    ?? bearer ?? cookieValue(request, displayCookieName(orgId, surface));
+}
+
 /** A display credential never grants a member claim or a write permission. */
 export async function authenticateDisplayRequest(
   db: D1Database, request: Request, orgId: string, surface: DisplaySurface, secret: string | undefined,
   now = Date.now(),
 ): Promise<DisplayAuthority | null> {
   if (!secret) return null;
-  const url = new URL(request.url);
-  const bearer = request.headers.get("authorization")?.match(/^Bearer\s+(\S+)$/i)?.[1];
-  const token = request.headers.get("x-showpilot-display-pass")
-    ?? url.searchParams.get("displayPass") ?? url.searchParams.get("kioskToken")
-    ?? bearer ?? cookieValue(request, displayCookieName(orgId, surface));
+  const token = presentedDisplayToken(request, orgId, surface);
   if (!token || token.length > 4096) return null;
   const payload = await verifyToken(token, secret);
   if (!payload || payload.orgId !== orgId) return null;
