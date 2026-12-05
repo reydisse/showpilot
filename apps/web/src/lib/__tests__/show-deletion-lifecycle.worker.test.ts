@@ -222,21 +222,21 @@ it("a deleted show rejects late internal writes before and after relay restart",
 });
 
 it.each(["live", "running", "paused"])(
-  "refuses to delete a %s show without starting cleanup",
+  "deletes a %s show and completes cleanup",
   async (status) => {
     const f = await fixture();
     await env.DB.prepare("UPDATE rundown SET status=? WHERE orgId=? AND id=?")
       .bind(status, f.orgId, f.showId)
       .run();
-    await expect(f.remove()).rejects.toThrow("Stop the show");
-    expect(await f.row()).toMatchObject({ status });
-    expect(await f.operation()).toBeNull();
+    await expect(f.remove()).resolves.toEqual({ ok: true });
+    expect(await f.row()).toBeNull();
+    expect(await f.operation()).toEqual({ stage: "deleted" });
     expect(await f.marker()).toBeNull();
   },
 );
 
 it.each(['{"playback":"play"}', '{"playback":"pause"}', "invalid json"])(
-  "fails closed for a persisted active or malformed timer: %s",
+  "deletes a show with a persisted active or malformed timer: %s",
   async (value) => {
     const f = await fixture();
     await env.DB.prepare(
@@ -244,9 +244,9 @@ it.each(['{"playback":"play"}', '{"playback":"pause"}', "invalid json"])(
     )
       .bind(crypto.randomUUID(), f.orgId, `rundown-timer:${f.showId}`, value)
       .run();
-    await expect(f.remove()).rejects.toThrow("Stop the show");
-    expect(await f.operation()).toBeNull();
-    expect(await f.row()).not.toBeNull();
+    await expect(f.remove()).resolves.toEqual({ ok: true });
+    expect(await f.operation()).toEqual({ stage: "deleted" });
+    expect(await f.row()).toBeNull();
   },
 );
 
@@ -598,7 +598,7 @@ it("deletes the complete graph while preserving another show on the same date an
   ).toHaveLength(2);
 });
 
-it("rejects a running relay even when the database snapshot says stopped", async () => {
+it("deletes a running relay even when the database snapshot says stopped", async () => {
   const f = await fixture();
   const started = await f.command("timer-start", { itemId: "cue" });
   expect(started.status).toBe(200);
@@ -613,13 +613,10 @@ it("rejects a running relay even when the database snapshot says stopped", async
       `rundown-timer:${f.showId}`,
     ),
   ]);
-  await expect(f.remove()).rejects.toThrow("Stop the show");
-  expect(await f.operation()).toBeNull();
+  await expect(f.remove()).resolves.toEqual({ ok: true });
+  expect(await f.operation()).toEqual({ stage: "deleted" });
   expect(await f.marker()).toBeNull();
-  expect(await f.row()).not.toBeNull();
-  const paused = await f.command("timer-pause");
-  expect(paused.status).toBe(200);
-  await paused.body?.cancel();
+  expect(await f.row()).toBeNull();
 });
 
 it("does not retire a legacy room currently serving a different show", async () => {
@@ -713,7 +710,7 @@ it("blocks an upsert or renamed snapshot during preparation without blocking unr
   await f.remove();
 });
 
-it("returns an explicit rejected result for a stale confirmation or a running show", async () => {
+it("rejects a stale confirmation and accepts deletion of a running show", async () => {
   const f = await fixture();
   const data = { orgId: f.orgId, userId: f.userId, showId: f.showId };
   expect(
@@ -726,11 +723,8 @@ it("returns an explicit rejected result for a stale confirmation or a running sh
   )
     .bind(f.orgId, f.showId)
     .run();
-  expect(await deleteService({ data })).toEqual({
-    ok: false,
-    message: "Stop the show before deleting it",
-  });
-  expect(await f.operation()).toBeNull();
+  expect(await deleteService({ data })).toEqual({ ok: true });
+  expect(await f.operation()).toEqual({ stage: "deleted" });
 });
 
 it("does not describe an interrupted accepted deletion as rejected", async () => {
@@ -788,7 +782,7 @@ it("does not reject a preparation refusal if an overlapping request already acce
   ).toEqual({ ok: true });
 });
 
-it("native deletion uses the reviewed show version and returns a known rejection for a live show", async () => {
+it("native deletion uses the reviewed show version and accepts a live show", async () => {
   const f = await fixture();
   await env.DB.prepare(
     "UPDATE rundown SET status='running' WHERE orgId=? AND id=?",
@@ -830,7 +824,7 @@ it("native deletion uses the reviewed show version and returns a known rejection
     userId: f.userId,
     requestId,
     kind: "delete",
-    result: { ok: false, message: "Stop the show before deleting it" },
+    result: { ok: true },
   });
 });
 
