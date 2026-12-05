@@ -9,8 +9,9 @@ use tauri::Manager;
 mod confidence_output;
 use confidence_output::{
     close_confidence_output_window, confidence_output_ready, confidence_output_status,
-    confidence_outputs, identify_confidence_monitor, start_confidence_output,
-    stop_confidence_output, OutputRuntime,
+    confidence_outputs, identify_confidence_monitor, screen_output_statuses,
+    start_confidence_output, start_screen_output, stop_confidence_output, stop_screen_output,
+    OutputRuntime,
 };
 mod bridge_runtime;
 mod midi_controller;
@@ -386,6 +387,9 @@ pub fn run() {
             stop_confidence_output,
             confidence_output_ready,
             close_confidence_output_window,
+            start_screen_output,
+            stop_screen_output,
+            screen_output_statuses,
             engine_info,
             open_local_show,
             focus_main_window,

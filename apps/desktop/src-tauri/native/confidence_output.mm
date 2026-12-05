@@ -271,30 +271,47 @@ public:
 @end
 
 // Owned exclusively by the macOS main queue. Stops/restarts cannot overlap.
-static SPCapture *session = nil;
+// One session per DeckLink channel, keyed by the channel's device key, so several
+// channels (for example SDI 1 and SDI 2 on a Duo 2) can run at once.
+static NSMutableDictionary<NSString *, SPCapture *> *sessions = nil;
 static void onMain(dispatch_block_t block) {
     if ([NSThread isMainThread]) block(); else dispatch_sync(dispatch_get_main_queue(), block);
 }
-extern "C" char *sp_decklink_status() {
+static NSMutableDictionary<NSString *, SPCapture *> *allSessions() {
+    if (!sessions) sessions = [NSMutableDictionary dictionary];
+    return sessions;
+}
+static NSDictionary *statusOf(SPCapture *session) {
+    if (session && session->playback && session->playback->failed && !session->cancelled) {
+        session.state = @"error"; session.message = @"DeckLink playback stopped. Check the channel and card profile, then enable output again."; [session stop];
+    }
+    return @{@"state": session.state ?: @"stopped", @"message": session.message ?: @"Output disabled",
+        @"droppedFrames": @(session && session->playback ? session->playback->dropped.load() : 0),
+        @"completedFrames": @(session && session->playback ? session->playback->completed.load() : 0)};
+}
+/** Status of one channel. A channel with no session reads as stopped. */
+extern "C" char *sp_decklink_status(const char *key) {
+    NSString *channel = key ? @(key) : @"";
     __block char *result = nullptr;
-    onMain(^{
-        if (session && session->playback && session->playback->failed && !session->cancelled) {
-            session.state = @"error"; session.message = @"DeckLink playback stopped. Check the channel and card profile, then enable output again."; [session stop];
-        }
-        result = json(@{@"state": session.state ?: @"stopped", @"message": session.message ?: @"Output disabled",
-            @"droppedFrames": @(session && session->playback ? session->playback->dropped.load() : 0),
-            @"completedFrames": @(session && session->playback ? session->playback->completed.load() : 0)});
-    });
+    onMain(^{ result = json(statusOf(allSessions()[channel])); });
     return result;
 }
-extern "C" void sp_decklink_stop() {
-    onMain(^{ [session stop]; session = nil; });
+/** Stops one channel; other channels keep running. */
+extern "C" void sp_decklink_stop(const char *key) {
+    NSString *channel = key ? @(key) : @"";
+    onMain(^{ [allSessions()[channel] stop]; [allSessions() removeObjectForKey:channel]; });
+}
+/** Stops every channel (app shutdown). */
+extern "C" void sp_decklink_stop_all() {
+    onMain(^{ for (SPCapture *session in allSessions().allValues) [session stop]; [allSessions() removeAllObjects]; });
 }
 extern "C" void sp_decklink_start(const char *key, uint32_t mode, void *nativeWindow) {
     std::string device(key);
+    NSString *channel = @(key);
     onMain(^{
-        [session stop];
-        SPCapture *capture = [[SPCapture alloc] init]; session = capture;
+        // Restarting a channel replaces only that channel's session.
+        [allSessions()[channel] stop];
+        SPCapture *capture = [[SPCapture alloc] init]; allSessions()[channel] = capture;
         if (@available(macOS 14.0, *)) {
             if (!CGPreflightScreenCaptureAccess() && !CGRequestScreenCaptureAccess()) {
                 capture.state = @"error"; capture.message = @"Allow ShowPilot in System Settings → Privacy & Security → Screen Recording, then try again."; return;
