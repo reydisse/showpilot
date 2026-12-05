@@ -59,6 +59,7 @@ export const TIMER_SCREEN_CSS = `
   .tda-title-row .tda-title { grid-column: 2; }
   .tda-owner { grid-column: 3; justify-self: end; max-width: 100%; font-size: ${uf(48, 18)}; font-weight: 500; color: ${DISPLAY_TOKENS.ink2};
     text-align: right; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .tda-foot-time { font-weight: 700; }
   .tda-foot-owner { font-size: ${uf(44, 22)}; color: ${DISPLAY_TOKENS.ink2}; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; max-width: 30vw; }
   .tda-label { font-size: ${uf(44, 18)}; font-weight: 650; letter-spacing: 0.14em; text-transform: uppercase; color: ${DISPLAY_TOKENS.ink2}; }
   .tda-num { font-weight: 600; line-height: 0.95; letter-spacing: -0.03em; white-space: nowrap; transition: color 0.3s ease; }
@@ -298,8 +299,7 @@ export function DisplayFooter({ label, title, owner, duration, elapsed, controls
     <div className="tda-foot-group">
       <span className="tda-foot-label">{label}</span>
       <span className="tda-foot-title">{title}</span>
-      {owner ? <span className="tda-foot-owner">{owner}</span> : null}
-      {duration ? <span className="tda-foot-value">{duration}</span> : null}
+      {duration ? <span className={owner ? "tda-foot-strong tda-foot-time" : "tda-foot-value"}>{duration}</span> : null}
     </div>
   ) : null;
   const elapsedGroup = elapsed ? (
@@ -308,11 +308,15 @@ export function DisplayFooter({ label, title, owner, duration, elapsed, controls
       <span className="tda-foot-strong">{elapsed}</span>
     </span>
   ) : null;
+  // Owner: at the right end of the footer, apart from the item and its time.
+  const ownerName = showNext && owner ? <span className="tda-foot-owner">{owner}</span> : null;
   return (
     <footer className="tda-foot">
       {elapsedFirst ? elapsedGroup ?? <span /> : next ?? <span />}
       <div className="tda-foot-group" style={{ alignItems: "center", gap: uf(28, 12) }}>
+        {elapsedFirst ? null : ownerName}
         {elapsedFirst ? next : elapsedGroup}
+        {elapsedFirst ? ownerName : null}
         {controls}
       </div>
     </footer>

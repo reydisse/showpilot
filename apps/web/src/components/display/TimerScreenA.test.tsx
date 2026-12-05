@@ -99,8 +99,11 @@ describe("look options: show title, owners", () => {
     expect(plain.container.innerHTML).toBe('<p class="tda-title">Praise and Worship</p>');
   });
 
-  it("names the next item's owner in the footer", () => {
-    render(<DisplayFooter label="First up" title="Welcome" owner="Pastor Mike" duration="3:00" />);
-    expect(screen.getByText("Pastor Mike").className).toBe("tda-foot-owner");
+  it("keeps the next item and its bold time together, with the owner at the right end of the footer", () => {
+    const { container } = render(<DisplayFooter label="First up" title="Welcome" owner="Pastor Mike" duration="3:00" />);
+    const [left, right] = [...container.querySelector("footer")!.children];
+    expect(left.textContent).toBe("First upWelcome3:00");
+    expect(screen.getByText("3:00").className).toContain("tda-foot-time");
+    expect(right.firstElementChild?.textContent).toBe("Pastor Mike");
   });
 });
