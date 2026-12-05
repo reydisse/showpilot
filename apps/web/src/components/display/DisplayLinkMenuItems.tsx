@@ -2,6 +2,8 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Check, CircleAlert, Copy, Lock, Monitor, Tv, X } from "lucide-react";
 import { DropdownMenuItem, DropdownMenuLabel } from "@/components/ui/dropdown-menu";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { defaultLook, looksFor, type DisplayLook, type DisplayLooksDoc } from "@/lib/display-looks";
 
 // Rundown ▸ ⋯: "Copy operator link" and "Copy stage link" (replacing "Copy
 // 8-hour display link"). The operator link is a member pass; the stage link is
@@ -9,7 +11,7 @@ import { DropdownMenuItem, DropdownMenuLabel } from "@/components/ui/dropdown-me
 
 export type DisplayLinkMode = "operator" | "stage";
 type Notice =
-  | { kind: "copied"; mode: DisplayLinkMode; expiresAt: number }
+  | { kind: "copied"; mode: DisplayLinkMode; expiresAt: number; lookLabel: string }
   | { kind: "create-failed"; mode: DisplayLinkMode }
   | { kind: "copy-failed"; mode: DisplayLinkMode; url: string };
 
@@ -26,23 +28,49 @@ const COPY: Record<DisplayLinkMode, { title: string; help: string; audience: str
   },
 };
 
-export function displayLinkUrl(path: string, mode: DisplayLinkMode, origin: string): string {
+/** The link carries its look (look=), so the screen stays the same if the browser is cleared. */
+export function displayLinkUrl(path: string, mode: DisplayLinkMode, origin: string, lookId?: string): string {
   const url = new URL(path, origin);
   if (mode === "stage") url.searchParams.set("view", "stage");
+  if (lookId) url.searchParams.set("look", lookId);
   return url.href;
+}
+
+interface Picker { mode: DisplayLinkMode; looks: DisplayLook[]; defaultId: string; selected: string }
+
+async function loadLooks(orgSlug: string): Promise<DisplayLooksDoc | null> {
+  try {
+    const { getDisplayLooksBySlug } = await import("@/lib/display-looks-read");
+    return await getDisplayLooksBySlug({ data: { orgSlug } });
+  } catch {
+    return null; // Without the list, the link has no look and uses the org default.
+  }
 }
 
 /** Menu items plus their confirmation toast. Render inside a DropdownMenuContent. */
 export function useDisplayLinkMenu(orgSlug: string) {
   const [notice, setNotice] = useState<Notice | null>(null);
   const dismiss = useCallback(() => setNotice(null), []);
-  const copy = async (mode: DisplayLinkMode) => {
+  const [picker, setPicker] = useState<Picker | null>(null);
+  // Choosing a link opens the look picker, unless there is only the default look for that mode.
+  const start = async (mode: DisplayLinkMode) => {
+    const doc = await loadLooks(orgSlug);
+    const looks = doc ? looksFor(doc, mode) : [];
+    if (doc && looks.length > 1) {
+      const id = defaultLook(doc, mode).id;
+      setPicker({ mode, looks, defaultId: id, selected: id });
+      return;
+    }
+    const fallback = doc ? defaultLook(doc, mode) : null;
+    void copy(mode, null, `${fallback?.name ?? (mode === "operator" ? "Operator" : "Stage")} (default)`);
+  };
+  const copy = async (mode: DisplayLinkMode, lookId: string | null, lookLabel: string) => {
     let url: string;
     let expiresAt: number;
     try {
       const { createDisplayLink } = await import("@/lib/display-access");
       const link = await createDisplayLink({ data: { orgSlug, surface: "timer" } });
-      url = displayLinkUrl(link.path, mode, window.location.origin);
+      url = displayLinkUrl(link.path, mode, window.location.origin, lookId ?? undefined);
       expiresAt = link.expiresAt;
     } catch {
       setNotice({ kind: "create-failed", mode });
@@ -50,7 +78,7 @@ export function useDisplayLinkMenu(orgSlug: string) {
     }
     try {
       await navigator.clipboard.writeText(url);
-      setNotice({ kind: "copied", mode, expiresAt });
+      setNotice({ kind: "copied", mode, expiresAt, lookLabel });
     } catch {
       // The link exists; show it selected instead of throwing it away.
       setNotice({ kind: "copy-failed", mode, url });
@@ -61,7 +89,7 @@ export function useDisplayLinkMenu(orgSlug: string) {
       {(["operator", "stage"] as const).map((mode) => {
         const Icon = mode === "operator" ? Monitor : Tv;
         return (
-          <DropdownMenuItem key={mode} onSelect={() => void copy(mode)} className="items-start gap-2.5 py-2 max-lg:min-h-11">
+          <DropdownMenuItem key={mode} onSelect={() => void start(mode)} className="items-start gap-2.5 py-2 max-lg:min-h-11">
             <Icon aria-hidden="true" className="mt-0.5 h-3.5 w-3.5 shrink-0" />
             <span className="min-w-0 flex-1">
               <span className="block text-[13px] font-medium">{COPY[mode].title}</span>
@@ -77,8 +105,57 @@ export function useDisplayLinkMenu(orgSlug: string) {
       </DropdownMenuLabel>
     </>
   );
-  const toast = notice ? <DisplayLinkToast notice={notice} onDismiss={dismiss} onRetry={(mode) => { setNotice(null); void copy(mode); }} /> : null;
+  const toast = (
+    <>
+      {notice ? <DisplayLinkToast notice={notice} onDismiss={dismiss} onRetry={(mode) => { setNotice(null); void start(mode); }} /> : null}
+      <LookPicker
+        picker={picker}
+        onChange={(selected) => setPicker((current) => (current ? { ...current, selected } : current))}
+        onCancel={() => setPicker(null)}
+        onCopy={(current) => {
+          setPicker(null);
+          const look = current.looks.find((candidate) => candidate.id === current.selected) ?? current.looks[0];
+          void copy(current.mode, look.id, look.id === current.defaultId ? `${look.name} (default)` : look.name);
+        }}
+      />
+    </>
+  );
   return { items, toast };
+}
+
+function LookPicker({ picker, onChange, onCancel, onCopy }: { picker: Picker | null; onChange: (id: string) => void; onCancel: () => void; onCopy: (picker: Picker) => void }) {
+  const mode = picker?.mode ?? "operator";
+  return (
+    <Dialog open={picker !== null} onOpenChange={(open) => { if (!open) onCancel(); }}>
+      <DialogContent className="schedule-a rounded-[14px] border-[var(--sa-border-strong)] bg-[var(--sa-surface)] text-board-text sm:max-w-[420px]">
+        <DialogHeader>
+          <DialogTitle>{COPY[mode].title}</DialogTitle>
+          <DialogDescription>{COPY[mode].audience}. The link carries this look, so the screen stays the same if the browser is cleared.</DialogDescription>
+        </DialogHeader>
+        {picker ? (
+          <form className="grid gap-3" onSubmit={(event) => { event.preventDefault(); onCopy(picker); }}>
+            <label className="grid gap-1.5 text-[13px] font-medium">
+              Look
+              <select
+                className="h-10 w-full rounded-lg border border-[var(--sa-border-strong)] bg-board-bg px-3 text-[13px] text-board-text max-lg:h-11"
+                value={picker.selected}
+                onChange={(event) => onChange(event.target.value)}
+              >
+                {picker.looks.map((look) => (
+                  <option key={look.id} value={look.id}>{look.name}{look.builtIn ? " (built in)" : ""}{look.id === picker.defaultId ? " · Default" : ""}</option>
+                ))}
+              </select>
+            </label>
+            <p className="text-xs text-[var(--sa-ink-2)]">A link without a look, and every older link, uses the org default.</p>
+            <DialogFooter>
+              <button type="button" onClick={onCancel} className="inline-flex h-8 items-center rounded-lg border border-[var(--sa-border-strong)] bg-[var(--sa-surface-2)] px-3 text-[13px] font-medium max-lg:h-11">Cancel</button>
+              <button type="submit" className="inline-flex h-8 items-center rounded-lg bg-fire-500 px-3 text-[13px] font-semibold text-[#1a1300] hover:bg-fire-400 max-lg:h-11">Copy link</button>
+            </DialogFooter>
+          </form>
+        ) : null}
+      </DialogContent>
+    </Dialog>
+  );
 }
 
 function DisplayLinkToast({ notice, onDismiss, onRetry }: { notice: Notice; onDismiss: () => void; onRetry: (mode: DisplayLinkMode) => void }) {
@@ -111,7 +188,7 @@ function DisplayLinkToast({ notice, onDismiss, onRetry }: { notice: Notice; onDi
           <>
             <p className="text-[13px] font-semibold">{name === "operator" ? "Operator" : "Stage"} link copied</p>
             <p className="text-xs text-[var(--sa-ink-2)]">
-              {COPY[notice.mode].audience} · works until{" "}
+              {notice.lookLabel} · works until{" "}
               <time dateTime={new Date(notice.expiresAt).toISOString()}>{new Date(notice.expiresAt).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}</time>
             </p>
           </>
