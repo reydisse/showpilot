@@ -3,6 +3,7 @@ import { fileURLToPath } from 'url'
 import { networkInterfaces } from 'node:os'
 import { defineConfig } from 'vite'
 import { isLocalDevelopmentHost } from './src/lib/auth-origins'
+import { resolveBuildCommitSha } from './scripts/commit-stamp.mjs'
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 import tsconfigPaths from 'vite-tsconfig-paths'
@@ -35,7 +36,17 @@ const credentialedDevOrigins = [
   new RegExp(`^http:\/\/(?:${developmentHostPattern}):\\d+$`),
 ]
 
-const config = defineConfig({
+const config = defineConfig(({ command, mode }) => {
+  const productionBuild = command === 'build' && mode === 'production'
+  const commitSha = resolveBuildCommitSha(process.env, { productionBuild })
+  // loadEnv runs after this config function and prefers process.env, so the
+  // same SHA is what `import.meta.env.VITE_COMMIT_SHA` is replaced with.
+  if (commitSha !== 'dev') process.env.VITE_COMMIT_SHA = commitSha
+  if (productionBuild) console.log(`ShowPilot commit stamp: ${commitSha}`)
+  return {
+  define: {
+    'import.meta.env.VITE_COMMIT_SHA': JSON.stringify(commitSha),
+  },
   server: {
     allowedHosts: true,
     host: true,
@@ -107,6 +118,7 @@ const config = defineConfig({
       },
     },
   },
+  }
 })
 
 export default config

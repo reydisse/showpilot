@@ -158,10 +158,12 @@ async function isShowAvailable(orgId: string, showId: string, db: Env["DB"]): Pr
   return Boolean(show);
 }
 
-// Build-time commit SHA of the source validated by CI, injected by deploy.yml.
-const COMMIT_SHA =
-  ((import.meta as unknown as { env?: Record<string, string | undefined> }).env
-    ?.VITE_COMMIT_SHA as string | undefined) ?? "dev";
+// Production builds replace this with the git SHA. deploy.yml sets
+// VITE_COMMIT_SHA; a Workers Build or any other production build that does
+// not gets WORKERS_CI_COMMIT_SHA or the checked-out commit via vite.config.ts.
+// The property access has to stay static so Vite inlines the literal.
+// Local dev stays "dev".
+const COMMIT_SHA = import.meta.env.VITE_COMMIT_SHA || "dev";
 
 const appServer = {
   async fetch(request: Request, env: unknown, _ctx: unknown) {
