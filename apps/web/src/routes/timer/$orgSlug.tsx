@@ -730,7 +730,7 @@ function TimerKioskPage() {
     const lyricStatus: LyricStatus | null = timer && timer.playback !== "stop" && (currentItem || timer.mode === "clock")
       ? { label: currentItem ? `${currentItem.title}${timer.playback === "pause" ? " · Paused" : ""}` : "Clock", time: displayTime, phase, color: phaseColors.timer }
       : null;
-    return frame(<div className="flex h-full min-h-0 flex-col"><div className="min-h-0 flex-1"><LyricsKiosk lyrics={lyrics} timecode={lyricsTimecode} connected={timecodeConnected} status={lyricStatus} stageMessage={stageMessage} messageLarge={messagePriority || messageProminent} isFullscreen={isFullscreen} toggleFullscreen={toggleFullscreen} /></div>
+    return frame(<div className="flex h-full min-h-0 flex-col"><div className="min-h-0 flex-1"><LyricsKiosk lyrics={lyrics} timecode={lyricsTimecode} connected={timecodeConnected} status={lyricStatus} stageMessage={stageMessage} messagePriority={messagePriority} isFullscreen={isFullscreen} toggleFullscreen={toggleFullscreen} /></div>
       {!cleanOutput && relayShowId && <ConfidenceLyricsControls key={`${orgSlug}:${relayShowId}`} orgSlug={orgSlug} showId={relayShowId} lyrics={lyrics} connected={timecodeConnected} />}
     </div>);
   }
@@ -827,7 +827,7 @@ function PlainMessageBand({ text, large }: { text: string; large: boolean }) {
   );
 }
 
-function LyricsKiosk({ lyrics, timecode, connected, status, stageMessage, messageLarge, isFullscreen, toggleFullscreen }: { lyrics: LyricsDisplayState; timecode: TimecodePresentationSample | null; connected: boolean; status: LyricStatus | null; stageMessage: string; messageLarge: boolean; isFullscreen: boolean; toggleFullscreen: () => void }) {
+function LyricsKiosk({ lyrics, timecode, connected, status, stageMessage, messagePriority, isFullscreen, toggleFullscreen }: { lyrics: LyricsDisplayState; timecode: TimecodePresentationSample | null; connected: boolean; status: LyricStatus | null; stageMessage: string; messagePriority: boolean; isFullscreen: boolean; toggleFullscreen: () => void }) {
   const lyricAreaRef = useRef<HTMLDivElement>(null);
   const lyricTextRef = useRef<HTMLParagraphElement>(null);
   // Native lyrics follow the same Confidence layout settings as ProPresenter slides.
@@ -873,10 +873,12 @@ function LyricsKiosk({ lyrics, timecode, connected, status, stageMessage, messag
     return () => { disposed = true; observer.disconnect(); text.getAnimations().forEach((animation) => animation.cancel()); };
   }, [lyrics.lyrics, style.size, style.font, layout.motion]);
   const justify = style.align === "left" ? "justify-start" : style.align === "right" ? "justify-end" : "justify-center";
-  // The stage message is the old plain timer band across the top; the lyrics keep the rest.
+  // Stage messages use the old plain timer band (Rey, Dec 5). A priority message takes
+  // over the whole screen; any other message is the thin band above the lyrics.
+  const takeover = Boolean(stageMessage && messagePriority);
   return <div className="flex h-full min-h-0 w-full flex-col overflow-hidden bg-black">
-    {stageMessage ? <PlainMessageBand text={stageMessage} large={messageLarge} /> : null}
-    <main className="relative flex min-h-0 w-full flex-1 flex-col overflow-hidden bg-black px-[5vw] py-[4vh] text-white">
+    {stageMessage ? <PlainMessageBand text={stageMessage} large={takeover} /> : null}
+    <main hidden={takeover} className="relative flex min-h-0 w-full flex-1 flex-col overflow-hidden bg-black px-[5vw] py-[4vh] text-white">
     <style>{TIMER_CSS}</style>
     <header className="flex items-start justify-between gap-4">
       <div className="min-w-0"><p className="text-[clamp(.7rem,1.4vw,1.25rem)] font-bold uppercase tracking-[.18em] text-amber-400">{lyrics.sectionLabel}</p>{style.showReference && <h1 className="mt-1 text-[clamp(1rem,2vw,2rem)] font-semibold text-white/70">{lyrics.songTitle}</h1>}</div>
