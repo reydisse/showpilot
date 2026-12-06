@@ -13,6 +13,9 @@ import { useEffect, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Redirect, useLocalSearchParams } from "expo-router";
 import * as Haptics from "@/lib/haptics";
+import Check from "lucide-react-native/icons/check";
+import ChevronDown from "lucide-react-native/icons/chevron-down";
+import ChevronUp from "lucide-react-native/icons/chevron-up";
 import CircleStop from "lucide-react-native/icons/circle-stop";
 import Clock3 from "lucide-react-native/icons/clock-3";
 import Files from "lucide-react-native/icons/files";
@@ -53,10 +56,10 @@ import {
 } from "@/lib/mobile-api";
 import { RundownUnlock } from "@/components/rundown-unlock";
 import { formatTimer, timerElapsed } from "@/lib/rundown-state";
+import { clock, plannedStarts } from "@/lib/run-state";
 import { shareRundownCsv, shareRundownPdf } from "@/lib/rundown-export";
 import { formatServiceTime, serviceWallTimeInput } from "@/lib/service-time";
 import { createThemedStyles, fontFamily, radii, spacing, useAppTheme } from "@/theme/tokens";
-import { rundownItemNumbers } from "@showpilot/shared";
 
 function titleFor(show: MobileRundown["show"]) {
   return show.name.trim() || "Untitled show";
@@ -201,7 +204,22 @@ function RundownContent({ detail, orgId, orgSlug, userId, refreshError, refreshi
   // Falling back to older HTTP data would resurrect items deleted elsewhere.
   const hasRelayState = sameRoom && relay.initialized;
   const items = hasRelayState ? relay.items : detail.items;
-  const itemNumbers = rundownItemNumbers(items);
+  const plannedStart = plannedStarts(items, relay.scheduledStartTime === undefined ? detail.show.scheduledStartTime : relay.scheduledStartTime);
+  // Each section's planned span and total, for the section header rows.
+  const sections = new Map<string, { total: number; start?: number; end?: number }>();
+  {
+    let current: string | null = null;
+    for (const item of items) {
+      if (item.type === "header") { current = item.id; sections.set(item.id, { total: 0, start: plannedStart.get(item.id) }); continue; }
+      if (!current) continue;
+      const section = sections.get(current)!;
+      section.total += item.duration;
+      const start = plannedStart.get(item.id);
+      if (start !== undefined) section.end = start + item.duration;
+    }
+  }
+  const totalMs = items.filter((item) => item.type !== "header").reduce((sum, item) => sum + item.duration, 0);
+  const wall = (ms: number | undefined) => ms === undefined ? "—" : formatServiceTime(new Date(ms).toISOString(), detail.timeZone).replace(/\s?[AP]M$/i, "");
   const timer = hasRelayState ? relay.timer : detail.timer;
   const canAuthor = detail.canEdit;
   const canUseLiveRelay = detail.canEdit || detail.canControl;
@@ -238,6 +256,8 @@ function RundownContent({ detail, orgId, orgSlug, userId, refreshError, refreshi
     setEditorOpen(true);
   }
   const [clearOpen, setClearOpen] = useState(false);
+  // Run is the operator screen now; the rundown keeps its live tools folded away.
+  const [liveToolsOpen, setLiveToolsOpen] = useState(false);
   const [resetOpen, setResetOpen] = useState(false);
   const canReset = controlsEnabled && !changes.attempt;
   const canRemove = editControlsEnabled && !changes.attempt && !itemEditor.attempt;
@@ -303,12 +323,14 @@ function RundownContent({ detail, orgId, orgSlug, userId, refreshError, refreshi
 
   return (
     <Page
-      action={detail.canCreateShows ? <Pressable accessibilityLabel="Create another show" accessibilityRole="button" onPress={openNewShow} style={styles.newShowButton}><Plus color={colors.black} size={16} /><Text style={styles.newShowText}>{showDrafts[0] ? "Resume show" : "New show"}</Text></Pressable> : null}
+      action={canAuthor ? (
+        <Pressable accessibilityLabel="Add rundown item" accessibilityRole="button" disabled={!editControlsEnabled || !!itemEditor.draft} onPress={() => openItem(null)} style={[styles.newShowButton, (!editControlsEnabled || !!itemEditor.draft) && styles.disabled]}><Text style={styles.newShowText}>Add item</Text></Pressable>
+      ) : <Text style={styles.viewOnly}>View only</Text>}
       backTo="/(app)/shows"
       backLabel="Back to shows"
-      eyebrow={detail.show.serviceDate}
-      title={showTitle}
-      subtitle={showSummary}
+      eyebrow={showTitle}
+      title="Rundown"
+      subtitle={[`${items.filter((item) => item.type !== "header").length} items`, clock(totalMs), showSummary].filter(Boolean).join(" · ")}
       scroll={false}
     >
       <FlatList
@@ -343,6 +365,15 @@ function RundownContent({ detail, orgId, orgSlug, userId, refreshError, refreshi
             {relay.commandError ? <AppButton label="Dismiss rundown notice" variant="secondary" onPress={relay.dismissCommandError}/> : null}
             {!liveReady ? <AppButton label="Retry live connection" variant="secondary" onPress={relay.retryConnection} /> : null}
             <RundownUnlock userId={userId} orgId={orgId} showId={detail.show.id} pinAccess={detail.pinAccess} />
+            <Pressable accessibilityRole="button" accessibilityState={{ expanded: liveToolsOpen }} onPress={() => setLiveToolsOpen((open) => !open)} style={styles.liveTools}>
+              <View style={[styles.liveToolsDot, timer.playback === "play" && styles.liveToolsDotOn]} />
+              <View style={styles.itemCopy}>
+                <Text style={styles.liveToolsTitle}>Live controls</Text>
+                <Text numberOfLines={1} style={styles.liveToolsMeta}>{timer.playback === "play" ? `Now live · ${items.find((item) => item.id === timer.currentItemId)?.title ?? ""}` : timer.playback === "pause" ? "Paused" : "Standby"} · timer, ProPresenter and stage message</Text>
+              </View>
+              {liveToolsOpen ? <ChevronUp color={colors.textMuted} size={18} /> : <ChevronDown color={colors.textMuted} size={18} />}
+            </Pressable>
+            {liveToolsOpen ? <>
             <TimerPanel
               liveReady={liveReady}
               resetEnabled={canReset}
@@ -367,34 +398,50 @@ function RundownContent({ detail, orgId, orgSlug, userId, refreshError, refreshi
             {canUseLiveRelay || relay.stageMessage ? <StageMessageCard key={`${userId}:${orgId}:${detail.show.id}`}
               scope={{orgId,userId,showId:detail.show.id,serviceDate:detail.show.serviceDate}}
               canWrite={canUseLiveRelay} ready={liveReady} revision={relay.revision} message={relay.stageMessage}/> : null}
+            </> : null}
             <View style={styles.sectionHeading}>
               <Text style={styles.sectionTitle}>RUNDOWN</Text>
-              <View style={styles.sectionActions}><Text style={styles.sectionCount}>{items.length} ITEMS</Text><Pressable accessibilityLabel="Export rundown" accessibilityRole="button" onPress={() => Alert.alert("Export rundown", "Choose a shareable format.", [{ text: "Cancel", style: "cancel" }, { text: "CSV", onPress: () => exportRundown("csv") }, { text: "PDF", onPress: () => exportRundown("pdf") }])} style={styles.templateButton}><Share2 color={colors.textMuted} size={16} /></Pressable>{canAuthor ? <><Pressable accessibilityLabel="Open rundown templates" accessibilityRole="button" onPress={() => setTemplatesOpen(true)} style={styles.templateButton}><Files color={colors.textMuted} size={16} /></Pressable>{items.length > 0 ? <Pressable accessibilityLabel="Clear rundown" accessibilityRole="button" disabled={!canRemove} onPress={() => setClearOpen(true)} style={[styles.templateButton, !editControlsEnabled && styles.disabled]}><Trash2 color={colors.red} size={16} /></Pressable> : null}<Pressable accessibilityLabel="Add rundown item" accessibilityRole="button" disabled={!editControlsEnabled || !!itemEditor.draft} onPress={() => openItem(null)} style={[styles.addItem, (!editControlsEnabled || !!itemEditor.draft) && styles.disabled]}><Plus color={colors.black} size={16} /><Text style={styles.addItemText}>Add</Text></Pressable></> : null}</View>
+              <View style={styles.sectionActions}>{detail.canCreateShows ? <Pressable accessibilityLabel="Create another show" accessibilityRole="button" onPress={openNewShow} style={styles.newShowSecondary}><Plus color={colors.textMuted} size={14} /><Text style={styles.newShowSecondaryText}>{showDrafts[0] ? "Resume show" : "New show"}</Text></Pressable> : null}<Pressable accessibilityLabel="Export rundown" accessibilityRole="button" onPress={() => Alert.alert("Export rundown", "Choose a shareable format.", [{ text: "Cancel", style: "cancel" }, { text: "CSV", onPress: () => exportRundown("csv") }, { text: "PDF", onPress: () => exportRundown("pdf") }])} style={styles.templateButton}><Share2 color={colors.textMuted} size={16} /></Pressable>{canAuthor ? <><Pressable accessibilityLabel="Open rundown templates" accessibilityRole="button" onPress={() => setTemplatesOpen(true)} style={styles.templateButton}><Files color={colors.textMuted} size={16} /></Pressable>{items.length > 0 ? <Pressable accessibilityLabel="Clear rundown" accessibilityRole="button" disabled={!canRemove} onPress={() => setClearOpen(true)} style={[styles.templateButton, !editControlsEnabled && styles.disabled]}><Trash2 color={colors.red} size={16} /></Pressable> : null}</> : null}</View>
             </View>
           </View>
         )}
         maxToRenderPerBatch={12}
-        renderItem={({ item, index }) => {
-          const active = item.id === timer.currentItemId;
+        renderItem={({ item }) => {
+          const active = item.id === timer.currentItemId && timer.playback !== "stop";
           const header = item.type === "header";
+          const done = item.status === "complete" && !active;
+          const selected = itemEditor.draft?.id === item.id;
+          if (header) {
+            const section = sections.get(item.id);
+            return (
+              <View key={item.id} style={styles.sectionRow}>
+                <Text numberOfLines={1} style={styles.sectionRowTitle}>{item.title.toUpperCase()}  <Text style={styles.sectionRowSpan}>{section?.start !== undefined && section.end !== undefined ? `${wall(section.start)}–${wall(section.end)}` : ""}</Text></Text>
+                <Text style={styles.sectionRowTotal}>{clock(section?.total ?? 0)}</Text>
+                {canAuthor ? <Pressable accessibilityLabel={`Edit section ${item.title}`} accessibilityRole="button" disabled={!editControlsEnabled || !!itemEditor.draft} onPress={() => openItem(item)} style={[styles.editItem, (!editControlsEnabled || !!itemEditor.draft) && styles.disabled]}><Pencil color={colors.textMuted} size={14} /></Pressable> : null}
+              </View>
+            );
+          }
           return (
-            <View key={item.id} style={[header ? styles.itemHeader : styles.item, active && styles.itemActive]}>
-              <Pressable accessibilityRole={!header && detail.canControl ? "button" : undefined} accessibilityState={!header && detail.canControl ? { disabled: !controlsEnabled } : undefined} disabled={header || !controlsEnabled} onPress={() => startItem(item)} style={({ pressed }) => [styles.itemMain, pressed && styles.itemPressed]}>
-              {header ? (
-                <Text style={styles.headerTitle}>{itemNumbers.get(item.id)}  {item.title}</Text>
-              ) : (
-                <>
-                  <View style={[styles.itemIndex, active && styles.itemIndexActive]}><Text style={[styles.itemIndexText, active && styles.itemIndexTextActive]}>{itemNumbers.get(item.id)}</Text></View>
-                  <View style={styles.itemCopy}>
-                    <Text numberOfLines={2} style={[styles.itemTitle, active && styles.itemTitleActive]}>{item.title}</Text>
-                    <Text style={styles.itemMeta}>{formatTimer(item.duration)}{item.assignee ? `  ·  ${item.assignee}` : ""}</Text>
-                  </View>
-                  {active ? <View style={styles.activeBars}><View style={styles.bar} /><View style={styles.barTall} /><View style={styles.bar} /></View> : item.hardStop ? <Clock3 size={16} color={colors.red} /> : null}
-                </>
-              )}
-              </Pressable>
-              {canAuthor ? <Pressable accessibilityLabel={`Edit ${item.title}`} accessibilityRole="button" disabled={!editControlsEnabled || !!itemEditor.draft} onPress={() => openItem(item)} style={[styles.editItem, (!editControlsEnabled || !!itemEditor.draft) && styles.disabled]}><Pencil color={colors.textMuted} size={16} /></Pressable> : null}
-            </View>
+            <Pressable
+              key={item.id}
+              accessibilityRole={canAuthor ? "button" : undefined}
+              accessibilityLabel={`${item.title}${active ? ", live now" : done ? ", done" : ""}`}
+              accessibilityHint={canAuthor ? `Opens the item editor${detail.canControl ? ". Hold to start this item" : ""}` : detail.canControl ? "Hold to start this item" : undefined}
+              disabled={!canAuthor && !detail.canControl}
+              onPress={canAuthor && editControlsEnabled && !itemEditor.draft ? () => openItem(item) : undefined}
+              onLongPress={detail.canControl && controlsEnabled ? () => startItem(item) : undefined}
+              delayLongPress={450}
+              style={({ pressed }) => [styles.row, active && styles.rowLive, selected && styles.rowSelected, pressed && styles.itemPressed]}
+            >
+              <View style={styles.rowMark}>{done ? <Check color={colors.textFaint} size={14} /> : <View style={[styles.rowDot, active && styles.rowDotLive]} />}</View>
+              <Text style={[styles.rowTime, active && styles.rowLiveText, done && styles.rowDone]}>{wall(plannedStart.get(item.id))}</Text>
+              <View style={styles.itemCopy}>
+                <Text numberOfLines={1} style={[styles.rowTitle, active && styles.rowLiveText, done && styles.rowDone]}>{item.title}</Text>
+                {item.assignee ? <Text numberOfLines={1} style={styles.rowOwner}>{item.assignee}</Text> : null}
+              </View>
+              {item.hardStop ? <Clock3 size={14} color="#F5A524" /> : null}
+              <Text style={[styles.rowDuration, active && styles.rowLiveText, done && styles.rowDone]}>{clock(item.duration)}</Text>
+            </Pressable>
           );
         }}
         windowSize={7}
@@ -478,8 +525,32 @@ const useStyles = createThemedStyles((colors) => StyleSheet.create({
   permissionBadge: { borderRadius: radii.pill, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.stageRaised, paddingHorizontal: 9, paddingVertical: 5 },
   permissionText: { color: colors.textFaint, fontFamily, fontSize: 11, fontWeight: "900", letterSpacing: 1 },
   connectionAction: { width: 44, height: 44, alignItems: "center", justifyContent: "center", borderRadius: 17, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.panel },
-  newShowButton: { minHeight: 44, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 5, borderRadius: radii.pill, backgroundColor: colors.amber, paddingHorizontal: 12 },
-  newShowText: { color: colors.black, fontFamily, fontSize: 12, fontWeight: "900" },
+  newShowButton: { minHeight: 44, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 5, borderRadius: radii.small, backgroundColor: colors.amber, paddingHorizontal: 16 },
+  newShowText: { color: colors.black, fontFamily, fontSize: 15, fontWeight: "700" },
+  newShowSecondary: { minHeight: 44, flexDirection: "row", alignItems: "center", gap: 5, borderRadius: radii.small, borderWidth: 1, borderColor: colors.border, paddingHorizontal: 10 },
+  newShowSecondaryText: { color: colors.textMuted, fontFamily, fontSize: 13, fontWeight: "600" },
+  liveTools: { minHeight: 56, flexDirection: "row", alignItems: "center", gap: 12, borderRadius: radii.small, borderWidth: 1, borderColor: colors.borderSoft, backgroundColor: colors.stageRaised, paddingHorizontal: 14 },
+  liveToolsDot: { width: 8, height: 8, borderRadius: 4, backgroundColor: colors.textFaint },
+  liveToolsDotOn: { backgroundColor: colors.green },
+  liveToolsTitle: { color: colors.text, fontFamily, fontSize: 15, fontWeight: "600" },
+  liveToolsMeta: { color: colors.textMuted, fontFamily, fontSize: 13 },
+  viewOnly: { overflow: "hidden", borderRadius: 6, borderWidth: 1, borderColor: colors.border, color: colors.text, fontFamily, fontSize: 13, fontWeight: "500", paddingHorizontal: 10, paddingVertical: 5 },
+  sectionRow: { minHeight: 36, flexDirection: "row", alignItems: "center", gap: 8, marginHorizontal: -16, paddingHorizontal: 16, backgroundColor: colors.stageRaised, borderTopWidth: StyleSheet.hairlineWidth, borderBottomWidth: StyleSheet.hairlineWidth, borderColor: colors.borderSoft },
+  sectionRowTitle: { flex: 1, color: colors.textMuted, fontFamily: "monospace", fontSize: 13, letterSpacing: 0.6 },
+  sectionRowSpan: { color: colors.textFaint },
+  sectionRowTotal: { color: colors.textMuted, fontFamily: "monospace", fontSize: 13 },
+  row: { minHeight: 64, flexDirection: "row", alignItems: "center", gap: 12, marginHorizontal: -16, paddingHorizontal: 16, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.borderSoft },
+  rowLive: { backgroundColor: "rgba(255, 193, 7, 0.10)", borderLeftWidth: 2, borderLeftColor: colors.fire, paddingLeft: 14 },
+  rowSelected: { backgroundColor: colors.panel, borderLeftWidth: 3, borderLeftColor: colors.text, paddingLeft: 13 },
+  rowMark: { width: 16, alignItems: "center" },
+  rowDot: { width: 8, height: 8, borderRadius: 4, borderWidth: 1.5, borderColor: colors.textMuted },
+  rowDotLive: { borderColor: colors.fire, backgroundColor: colors.fire },
+  rowTime: { width: 46, color: colors.textMuted, fontFamily: "monospace", fontSize: 13 },
+  rowTitle: { color: colors.text, fontFamily, fontSize: 15, fontWeight: "600" },
+  rowOwner: { color: colors.textMuted, fontFamily, fontSize: 13 },
+  rowDuration: { color: colors.text, fontFamily: "monospace", fontSize: 13 },
+  rowLiveText: { color: colors.fireText },
+  rowDone: { color: colors.textFaint },
   timerCard: { alignItems: "center", gap: 10, borderRadius: radii.large, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.panel, padding: spacing.large },
   timerCardOvertime: { borderColor: colors.redStrongBorder, backgroundColor: colors.redSoft },
   nowRow: { flexDirection: "row", alignItems: "center", gap: 8 },

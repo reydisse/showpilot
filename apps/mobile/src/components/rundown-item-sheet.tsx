@@ -2,11 +2,6 @@ import { QuietActivity } from "@/components/quiet-activity";
 import { FailureText } from "@/components/failure-text";
 import { parseRundownDuration } from "@/lib/rundown-item-draft";
 import { useState } from "react";
-import ArrowDown from "lucide-react-native/icons/arrow-down";
-import ArrowUp from "lucide-react-native/icons/arrow-up";
-import Check from "lucide-react-native/icons/check";
-import Trash2 from "lucide-react-native/icons/trash-2";
-import X from "lucide-react-native/icons/x";
 import {
   Modal,
   Pressable,
@@ -123,22 +118,27 @@ export function RundownItemSheet({
           style={{ flex: 1, width: "100%", maxWidth: 680, alignSelf: "center" }}
         >
           <View style={styles.header}>
-            <View style={styles.headerCopy}>
-              <Text style={styles.eyebrow}>
-                {item ? "EDIT RUNDOWN ITEM" : "NEW RUNDOWN ITEM"}
-              </Text>
-              <Text numberOfLines={2} style={styles.heading}>
-                {item?.title || "Add to the show"}
-              </Text>
-              {state.attempt?.kind === "pending" && <QuietActivity />}
-            </View>
             <Pressable
-              accessibilityLabel="Close rundown item editor"
+              accessibilityLabel="Cancel and close the item editor"
               accessibilityRole="button"
               onPress={onClose}
-              style={styles.close}
+              style={styles.headerSide}
             >
-              <X color={colors.textMuted} size={21} />
+              <Text style={styles.cancelText}>Cancel</Text>
+            </Pressable>
+            <View style={styles.headerCopy}>
+              <Text numberOfLines={1} style={styles.heading}>{item ? "Edit item" : "New item"}</Text>
+              {state.attempt?.kind === "pending" ? <QuietActivity /> : null}
+            </View>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={item ? "Save item" : "Add item"}
+              accessibilityState={{ disabled: !valid || !canEdit || locked || !reviewed || Boolean(removal), busy: state.attempt?.kind === "pending" }}
+              disabled={!valid || !canEdit || locked || !reviewed || Boolean(removal)}
+              onPress={() => state.submit()}
+              style={[styles.save, (!valid || !canEdit || locked || !reviewed || Boolean(removal)) && styles.disabled]}
+            >
+              <Text style={styles.saveText}>{state.attempt?.kind === "pending" ? "Saving…" : item ? "Save" : "Add"}</Text>
             </Pressable>
           </View>
           <ScrollView
@@ -184,9 +184,6 @@ export function RundownItemSheet({
                       >
                         {label}
                       </Text>
-                      {selected ? (
-                        <Check color={colors.amberText} size={14} />
-                      ) : null}
                     </Pressable>
                   );
                 })}
@@ -249,8 +246,8 @@ export function RundownItemSheet({
                 disabled={locked}
                 accessibilityLabel="Hard stop"
                 onValueChange={setHardStop}
-                thumbColor={hardStop ? colors.amber : colors.textMuted}
-                trackColor={{ false: colors.border, true: colors.amberSoft }}
+                thumbColor={colors.text}
+                trackColor={{ false: colors.border, true: "#F5A524" }}
                 value={hardStop}
               />
             </View>
@@ -277,7 +274,6 @@ export function RundownItemSheet({
                       styles.disabled,
                   ]}
                 >
-                  <ArrowUp color={colors.textMuted} size={18} />
                   <Text style={styles.itemActionText}>Move up</Text>
                 </Pressable>
                 <Pressable
@@ -301,7 +297,6 @@ export function RundownItemSheet({
                       styles.disabled,
                   ]}
                 >
-                  <ArrowDown color={colors.textMuted} size={18} />
                   <Text style={styles.itemActionText}>Move down</Text>
                 </Pressable>
                 <Pressable
@@ -315,7 +310,6 @@ export function RundownItemSheet({
                     (!canEdit || locked || !currentItem) && styles.disabled,
                   ]}
                 >
-                  <Trash2 color={colors.red} size={18} />
                   <Text style={[styles.itemActionText, styles.deleteText]}>
                     Delete
                   </Text>
@@ -386,19 +380,6 @@ export function RundownItemSheet({
                 />
               </View>
             ) : null}
-            <AppButton
-              disabled={
-                !valid || !canEdit || locked || !reviewed || Boolean(removal)
-              }
-              label={
-                state.attempt?.kind === "pending"
-                  ? "Confirming item edit…"
-                  : item
-                    ? "Save item"
-                    : "Add item"
-              }
-              onPress={() => state.submit()}
-            />
             <RundownItemRecovery
               state={state}
               revision={revision}
@@ -417,38 +398,20 @@ export function RundownItemSheet({
 const useStyles = createThemedStyles((colors) =>
   StyleSheet.create({
     header: {
+      minHeight: 56,
       flexDirection: "row",
       alignItems: "center",
       gap: 12,
-      paddingBottom: spacing.medium,
+      paddingBottom: 10,
       borderBottomWidth: 1,
-      borderBottomColor: colors.border,
+      borderBottomColor: colors.borderSoft,
     },
-    headerCopy: { flex: 1, minWidth: 0, gap: 5 },
-    eyebrow: {
-      color: colors.amberText,
-      fontFamily,
-      fontSize: 11,
-      fontWeight: "900",
-      letterSpacing: 1.5,
-    },
-    heading: {
-      color: colors.text,
-      fontFamily,
-      fontSize: 22,
-      lineHeight: 28,
-      fontWeight: "800",
-    },
-    close: {
-      width: 44,
-      height: 44,
-      alignItems: "center",
-      justifyContent: "center",
-      borderRadius: 22,
-      borderWidth: 1,
-      borderColor: colors.border,
-      backgroundColor: colors.panel,
-    },
+    headerSide: { minWidth: 64, minHeight: 44, justifyContent: "center" },
+    cancelText: { color: colors.textMuted, fontFamily, fontSize: 15 },
+    headerCopy: { flex: 1, minWidth: 0, alignItems: "center", gap: 4 },
+    heading: { color: colors.text, fontFamily, fontSize: 17, fontWeight: "700" },
+    save: { minWidth: 64, minHeight: 44, alignItems: "center", justifyContent: "center", borderRadius: radii.small, backgroundColor: colors.amber, paddingHorizontal: 16 },
+    saveText: { color: colors.black, fontFamily, fontSize: 15, fontWeight: "700" },
     content: {
       gap: spacing.large,
       paddingVertical: spacing.large,
@@ -473,17 +436,18 @@ const useStyles = createThemedStyles((colors) =>
       backgroundColor: colors.panel,
       paddingHorizontal: 13,
     },
+    // Neutral selection keeps yellow for Save.
     typeChoiceActive: {
-      borderColor: colors.amberStrongBorder,
-      backgroundColor: colors.amberSoft,
+      borderColor: colors.text,
+      backgroundColor: colors.text,
     },
     typeText: {
       color: colors.textMuted,
       fontFamily,
-      fontSize: 12,
-      fontWeight: "700",
+      fontSize: 15,
+      fontWeight: "500",
     },
-    typeTextActive: { color: colors.amberText },
+    typeTextActive: { color: colors.stage },
     notesInput: { minHeight: 110, paddingTop: 14, textAlignVertical: "top" },
     switchRow: {
       minHeight: 68,
@@ -522,14 +486,14 @@ const useStyles = createThemedStyles((colors) =>
       backgroundColor: colors.panel,
     },
     itemActionText: {
-      color: colors.textMuted,
+      color: colors.text,
       fontFamily,
-      fontSize: 11,
-      fontWeight: "700",
+      fontSize: 15,
+      fontWeight: "600",
     },
     deleteAction: {
       borderColor: colors.redBorder,
-      backgroundColor: colors.redSoft,
+      backgroundColor: "transparent",
     },
     deleteText: { color: colors.red },
     disabled: { opacity: 0.35 },
