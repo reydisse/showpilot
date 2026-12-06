@@ -32,7 +32,7 @@ import {
   type RundownItem,
 } from "@/lib/mobile-api";
 import { timerElapsed } from "@/lib/rundown-state";
-import { clock, driftLabel, runView, type RunView } from "@/lib/run-state";
+import { clock, driftLabel, plannedStarts, runView, type RunView } from "@/lib/run-state";
 import { formatServiceTime } from "@/lib/service-time";
 import { createThemedStyles, fontFamily, radii, spacing, useAppTheme } from "@/theme/tokens";
 
@@ -161,7 +161,9 @@ function RunScreen({ detail, orgId, userId, crew }: { detail: MobileRundown; org
     const interval = setInterval(tick, 250);
     return () => clearInterval(interval);
   }, [timer, liveReady]);
-  const view = runView(items, timer, elapsed);
+  const showStart = relay.scheduledStartTime === undefined ? detail.show.scheduledStartTime : relay.scheduledStartTime;
+  const view = runView(items, timer, elapsed, { showStart });
+  const starts = plannedStarts(items, showStart);
 
   // The reconnecting banner waits a few seconds so a brief blip stays quiet.
   const [showBanner, setShowBanner] = useState(false);
@@ -247,7 +249,7 @@ function RunScreen({ detail, orgId, userId, crew }: { detail: MobileRundown; org
             <RundownUnlock userId={userId} orgId={orgId} showId={detail.show.id} pinAccess={detail.pinAccess} />
           </View>
         )}
-        renderItem={({ item }) => <CueRow item={item} view={view} timeZone={detail.timeZone} />}
+        renderItem={({ item }) => <CueRow item={item} view={view} start={starts.get(item.id)} timeZone={detail.timeZone} />}
         ListEmptyComponent={pane === "cues" ? (
           <Text style={styles.quietPad}>This show has no rundown items yet.</Text>
         ) : pane === "notes" ? (
@@ -354,7 +356,7 @@ function PaneTab({ label, count, active, onPress }: { label: string; count?: num
   );
 }
 
-function CueRow({ item, view, timeZone }: { item: RundownItem; view: RunView; timeZone: string }) {
+function CueRow({ item, view, start, timeZone }: { item: RundownItem; view: RunView; start: number | undefined; timeZone: string }) {
   const styles = useStyles();
   if (item.type === "header") return <Text style={styles.sectionRow}>{item.title.toUpperCase()}</Text>;
   const live = item.id === view.current?.id;
@@ -363,7 +365,7 @@ function CueRow({ item, view, timeZone }: { item: RundownItem; view: RunView; ti
   return (
     <View style={[styles.cue, live && styles.cueLive]} accessibilityLabel={`${item.title}${live ? ", live now" : next ? ", next" : done ? ", done" : ""}`}>
       <View style={[styles.dot, live && styles.dotLive, done && styles.dotDone]} />
-      <Text style={[styles.cueTime, live && styles.cueLiveText, done && styles.doneText]}>{item.scheduledStart ? formatServiceTime(item.scheduledStart, timeZone).replace(/\s?[AP]M$/i, "") : "—"}</Text>
+      <Text style={[styles.cueTime, live && styles.cueLiveText, done && styles.doneText]}>{start !== undefined ? formatServiceTime(new Date(start).toISOString(), timeZone).replace(/\s?[AP]M$/i, "") : "—"}</Text>
       <View style={styles.cueCopy}>
         <Text numberOfLines={1} style={[styles.cueTitle, live && styles.cueLiveText, done && styles.doneText]}>{item.title}</Text>
         {item.assignee ? <Text numberOfLines={1} style={styles.cueOwner}>{item.assignee}</Text> : null}

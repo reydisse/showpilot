@@ -27,7 +27,23 @@ export interface RunView {
 
 const playable = (item: RundownItem) => item.type !== "header";
 
-export function runView(items: RundownItem[], timer: RundownTimer, elapsedMs: number): RunView {
+/**
+ * Planned start of every item: its own scheduledStart when the server sends one, otherwise
+ * the show start plus the durations before it. Headers take no time.
+ */
+export function plannedStarts(items: RundownItem[], showStart: string | null | undefined): Map<string, number> {
+  const starts = new Map<string, number>();
+  let cursor = showStart ? Date.parse(showStart) : NaN;
+  for (const item of items) {
+    const own = item.scheduledStart ? Date.parse(item.scheduledStart) : NaN;
+    const start = Number.isFinite(own) ? own : cursor;
+    if (Number.isFinite(start)) starts.set(item.id, start);
+    if (Number.isFinite(start) && item.type !== "header") cursor = start + item.duration;
+  }
+  return starts;
+}
+
+export function runView(items: RundownItem[], timer: RundownTimer, elapsedMs: number, options: { showStart?: string | null; now?: number } = {}): RunView {
   const cues = items.filter(playable);
   const phase: RunPhase = timer.playback === "play" ? "playing" : timer.playback === "pause" ? "paused" : "standby";
   const currentIndex = items.findIndex((item) => item.id === timer.currentItemId);
@@ -49,8 +65,9 @@ export function runView(items: RundownItem[], timer: RundownTimer, elapsedMs: nu
     ? "normal"
     : remainingMs < 0 ? "overtime" : remainingMs <= ATTENTION_MS ? "attention" : "normal";
   const progress = durationMs > 0 ? Math.min(1, Math.max(0, elapsedMs / durationMs)) : 0;
-  const planned = current?.scheduledStart ? Date.parse(current.scheduledStart) : NaN;
-  const actual = current?.actualStart ? Date.parse(current.actualStart) : NaN;
+  const planned = current ? plannedStarts(items, options.showStart).get(current.id) ?? NaN : NaN;
+  // Late or early = when this cue will end against when it was planned to end.
+  const now = options.now ?? Date.now();
   return {
     phase,
     current,
@@ -63,7 +80,7 @@ export function runView(items: RundownItem[], timer: RundownTimer, elapsedMs: nu
     durationMs,
     progress,
     tone,
-    driftMs: Number.isFinite(planned) && Number.isFinite(actual) ? actual - planned + Math.max(0, -remainingMs) : null,
+    driftMs: Number.isFinite(planned) && timer.mode !== "clock" ? now - planned - elapsedMs : null,
   };
 }
 

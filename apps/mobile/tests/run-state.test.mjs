@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { ATTENTION_MS, clock, driftLabel, runView } from "../src/lib/run-state.ts";
+import { ATTENTION_MS, clock, driftLabel, plannedStarts, runView } from "../src/lib/run-state.ts";
 
 const item = (id, extra = {}) => ({
   id, title: id, type: "segment", duration: 300_000, notes: "", assignee: "", cue: "", status: "upcoming",
@@ -44,10 +44,25 @@ test("turns amber at 1:30 left and red past zero", () => {
   assert.equal(runView(items, timer({ currentItemId: "Welcome", mode: "clock" }), 400_000).tone, "normal");
 });
 
-test("schedule drift counts a late start plus any overtime", () => {
-  const view = runView(items, timer({ currentItemId: "Sermon" }), 60_000);
+test("planned starts come from the show start and the durations before each cue", () => {
+  const plain = items.map(({ scheduledStart, actualStart, ...rest }) => rest);
+  const starts = plannedStarts(plain, "2026-12-06T15:00:00.000Z");
+  assert.equal(starts.get("Welcome"), Date.parse("2026-12-06T15:00:00.000Z"));
+  assert.equal(starts.get("Sermon"), Date.parse("2026-12-06T15:05:00.000Z"));
+  assert.equal(starts.get("Closing"), Date.parse("2026-12-06T15:30:00.000Z"));
+  assert.equal(plannedStarts(plain, null).size, 0);
+  // A server-sent scheduledStart wins and moves the cursor.
+  assert.equal(plannedStarts(items, "2026-12-06T15:00:00.000Z").get("Closing"), Date.parse("2026-12-06T15:55:00.000Z"));
+});
+
+test("schedule drift compares the projected end with the planned end", () => {
+  const plain = items.map(({ scheduledStart, actualStart, ...rest }) => rest);
+  const showStart = "2026-12-06T15:00:00.000Z";
+  // Sermon planned 15:05. One minute in at 15:08:10 means it started 2:10 late.
+  const view = runView(plain, timer({ currentItemId: "Sermon" }), 60_000, { showStart, now: Date.parse("2026-12-06T15:08:10.000Z") });
   assert.equal(view.driftMs, 130_000);
   assert.equal(driftLabel(view.driftMs), "+2:10 late");
+  assert.equal(runView(plain, timer({ currentItemId: "Sermon" }), 60_000).driftMs, null);
   assert.equal(driftLabel(-45_000), "0:45 early");
   assert.equal(driftLabel(10_000), "On time");
   assert.equal(driftLabel(null), "—");

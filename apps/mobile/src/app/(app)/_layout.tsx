@@ -7,7 +7,9 @@ import LayoutGrid from "lucide-react-native/icons/layout-grid";
 import RadioTower from "lucide-react-native/icons/radio-tower";
 import MessagesSquare from "lucide-react-native/icons/messages-square";
 import { Redirect, Tabs } from "expo-router";
+import { AppSidebar, type BottomTabBarProps } from "@/components/app-sidebar";
 import { LoadingView } from "@/components/loading-view";
+import { useWindowDimensions } from "react-native";
 import { SessionRecoveryView } from "@/components/session-recovery-view";
 import { useNativePushRegistration } from "@/hooks/use-native-push-registration";
 import { useMobileBootstrap } from "@/hooks/use-mobile-bootstrap";
@@ -18,6 +20,11 @@ import { fontFamily, useAppTheme } from "@/theme/tokens";
 
 export default function AppLayout() {
   const chatEnabled = useModuleEnabled("chat");
+  const { width, height } = useWindowDimensions();
+  // iPad: a sidebar instead of the tab bar. Full in landscape; the rail in portrait and on Run.
+  const tablet = Math.min(width, height) >= 700;
+  const sidebarMode = (props: BottomTabBarProps): "full" | "rail" =>
+    width > height && props.state.routes[props.state.index]?.name !== "index" ? "full" : "rail";
   const scheduleEnabled = useModuleEnabled("schedule");
   const { colors } = useAppTheme();
   const { data: session, isPending } = authClient.useSession();
@@ -77,7 +84,9 @@ export default function AppLayout() {
 
   return (
     <Tabs
+      tabBar={tablet ? (props) => <AppSidebar tabs={props} mode={sidebarMode(props)} badges={{ chat: chatBadge, inbox: unreadBadge }} /> : undefined}
       screenOptions={{
+        tabBarPosition: tablet ? "left" : "bottom",
         headerShown: false,
         tabBarHideOnKeyboard: true,
         // Neutral active state: yellow stays the one primary action on each screen.
