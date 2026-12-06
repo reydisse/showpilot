@@ -80,7 +80,8 @@ export function runView(items: RundownItem[], timer: RundownTimer, elapsedMs: nu
     durationMs,
     progress,
     tone,
-    driftMs: Number.isFinite(planned) && timer.mode !== "clock" ? now - planned - elapsedMs : null,
+    // An overrunning cue ends no earlier than now, so overtime only ever adds lateness.
+    driftMs: Number.isFinite(planned) && timer.mode !== "clock" ? now + Math.max(0, remainingMs) - (planned + durationMs) : null,
   };
 }
 

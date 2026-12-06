@@ -3,6 +3,8 @@ import Settings from "lucide-react-native/icons/settings";
 import { router, type Href } from "expo-router";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import { MoreGroup } from "@/components/more-tile";
+import { WorkspaceSheet } from "@/components/workspace-sheet";
+import { useState } from "react";
 import { useToolGroups } from "@/hooks/use-tool-groups";
 import { Page } from "@/components/page";
 import { useMobileBootstrap } from "@/hooks/use-mobile-bootstrap";
@@ -16,6 +18,8 @@ export default function MoreScreen() {
   const { colors } = useAppTheme();
   const { data, organization } = useMobileBootstrap();
   const { data: session } = authClient.useSession();
+  const { data: organizations } = authClient.useListOrganizations();
+  const [workspaceOpen, setWorkspaceOpen] = useState(false);
   const tools = useToolGroups();
   const name = session?.user.name || session?.user.email || "Your profile";
   const role = data?.identity.role;
@@ -37,6 +41,12 @@ export default function MoreScreen() {
           </View>
           <ChevronRight color={colors.textMuted} size={20} />
         </Pressable>
+        {(organizations?.length ?? 0) > 1 ? (
+          <Pressable accessibilityRole="button" accessibilityLabel={`Workspace ${organization?.name ?? ""}. Switch workspace`} onPress={() => setWorkspaceOpen(true)} style={({ pressed }) => [styles.switchRow, pressed && styles.pressed]}>
+            <Text style={styles.switchLabel}>Switch workspace</Text>
+            <ChevronRight color={colors.textMuted} size={18} />
+          </Pressable>
+        ) : null}
         <MoreGroup label="SHOW" tiles={tools.show} />
         <MoreGroup label="PRODUCTION" tiles={tools.production} />
         <MoreGroup label="TECH" tiles={tools.tech} />
@@ -50,6 +60,7 @@ export default function MoreScreen() {
           <Text style={styles.settingsLabel}>Settings</Text>
         </Pressable>
       </View>
+      <WorkspaceSheet visible={workspaceOpen} onClose={() => setWorkspaceOpen(false)} />
     </Page>
   );
 }
@@ -68,6 +79,8 @@ const useStyles = createThemedStyles((colors) => StyleSheet.create({
   profileCopy: { flex: 1, minWidth: 0, gap: 2 },
   profileName: { color: colors.text, fontFamily, fontSize: 15, fontWeight: "600" },
   profileMeta: { color: colors.textMuted, fontFamily, fontSize: 13 },
+  switchRow: { minHeight: 48, flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginTop: -12, borderRadius: radii.small, paddingHorizontal: 12 },
+  switchLabel: { color: colors.textMuted, fontFamily, fontSize: 15, fontWeight: "500" },
   settings: { minHeight: 48, flexDirection: "row", alignItems: "center", gap: 12, borderRadius: radii.small, paddingHorizontal: 14 },
   settingsLabel: { color: colors.textMuted, fontFamily, fontSize: 15, fontWeight: "500" },
 }));

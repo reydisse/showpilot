@@ -7,7 +7,7 @@ import Pause from "lucide-react-native/icons/pause";
 import Play from "lucide-react-native/icons/play";
 import SkipBack from "lucide-react-native/icons/skip-back";
 import SkipForward from "lucide-react-native/icons/skip-forward";
-import { ActivityIndicator, FlatList, Image, Modal, Pressable, StyleSheet, Text, View } from "react-native";
+import { ActivityIndicator, FlatList, Image, Modal, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { AppButton } from "@/components/app-button";
 import { FailureText } from "@/components/failure-text";
@@ -16,6 +16,8 @@ import { RundownResetConfirmation } from "@/components/rundown-reset-confirmatio
 import { RundownUnlock } from "@/components/rundown-unlock";
 import { StageMessageCard } from "@/components/stage-message-card";
 import { TransportButton } from "@/components/transport-button";
+import { RunChatPane } from "@/components/run-chat-pane";
+import { OfflineBanner } from "@/components/offline-banner";
 import { LiveShowTab } from "@/app/live-show";
 import { useMobileBootstrap } from "@/hooks/use-mobile-bootstrap";
 import { useRundownChange } from "@/hooks/use-rundown-change";
@@ -188,6 +190,9 @@ function RunScreen({ detail, orgId, userId, crew }: { detail: MobileRundown; org
   const [resetOpen, setResetOpen] = useState(false);
   const [stopOpen, setStopOpen] = useState(false);
   const [pane, setPane] = useState<Pane>("cues");
+  const [sidePane, setSidePane] = useState<"chat" | "notes" | "crew">("chat");
+  const { width, height } = useWindowDimensions();
+  const operator = width >= 1000 && width > height;
 
   async function command(action: string, payload?: Record<string, unknown>) {
     if (!controlsEnabled) return;
@@ -200,38 +205,135 @@ function RunScreen({ detail, orgId, userId, crew }: { detail: MobileRundown; org
   const notesCount = items.filter((item) => item.type !== "header" && item.notes.trim()).length;
   const onlineCrew = crew.filter((member) => member.isOnline).length;
 
+  const headerBlock = (
+    <>
+        <View style={styles.offline}><OfflineBanner /></View>
+      <View style={styles.header}>
+          <View style={styles.headerCopy}>
+            <Text numberOfLines={1} style={styles.showTitle} accessibilityRole="header">{showTitle}</Text>
+            <Text numberOfLines={1} style={styles.showMeta}>{subtitle}</Text>
+          </View>
+          <ConnectionPill status={!liveReady ? (hasRelayState ? "lastknown" : "reconnecting") : view.phase === "playing" ? "live" : view.phase === "paused" ? "paused" : "standby"} />
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Open the full rundown"
+            hitSlop={8}
+            onPress={() => router.push({ pathname: "/show/[showId]", params: { showId: detail.show.id } })}
+            style={({ pressed }) => [styles.headerAction, pressed && styles.pressed]}
+          >
+            <Ellipsis color={colors.textMuted} size={20} />
+          </Pressable>
+        </View>
+
+        {showBanner ? (
+          <View style={styles.banner} accessibilityRole="alert">
+            <Text style={styles.bannerText}>{hasRelayState ? "Showing the last known state. Controls are locked until the connection returns." : "Connecting to the live show…"}</Text>
+            <Pressable accessibilityRole="button" onPress={relay.retryConnection} hitSlop={8}><Text style={styles.bannerAction}>Retry</Text></Pressable>
+          </View>
+        ) : null}
+        {relay.commandError ? (
+          <View style={styles.banner}>
+            <FailureText accessibilityRole="alert" style={styles.bannerText}>{relay.commandError}</FailureText>
+            <Pressable accessibilityRole="button" onPress={relay.dismissCommandError} hitSlop={8}><Text style={styles.bannerAction}>Dismiss</Text></Pressable>
+          </View>
+        ) : null}
+    </>
+  );
+  const dock = (
+      <View style={styles.dock}>
+        {detail.canControl ? (
+          <Transport
+            view={view}
+            enabled={controlsEnabled}
+            onCommand={(action, payload) => void command(action, payload)}
+            onStop={() => setStopOpen(true)}
+            onReset={() => setResetOpen(true)}
+            resetEnabled={canReset && view.phase !== "playing"}
+          />
+        ) : (
+          <View style={styles.lockNote}>
+            <Lock color={colors.textFaint} size={16} />
+            <Text style={styles.lockText}>View only. You can follow the show; running it needs rundown control.</Text>
+          </View>
+        )}
+      </View>
+  );
+  const sheets = (
+    <>
+      {resetOpen ? (
+        <RundownResetConfirmation title={showTitle} count={items.length} revision={relay.revision} playing={timer.playback === "play"} active={canReset} onClose={() => setResetOpen(false)} onConfirm={(revision) => {
+          if (!canReset || revision !== relay.revision || timer.playback === "play") return;
+          changes.confirm({ action: "reset" }, revision, showTitle);
+          setResetOpen(false);
+        }} />
+      ) : null}
+      <ConfirmSheet
+        visible={stopOpen}
+        title="Stop the show?"
+        body={view.current ? `“${view.current.title}” stops and the timer returns to standby. Crew screens show standby too.` : "The timer returns to standby."}
+        confirmLabel="Stop show"
+        onCancel={() => setStopOpen(false)}
+        onConfirm={() => {
+          setStopOpen(false);
+          void command("timer-stop");
+        }}
+      />
+    </>
+  );
+  const scope = { orgId, userId, showId: detail.show.id, serviceDate: detail.show.serviceDate };
+
+  // iPad on a stand: rundown | timer and transport | chat, notes and crew.
+  if (operator) {
+    return (
+      <SafeAreaView style={styles.safe} edges={["top", "left", "right"]}>
+        {headerBlock}
+        <View style={styles.operator}>
+          <View style={styles.operatorLeft}>
+            <View style={styles.operatorHead}>
+              <Text style={styles.operatorHeadTitle}>Rundown</Text>
+              <Text style={styles.showMeta}>{view.total} cues · {clock(items.filter((item) => item.type !== "header").reduce((sum, item) => sum + item.duration, 0))}</Text>
+            </View>
+            <FlatList data={items} keyExtractor={(item) => item.id} renderItem={({ item }) => <CueRow item={item} view={view} start={starts.get(item.id)} timeZone={detail.timeZone} />} />
+          </View>
+          <View style={styles.operatorCenter}>
+            <ScrollView contentContainerStyle={styles.operatorNow}>
+              <NowBlock view={view} />
+              {view.current && view.next ? (
+                <View style={styles.upNext}>
+                  <Text style={styles.upNextLabel}>UP NEXT</Text>
+                  <View style={styles.cueCopy}>
+                    <Text numberOfLines={1} style={styles.cueTitle}>{view.next.title}</Text>
+                    {view.next.assignee ? <Text numberOfLines={1} style={styles.cueOwner}>{view.next.assignee}</Text> : null}
+                  </View>
+                  <Text style={styles.cueDuration}>{clock(view.next.duration)}</Text>
+                </View>
+              ) : null}
+              <RundownChangeStatus state={changes} active={detail.canControl && liveReady} revision={relay.revision} itemIds={items.map((item) => item.id)} />
+              <RundownUnlock userId={userId} orgId={orgId} showId={detail.show.id} pinAccess={detail.pinAccess} />
+            </ScrollView>
+            {dock}
+          </View>
+          <View style={styles.operatorRight}>
+            <View style={styles.paneRow} accessibilityRole="tablist">
+              <PaneTab label="Chat" active={sidePane === "chat"} onPress={() => setSidePane("chat")} />
+              <PaneTab label="Notes" count={notesCount || undefined} active={sidePane === "notes"} onPress={() => setSidePane("notes")} />
+              <PaneTab label="Crew" count={onlineCrew || undefined} active={sidePane === "crew"} onPress={() => setSidePane("crew")} />
+            </View>
+            {sidePane === "chat" ? <RunChatPane orgId={orgId} userId={userId} /> : (
+              <ScrollView>
+                {sidePane === "notes" ? <NotesPane view={view} items={items} scope={scope} canWrite={canUseLiveRelay} ready={liveReady} revision={relay.revision} message={relay.stageMessage} /> : <CrewPane crew={crew} />}
+              </ScrollView>
+            )}
+          </View>
+        </View>
+        {sheets}
+      </SafeAreaView>
+    );
+  }
+
   return (
     <SafeAreaView style={styles.safe} edges={["top", "left", "right"]}>
-      <View style={styles.header}>
-        <View style={styles.headerCopy}>
-          <Text numberOfLines={1} style={styles.showTitle} accessibilityRole="header">{showTitle}</Text>
-          <Text numberOfLines={1} style={styles.showMeta}>{subtitle}</Text>
-        </View>
-        <ConnectionPill status={!liveReady ? (hasRelayState ? "lastknown" : "reconnecting") : view.phase === "playing" ? "live" : view.phase === "paused" ? "paused" : "standby"} />
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel="Open the full rundown"
-          hitSlop={8}
-          onPress={() => router.push({ pathname: "/show/[showId]", params: { showId: detail.show.id } })}
-          style={({ pressed }) => [styles.headerAction, pressed && styles.pressed]}
-        >
-          <Ellipsis color={colors.textMuted} size={20} />
-        </Pressable>
-      </View>
-
-      {showBanner ? (
-        <View style={styles.banner} accessibilityRole="alert">
-          <Text style={styles.bannerText}>{hasRelayState ? "Showing the last known state. Controls are locked until the connection returns." : "Connecting to the live show…"}</Text>
-          <Pressable accessibilityRole="button" onPress={relay.retryConnection} hitSlop={8}><Text style={styles.bannerAction}>Retry</Text></Pressable>
-        </View>
-      ) : null}
-      {relay.commandError ? (
-        <View style={styles.banner}>
-          <FailureText accessibilityRole="alert" style={styles.bannerText}>{relay.commandError}</FailureText>
-          <Pressable accessibilityRole="button" onPress={relay.dismissCommandError} hitSlop={8}><Text style={styles.bannerAction}>Dismiss</Text></Pressable>
-        </View>
-      ) : null}
-
+      {headerBlock}
       <FlatList
         style={styles.flex}
         contentContainerStyle={styles.listContent}
@@ -259,42 +361,8 @@ function RunScreen({ detail, orgId, userId, crew }: { detail: MobileRundown; org
         )}
       />
 
-      <View style={styles.dock}>
-        {detail.canControl ? (
-          <Transport
-            view={view}
-            enabled={controlsEnabled}
-            onCommand={(action, payload) => void command(action, payload)}
-            onStop={() => setStopOpen(true)}
-            onReset={() => setResetOpen(true)}
-            resetEnabled={canReset && view.phase !== "playing"}
-          />
-        ) : (
-          <View style={styles.lockNote}>
-            <Lock color={colors.textFaint} size={16} />
-            <Text style={styles.lockText}>View only. You can follow the show; running it needs rundown control.</Text>
-          </View>
-        )}
-      </View>
-
-      {resetOpen ? (
-        <RundownResetConfirmation title={showTitle} count={items.length} revision={relay.revision} playing={timer.playback === "play"} active={canReset} onClose={() => setResetOpen(false)} onConfirm={(revision) => {
-          if (!canReset || revision !== relay.revision || timer.playback === "play") return;
-          changes.confirm({ action: "reset" }, revision, showTitle);
-          setResetOpen(false);
-        }} />
-      ) : null}
-      <ConfirmSheet
-        visible={stopOpen}
-        title="Stop the show?"
-        body={view.current ? `“${view.current.title}” stops and the timer returns to standby. Crew screens show standby too.` : "The timer returns to standby."}
-        confirmLabel="Stop show"
-        onCancel={() => setStopOpen(false)}
-        onConfirm={() => {
-          setStopOpen(false);
-          void command("timer-stop");
-        }}
-      />
+      {dock}
+      {sheets}
     </SafeAreaView>
   );
 }
@@ -615,6 +683,16 @@ const useStyles = createThemedStyles((colors) => StyleSheet.create({
   crewStatus: { color: colors.textFaint, fontFamily, fontSize: 13 },
   crewOnline: { color: colors.green },
 
+  offline: { paddingHorizontal: spacing.medium },
+  operator: { flex: 1, flexDirection: "row", borderTopWidth: 1, borderTopColor: colors.borderSoft },
+  operatorLeft: { width: 340, borderRightWidth: 1, borderRightColor: colors.borderSoft },
+  operatorHead: { gap: 2, padding: spacing.medium, borderBottomWidth: 1, borderBottomColor: colors.borderSoft },
+  operatorHeadTitle: { color: colors.text, fontFamily, fontSize: 15, fontWeight: "700" },
+  operatorCenter: { flex: 1, minWidth: 0 },
+  operatorNow: { gap: 16, padding: spacing.large },
+  operatorRight: { width: 320, gap: 10, borderLeftWidth: 1, borderLeftColor: colors.borderSoft, padding: 12 },
+  upNext: { minHeight: 60, flexDirection: "row", alignItems: "center", gap: 14, borderRadius: radii.small, borderWidth: 1, borderColor: colors.borderSoft, backgroundColor: colors.stageRaised, paddingHorizontal: 16 },
+  upNextLabel: { color: colors.textMuted, fontFamily: mono, fontSize: 12, letterSpacing: 1 },
   dock: { borderTopWidth: 1, borderTopColor: colors.borderSoft, backgroundColor: colors.stage, paddingHorizontal: spacing.medium, paddingTop: 12, paddingBottom: 10 },
   transport: { gap: 8 },
   transportRow: { flexDirection: "row", gap: 8 },

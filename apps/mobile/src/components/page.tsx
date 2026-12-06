@@ -1,6 +1,7 @@
 import { moduleForSurface } from "@showpilot/shared";
 import { useWorkspace } from "@/providers/workspace-provider";
 import { ModuleOffView } from "./module-off-view";
+import { OfflineBanner } from "./offline-banner";
 import { useState, type PropsWithChildren, type ReactNode } from "react";
 import ChevronLeft from "lucide-react-native/icons/chevron-left";
 import { router, usePathname, type Href } from "expo-router";
@@ -72,6 +73,7 @@ export function Page({ title, eyebrow, subtitle, action, fixedHeader, scroll = t
           </View>
         </View>
       ) : null}
+      <OfflineBanner />
       {children}
     </View>
   );

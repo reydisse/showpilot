@@ -10,6 +10,7 @@ import { useState, type ComponentProps, type ComponentType } from "react";
 import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { BrandMark } from "@/components/brand-mark";
+import { WorkspaceSheet } from "@/components/workspace-sheet";
 import type { MoreTileSpec } from "@/components/more-tile";
 import { useMobileBootstrap } from "@/hooks/use-mobile-bootstrap";
 import { useToolGroups } from "@/hooks/use-tool-groups";
@@ -108,6 +109,7 @@ function SidebarBody({ items, mode, onLogo }: { items: ReturnType<typeof useNavI
   const { organization, data } = useMobileBootstrap();
   const { data: session } = authClient.useSession();
   const rail = mode === "rail";
+  const [workspaceOpen, setWorkspaceOpen] = useState(false);
   const name = session?.user.name || session?.user.email || "Profile";
   return (
     <SafeAreaView edges={["top", "bottom", "left"]} style={[styles.sidebar, { width: rail ? RAIL_WIDTH : SIDEBAR_WIDTH }]}>
@@ -122,7 +124,7 @@ function SidebarBody({ items, mode, onLogo }: { items: ReturnType<typeof useNavI
         {rail ? null : <Text style={styles.brandText}>ShowPilot</Text>}
       </Pressable>
       {rail ? null : (
-        <Pressable accessibilityRole="button" accessibilityLabel={`Workspace ${organization?.name ?? ""}. Switch workspace`} onPress={() => router.push("/organizations")} style={({ pressed }) => [styles.workspace, pressed && styles.pressed]}>
+        <Pressable accessibilityRole="button" accessibilityLabel={`Workspace ${organization?.name ?? ""}. Switch workspace`} onPress={() => setWorkspaceOpen(true)} style={({ pressed }) => [styles.workspace, pressed && styles.pressed]}>
           <Text numberOfLines={1} style={styles.workspaceText}>{organization?.name ?? "Workspace"}</Text>
           <ChevronRight color={colors.textMuted} size={16} />
         </Pressable>
@@ -156,6 +158,7 @@ function SidebarBody({ items, mode, onLogo }: { items: ReturnType<typeof useNavI
           </Pressable>
         )}
       </View>
+      <WorkspaceSheet visible={workspaceOpen} onClose={() => setWorkspaceOpen(false)} />
     </SafeAreaView>
   );
 }

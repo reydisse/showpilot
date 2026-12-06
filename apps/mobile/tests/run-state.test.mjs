@@ -63,6 +63,10 @@ test("schedule drift compares the projected end with the planned end", () => {
   assert.equal(view.driftMs, 130_000);
   assert.equal(driftLabel(view.driftMs), "+2:10 late");
   assert.equal(runView(plain, timer({ currentItemId: "Sermon" }), 60_000).driftMs, null);
+  // Welcome is planned 15:00–15:05. At 15:08, 7 minutes in (2 over), it ends 3 minutes late.
+  const over = runView(plain, timer({ currentItemId: "Welcome" }), 420_000, { showStart, now: Date.parse("2026-12-06T15:08:00.000Z") });
+  assert.equal(over.tone, "overtime");
+  assert.equal(driftLabel(over.driftMs), "+3:00 late");
   assert.equal(driftLabel(-45_000), "0:45 early");
   assert.equal(driftLabel(10_000), "On time");
   assert.equal(driftLabel(null), "—");
