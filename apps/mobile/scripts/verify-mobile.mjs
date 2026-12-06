@@ -159,7 +159,7 @@ const sourceContract = [
   ["src/app/(app)/chat.tsx", "setPreviewUri(absoluteChatFileUrl(file.url))"],
   ["src/app/(app)/chat.tsx", "source={{ uri: previewUri, headers: attachmentHeaders }}"],
   ["src/app/(app)/chat.tsx", "maximumZoomScale={4}"],
-  ["src/app/(app)/_layout.tsx", 'name="chat" options={{ title: "Chat"'],
+  ["src/app/(app)/_layout.tsx", 'name="chat"'],
   ["src/app/_layout.tsx", 'name="settings" options={{ headerShown: false }}'],
   ["src/components/page.tsx", "backTo?: Href"],
   ["src/components/page.tsx", "router.canGoBack() ? router.back() : router.replace(backTo)"],

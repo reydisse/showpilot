@@ -7,6 +7,7 @@ import { useToolGroups } from "@/hooks/use-tool-groups";
 import { Page } from "@/components/page";
 import { useMobileBootstrap } from "@/hooks/use-mobile-bootstrap";
 import { authClient } from "@/lib/auth-client";
+import { roleLabel } from "@/lib/role-label";
 import { createThemedStyles, fontFamily, radii, useAppTheme } from "@/theme/tokens";
 
 /** More: profile, then Show, Production, Tech and Team tools as tiles, then Settings. Route stays /operations. */
@@ -57,9 +58,6 @@ function initials(name: string) {
   return name.split(/[\s@]+/).filter(Boolean).map((part) => part[0]).join("").slice(0, 2).toUpperCase() || "SP";
 }
 
-function roleLabel(role: string) {
-  return role.replace(/[_-]+/g, " ").replace(/\b\w/g, (letter) => letter.toUpperCase());
-}
 
 const useStyles = createThemedStyles((colors) => StyleSheet.create({
   stack: { gap: 24 },

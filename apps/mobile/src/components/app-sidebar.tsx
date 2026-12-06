@@ -15,6 +15,7 @@ import { useMobileBootstrap } from "@/hooks/use-mobile-bootstrap";
 import { useToolGroups } from "@/hooks/use-tool-groups";
 import { authClient } from "@/lib/auth-client";
 import { useWorkspace } from "@/providers/workspace-provider";
+import { roleLabel } from "@/lib/role-label";
 import { createThemedStyles, fontFamily, radii, useAppTheme } from "@/theme/tokens";
 
 /** The props expo-router hands a custom tab bar. */
@@ -186,9 +187,6 @@ function initials(name: string) {
   return name.split(/[\s@]+/).filter(Boolean).map((part) => part[0]).join("").slice(0, 2).toUpperCase() || "SP";
 }
 
-function roleLabel(role: string) {
-  return role.replace(/[_-]+/g, " ").replace(/\b\w/g, (letter) => letter.toUpperCase());
-}
 
 const useStyles = createThemedStyles((colors) => StyleSheet.create({
   sidebar: { height: "100%", backgroundColor: colors.stageRaised, borderRightWidth: 1, borderRightColor: colors.borderSoft },

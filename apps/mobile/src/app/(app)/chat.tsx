@@ -13,12 +13,14 @@ import { isEmojiReaction } from "@showpilot/shared";
 import { useQuery } from "@tanstack/react-query";
 import Check from "lucide-react-native/icons/check";
 import ChevronDown from "lucide-react-native/icons/chevron-down";
+import ChevronLeft from "lucide-react-native/icons/chevron-left";
+import ChevronRight from "lucide-react-native/icons/chevron-right";
+import Plus from "lucide-react-native/icons/plus";
+import SquarePen from "lucide-react-native/icons/square-pen";
 import CornerUpLeft from "lucide-react-native/icons/corner-up-left";
 import Ellipsis from "lucide-react-native/icons/ellipsis";
-import Hash from "lucide-react-native/icons/hash";
 import ImageIcon from "lucide-react-native/icons/image";
 import Pencil from "lucide-react-native/icons/pencil";
-import Paperclip from "lucide-react-native/icons/paperclip";
 import Send from "lucide-react-native/icons/send";
 import Share2 from "lucide-react-native/icons/share-2";
 import Trash2 from "lucide-react-native/icons/trash-2";
@@ -51,6 +53,10 @@ import {
   type NativeSyntheticEvent,
 } from "react-native";
 import { Page } from "@/components/page";
+import { ChatRooms } from "@/components/chat-rooms";
+import { roleLabel } from "@/lib/role-label";
+import { timerElapsed } from "@/lib/rundown-state";
+import { clock } from "@/lib/run-state";
 import { ChatDeliveryStatus } from "@/components/chat-delivery-status";
 import { LoadingView } from "@/components/loading-view";
 import { useChatComposer } from "@/hooks/use-chat-composer";
@@ -275,7 +281,8 @@ const MessageCard = memo(function MessageCard({
   );
 });
 
-function LiveChatStatus({ detail, orgId }: { detail: MobileRundown; orgId: string }) {
+/** The Now-live strip: ties chat to the running show. Tapping it opens Run. */
+function LiveChatStatus({ detail, orgId, onOpenRun }: { detail: MobileRundown; orgId: string; onOpenRun: () => void }) {
   const styles = useStyles();
   const relay = useRundownRelay(orgId, detail.show.serviceDate, detail.show.id);
   const sameRoom = relay.showId === detail.show.id && relay.serviceDate === detail.show.serviceDate;
@@ -283,14 +290,31 @@ function LiveChatStatus({ detail, orgId }: { detail: MobileRundown; orgId: strin
   const relayIsAuthoritative = relay.status === "connected" && relay.hydrated && hasRelayState;
   const timer = hasRelayState ? relay.timer : detail.timer;
   const items = hasRelayState ? relay.items : detail.items;
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    if (timer.playback !== "play") return;
+    const tick = setInterval(() => setNow(Date.now()), 1_000);
+    return () => clearInterval(tick);
+  }, [timer.playback]);
   if (!relayIsAuthoritative) return relay.lastError ? <View style={{ gap: 8 }}>
     <FailureText accessibilityRole="alert" style={styles.error}>The show could not be updated.</FailureText>
     <AppButton label="Retry live connection" variant="secondary" onPress={relay.retryConnection} />
-  </View> : <QuietActivity />;
-  if (timer.playback !== "play" || !timer.currentItemId) return null;
+  </View> : null;
+  if (timer.playback === "stop" || !timer.currentItemId) return null;
   const currentItem = items.find((item) => item.id === timer.currentItemId);
   if (!currentItem) return null;
-  return <View style={styles.liveStatus}><View style={styles.liveDot} /><Text style={styles.liveLabel}>LIVE NOW</Text><Text numberOfLines={1} style={styles.liveItem}>{currentItem.title}</Text></View>;
+  const remaining = timer.mode === "count-down" ? currentItem.duration - timerElapsed(timer, now) : timerElapsed(timer, now);
+  return (
+    <Pressable accessibilityRole="button" accessibilityLabel={`Rundown live: ${currentItem.title}, ${clock(remaining)}. Open Run`} onPress={onOpenRun} style={({ pressed }) => [styles.liveStatus, pressed && styles.pressed]}>
+      <View style={styles.liveDot} />
+      <View style={styles.liveCopy}>
+        <Text style={styles.liveLabel}>{timer.playback === "pause" ? "Rundown paused" : "Rundown live"}</Text>
+        <Text numberOfLines={1} style={styles.liveItem}>{currentItem.title}</Text>
+      </View>
+      <Text style={[styles.liveTimer, remaining < 0 && styles.liveTimerOver]}>{clock(remaining)}</Text>
+      <ChevronRight color={styles.liveItem.color} size={18} />
+    </Pressable>
+  );
 }
 
 export default function ChatScreen() {
@@ -302,7 +326,11 @@ export default function ChatScreen() {
   const params = useLocalSearchParams<{ message?: string; room?: string }>();
   const { data: organization, isPending: organizationPending } = authClient.useActiveOrganization();
   const { data: session } = authClient.useSession();
-  const requestedRoom = typeof params.room === "string" ? params.room : "production";
+  // Phone opens on the rooms list; a room param opens its thread. Wide screens show both.
+  const wide = viewport.width >= 900;
+  const roomParam = typeof params.room === "string" && params.room ? params.room : null;
+  const showRoomsOnly = !roomParam && !wide;
+  const requestedRoom = roomParam ?? "production";
   const roomParts = requestedRoom.split(":");
   const roomId = requestedRoom === "production" || requestedRoom === "planning"
     || (roomParts.length === 3 && roomParts[0] === "dm" && Boolean(roomParts[1]) && roomParts[1] < roomParts[2])
@@ -670,7 +698,7 @@ export default function ChatScreen() {
   }, [votePoll, mutationFailure]);
 
   function trackScroll(event: NativeSyntheticEvent<NativeScrollEvent>) {
-    if (!userHasScrolledRef.current) return;
+    if (!userHasScrolledRef.current || showRoomsOnly) return;
     const isAtBottom = event.nativeEvent.contentOffset.y < 96;
     stickToBottomRef.current = isAtBottom;
     setShowLatestButton(!isAtBottom);
@@ -689,9 +717,10 @@ export default function ChatScreen() {
 
   const latestMessageTimestamp = displayMessages[0]?.timestamp;
   useEffect(() => {
-    if (!isScreenFocused || !hydrated || !currentUserId || (focusedMessageId && !userHasScrolledRef.current) || !stickToBottomRef.current) return;
+    // The rooms list keeps Production connected in the background; only an open thread marks it read.
+    if (showRoomsOnly || !isScreenFocused || !hydrated || !currentUserId || (focusedMessageId && !userHasScrolledRef.current) || !stickToBottomRef.current) return;
     if (latestMessageTimestamp !== undefined) markRead(latestMessageTimestamp);
-  }, [currentUserId, focusedMessageId, hydrated, isScreenFocused, latestMessageTimestamp, markRead]);
+  }, [currentUserId, focusedMessageId, hydrated, isScreenFocused, latestMessageTimestamp, markRead, showRoomsOnly]);
 
   const scrollToLatest = useCallback(() => {
     stickToBottomRef.current = true;
@@ -729,21 +758,60 @@ export default function ChatScreen() {
   if (organizationPending) return <LoadingView label="Opening chat…" />;
   if (!organization) return <Redirect href="/organizations" />;
 
+  const openRoom = (room: string) => router.setParams({ room, message: "" });
+  const roomPicker = (
+      <Modal animationType="slide" onRequestClose={() => setRoomPickerOpen(false)} transparent visible={roomPickerOpen}>
+        <Pressable accessible={false} onPress={() => setRoomPickerOpen(false)} style={styles.modalBackdrop}>
+          <Pressable accessible={false} onPress={() => undefined} style={styles.sheet}>
+            <View style={styles.sheetHeader}><View><Text style={styles.sheetEyebrow}>NEW MESSAGE</Text><Text style={styles.sheetTitle}>Message someone</Text></View><Pressable accessibilityLabel="Close room picker" accessibilityRole="button" onPress={() => setRoomPickerOpen(false)}><X color={colors.textMuted} size={22} /></Pressable></View>
+            <TextInput accessibilityLabel="Search chat members" value={roomSearch} onChangeText={setRoomSearch} placeholder="Search people or roles" placeholderTextColor={colors.textFaint} style={styles.sheetInput} />
+            <ScrollView contentContainerStyle={styles.memberList} keyboardShouldPersistTaps="handled">
+              {memberSearchResults.map((member) => {
+                const memberRoom = directMessageRoom(currentUserId ?? "", member.userId);
+                return <Pressable accessibilityRole="radio" accessibilityState={{ checked: roomId === memberRoom }} key={member.userId} onPress={() => { router.setParams({ room: memberRoom, message: "" }); setRoomPickerOpen(false); }} style={[styles.roomChoice, roomId === memberRoom && styles.roomChoiceActive]}><View style={styles.avatar}><Text style={styles.avatarText}>{member.name.slice(0, 1).toUpperCase()}</Text></View><View style={styles.roomChoiceCopy}><Text style={styles.roomChoiceName}>{member.name}</Text><Text style={styles.roomChoiceDetail}>{roleLabel(member.role)}</Text></View>{roomId === memberRoom ? <Check color={colors.amberText} size={18} /> : null}</Pressable>;
+              })}
+            </ScrollView>
+          </Pressable>
+        </Pressable>
+      </Modal>
+  );
+  const roomSubtitle = roomId === "production" ? "Live crew channel" : roomId.startsWith("dm:") ? roleLabel(dmMember?.role) || null : null;
+  const newMessageButton = (
+    <Pressable accessibilityRole="button" accessibilityLabel="New direct message" onPress={() => setRoomPickerOpen(true)} style={styles.shareButton}><SquarePen color={colors.textMuted} size={19} /></Pressable>
+  );
+  const roomsList = <ChatRooms members={members} currentUserId={currentUserId} selectedRoomId={wide ? roomId : null} onOpen={openRoom} />;
+
+  if (showRoomsOnly) {
+    return (
+      <>
+        <Page eyebrow={organization.name.toUpperCase()} title="Chat" scroll={false} action={newMessageButton}>
+          {membersQuery.error ? <View><FailureText accessibilityRole="alert" style={styles.error}>{membersQuery.error.message}</FailureText><AppButton label="Retry chat members" variant="secondary" disabled={membersQuery.isFetching} onPress={() => void membersQuery.refetch()} /></View> : null}
+          {roomsList}
+        </Page>
+        {roomPicker}
+      </>
+    );
+  }
+
   return (
     <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === "ios" ? "padding" : undefined} keyboardVerticalOffset={0}>
-      <Page scroll={false}>
+      <Page scroll={false} maxWidth={wide ? 2000 : undefined} eyebrow={wide ? organization.name.toUpperCase() : undefined} title={wide ? "Chat" : undefined} action={wide ? newMessageButton : undefined}>
+      <View style={wide ? styles.split : styles.flex}>
+      {wide ? <View style={styles.roomsColumn}>{roomsList}</View> : null}
+      <View style={[styles.flex, wide && styles.threadColumn]}>
         <View style={styles.roomHeader}>
-            <Pressable accessibilityRole="button" accessibilityLabel={`Switch chat room. Current room: ${roomTitle}`} onPress={() => setRoomPickerOpen(true)} style={styles.roomSwitcher}>
-              <View style={styles.roomCopy}><Text style={styles.roomTitle}>{roomTitle}</Text></View>
-              <ChevronDown color={colors.textMuted} size={17} />
-            </Pressable>
+            {!wide ? <Pressable accessibilityRole="button" accessibilityLabel="Back to rooms" hitSlop={8} onPress={() => openRoom("")} style={styles.backButton}><ChevronLeft color={colors.text} size={24} /></Pressable> : null}
+            <View style={styles.roomCopy}>
+              <Text numberOfLines={1} style={styles.roomTitle}>{roomTitle}</Text>
+              {roomSubtitle ? <Text numberOfLines={1} style={styles.roomSubtitle}>{roomSubtitle}</Text> : null}
+            </View>
             {membersQuery.data?.canInvite && !roomId.startsWith("dm:") ? <Pressable accessibilityRole="button" accessibilityLabel={roomId === "planning" ? "Share Planning Room" : "Invite guest crew"} onPress={() => setShareOpen(true)} style={styles.shareButton}><Share2 color={colors.textMuted} size={18} /></Pressable> : null}
         </View>
         {membersQuery.error ? <View><FailureText accessibilityRole="alert" style={styles.error}>{membersQuery.error.message}</FailureText><AppButton label="Retry chat members" variant="secondary" disabled={membersQuery.isFetching} onPress={() => void membersQuery.refetch()} /></View> : null}
         {relay.lastError ? <FailureText accessibilityRole="alert" style={styles.error}>{relay.lastError}</FailureText> : null}
         {relay.status !== "connected" || relay.lastError ? <AppButton label="Retry chat connection" variant="secondary" onPress={relay.retryConnection} /> : null}
         {relay.gatewayStatus.status === "error" ? <Text style={styles.error}>{plainFailure(relay.gatewayStatus.error ?? "", `Messages may not be reaching ${relay.gatewayStatus.platform ? relay.gatewayStatus.platform[0].toUpperCase() + relay.gatewayStatus.platform.slice(1) : ""}.`)}</Text> : null}
-        {isScreenFocused && liveRundownQuery.data ? <LiveChatStatus detail={liveRundownQuery.data} orgId={organization.id} /> : null}
+        {isScreenFocused && liveRundownQuery.data ? <LiveChatStatus detail={liveRundownQuery.data} orgId={organization.id} onOpenRun={() => router.navigate("/(app)")} /> : null}
         <View style={styles.listWrap}>
           <FlatList
             key={roomId}
@@ -790,13 +858,29 @@ export default function ChatScreen() {
         ) : null}
         {picker?.scope === mutationScope && picker.error ? <View><FailureText accessibilityRole="alert" style={styles.error}>{picker.error}</FailureText><Pressable accessibilityRole="button" accessibilityLabel="Retry choosing attachment" style={styles.toolRow} onPress={() => void chooseFile(picker.kind)}><Text style={styles.toolTitle}>Choose attachment again</Text></Pressable></View> : null}
         {!editing && <ChatAttachmentStatus items={attachments.work} retry={id => attachments.draft?.retry(id)} remove={id => attachments.draft?.remove(id)} />}
-        {mentionResults.length ? <View style={styles.mentions}>{mentionResults.map((member) => <Pressable key={member.userId} onPress={() => selectMention(member)} style={styles.mention}><Text style={styles.mentionName}>@{member.name}</Text><Text style={styles.mentionRole}>{member.role}</Text></Pressable>)}</View> : null}
+        {mentionResults.length ? <View style={styles.mentions}>{mentionResults.map((member) => <Pressable key={member.userId} onPress={() => selectMention(member)} style={styles.mention}><Text style={styles.mentionName}>@{member.name}</Text><Text style={styles.mentionRole}>{roleLabel(member.role)}</Text></Pressable>)}</View> : null}
         <View style={styles.composer}>
-          {!editing ? <Pressable accessibilityRole="button" accessibilityLabel="Open message tools" onPress={() => setToolsOpen(true)} style={styles.composerToolButton}>{picker?.scope === mutationScope && picker.busy ? <ActivityIndicator color={colors.textMuted} size="small" /> : <Paperclip color={colors.textMuted} size={20} />}</Pressable> : null}
-          {messageType !== "text" && !editing ? <View style={[styles.composerTypeBadge, messageType === "alert" && styles.composerTypeBadgeAlert]}><Text style={[styles.composerTypeBadgeText, messageType === "alert" && styles.composerTypeBadgeTextAlert]}>{messageType}</Text></View> : null}
-          <TextInput accessibilityLabel={`Message ${roomTitle}`} multiline maxLength={4000} value={text} onChangeText={updateText} placeholder={relay.status !== "connected" ? "" : `Message ${roomTitle}…`} placeholderTextColor={colors.textFaint} style={styles.input} />
-          <Pressable accessibilityRole="button" accessibilityLabel={editing ? "Save edited message" : "Send message"} accessibilityState={{ disabled: (!text.trim() && !attachment) || (!editing && (attachments.blocked || Boolean(picker?.scope === mutationScope && picker.busy))) || Boolean(editing && blockedMessages.has(editing.id)) }} disabled={(!text.trim() && !attachment) || (!editing && (attachments.blocked || Boolean(picker?.scope === mutationScope && picker.busy))) || Boolean(editing && blockedMessages.has(editing.id))} onPress={() => void submit()} style={({ pressed }) => [styles.send, !text.trim() && !attachment && styles.disabled, pressed && styles.pressed]}><Send color={colors.black} size={19} /></Pressable>
+          {!editing ? <Pressable accessibilityRole="button" accessibilityLabel="Open message tools" onPress={() => setToolsOpen(true)} style={styles.composerToolButton}>{picker?.scope === mutationScope && picker.busy ? <ActivityIndicator color={colors.textMuted} size="small" /> : <Plus color={colors.text} size={20} />}</Pressable> : null}
+          <View style={styles.inputPill}>
+            {!editing ? (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={`Message type: ${messageType === "text" ? "text" : messageType}. Tap to change`}
+                onPress={() => setMessageType(messageType === "text" ? "cue" : messageType === "cue" ? "alert" : "text")}
+                style={[styles.modeChip, messageType === "cue" && styles.modeChipCue, messageType === "alert" && styles.modeChipAlert]}
+              >
+                <Text style={[styles.modeChipText, messageType === "cue" && styles.modeChipTextCue, messageType === "alert" && styles.modeChipTextAlert]}>{messageType === "text" ? "Text" : messageType === "cue" ? "Cue" : "Alert"}</Text>
+              </Pressable>
+            ) : null}
+            <TextInput accessibilityLabel={`Message ${roomTitle}`} multiline maxLength={4000} value={text} onChangeText={updateText} placeholder={relay.status !== "connected" ? "" : "Message"} placeholderTextColor={colors.textFaint} style={styles.input} />
+          </View>
+          {(() => {
+            const disabled = (!text.trim() && !attachment) || (!editing && (attachments.blocked || Boolean(picker?.scope === mutationScope && picker.busy))) || Boolean(editing && blockedMessages.has(editing.id));
+            return <Pressable accessibilityRole="button" accessibilityLabel={editing ? "Save edited message" : "Send message"} accessibilityState={{ disabled }} disabled={disabled} onPress={() => void submit()} style={({ pressed }) => [styles.send, !disabled && styles.sendReady, pressed && styles.pressed]}><Send color={disabled ? colors.textMuted : colors.black} size={19} /></Pressable>;
+          })()}
         </View>
+      </View>
+      </View>
       </Page>
 
       <Modal animationType="fade" onRequestClose={() => setPreviewAttachment(null)} visible={Boolean(previewAttachment)}>
@@ -849,22 +933,7 @@ export default function ChatScreen() {
         </Pressable>
       </Modal>
 
-      <Modal animationType="slide" onRequestClose={() => setRoomPickerOpen(false)} transparent visible={roomPickerOpen}>
-        <Pressable accessible={false} onPress={() => setRoomPickerOpen(false)} style={styles.modalBackdrop}>
-          <Pressable accessible={false} onPress={() => undefined} style={styles.sheet}>
-            <View style={styles.sheetHeader}><View><Text style={styles.sheetEyebrow}>CHAT ROOMS</Text><Text style={styles.sheetTitle}>Choose a conversation</Text></View><Pressable accessibilityLabel="Close room picker" accessibilityRole="button" onPress={() => setRoomPickerOpen(false)}><X color={colors.textMuted} size={22} /></Pressable></View>
-            {[{ id: "production", name: "Production Chat", detail: "Live crew channel" }, { id: "planning", name: "Planning Room", detail: "Seven-day planning" }].map((room) => <Pressable accessibilityRole="radio" accessibilityState={{ checked: roomId === room.id }} key={room.id} onPress={() => { router.setParams({ room: room.id, message: "" }); setRoomPickerOpen(false); }} style={[styles.roomChoice, roomId === room.id && styles.roomChoiceActive]}><Hash color={roomId === room.id ? colors.amberText : colors.textMuted} size={18} /><View style={styles.roomChoiceCopy}><Text style={styles.roomChoiceName}>{room.name}</Text><Text style={styles.roomChoiceDetail}>{room.detail}</Text></View>{roomId === room.id ? <Check color={colors.amberText} size={18} /> : null}</Pressable>)}
-            <Text style={styles.sheetLabel}>DIRECT MESSAGES</Text>
-            <TextInput accessibilityLabel="Search chat members" value={roomSearch} onChangeText={setRoomSearch} placeholder="Search people or roles" placeholderTextColor={colors.textFaint} style={styles.sheetInput} />
-            <ScrollView contentContainerStyle={styles.memberList} keyboardShouldPersistTaps="handled">
-              {memberSearchResults.map((member) => {
-                const memberRoom = directMessageRoom(currentUserId ?? "", member.userId);
-                return <Pressable accessibilityRole="radio" accessibilityState={{ checked: roomId === memberRoom }} key={member.userId} onPress={() => { router.setParams({ room: memberRoom, message: "" }); setRoomPickerOpen(false); }} style={[styles.roomChoice, roomId === memberRoom && styles.roomChoiceActive]}><View style={styles.avatar}><Text style={styles.avatarText}>{member.name.slice(0, 1).toUpperCase()}</Text></View><View style={styles.roomChoiceCopy}><Text style={styles.roomChoiceName}>{member.name}</Text><Text style={styles.roomChoiceDetail}>{member.role}</Text></View>{roomId === memberRoom ? <Check color={colors.amberText} size={18} /> : null}</Pressable>;
-              })}
-            </ScrollView>
-          </Pressable>
-        </Pressable>
-      </Modal>
+      {roomPicker}
 
       {shareOpen && organization && currentUserId ? <ChatInvitationSheet key={`${currentUserId}:${organization.id}:${roomId}`} orgId={organization.id} userId={currentUserId} scope={roomId === "planning" ? "planning-chat" : "crew-chat"} members={members} membersLoading={membersQuery.isPending} membersError={membersQuery.error?.message ?? null} retryMembers={() => void membersQuery.refetch()} onClose={() => setShareOpen(false)} /> : null}
 
@@ -920,19 +989,34 @@ export default function ChatScreen() {
 
 const useStyles = createThemedStyles((colors) => StyleSheet.create({
   flex: { flex: 1, backgroundColor: colors.stage },
+  split: { flex: 1, flexDirection: "row", gap: spacing.large },
+  roomsColumn: { width: 320 },
+  threadColumn: { borderLeftWidth: 1, borderLeftColor: colors.borderSoft, paddingLeft: spacing.large },
+  backButton: { width: 36, height: 44, alignItems: "flex-start", justifyContent: "center" },
+  roomSubtitle: { color: colors.textMuted, fontFamily, fontSize: 13 },
+  liveCopy: { flex: 1, minWidth: 0, gap: 1 },
+  liveTimer: { color: colors.text, fontFamily: "monospace", fontSize: 17, fontWeight: "600" },
+  liveTimerOver: { color: colors.red },
+  inputPill: { flex: 1, minHeight: 44, flexDirection: "row", alignItems: "center", gap: 6, borderRadius: 22, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.stageRaised, paddingLeft: 5 },
+  modeChip: { minHeight: 32, justifyContent: "center", borderRadius: 16, backgroundColor: colors.panel, paddingHorizontal: 10 },
+  modeChipCue: { backgroundColor: colors.amberSoft },
+  modeChipAlert: { backgroundColor: colors.redSoft },
+  modeChipText: { color: colors.text, fontFamily, fontSize: 13, fontWeight: "600" },
+  modeChipTextCue: { color: colors.amberText },
+  modeChipTextAlert: { color: colors.red },
+  sendReady: { borderColor: colors.amber, backgroundColor: colors.amber },
   roomHeader: { minHeight: 46, flexDirection: "row", alignItems: "center", gap: 8, borderBottomWidth: 1, borderBottomColor: colors.borderSoft, paddingBottom: 8 },
-  roomSwitcher: { minHeight: 44, minWidth: 0, flex: 1, flexDirection: "row", alignItems: "center", gap: 8 },
   roomCopy: { flex: 1, gap: 2 },
-  roomTitle: { color: colors.text, fontFamily, fontSize: 16, fontWeight: "900", letterSpacing: -0.2 },
-  roomSubtitle: { color: colors.textMuted, fontFamily, fontSize: 12 },
+  roomTitle: { color: colors.text, fontFamily, fontSize: 18, fontWeight: "700" },
   connection: { color: colors.amberText, fontFamily, fontSize: 11, fontWeight: "800", textTransform: "uppercase" },
   connected: { color: colors.green },
   shareButton: { width: 38, height: 38, alignItems: "center", justifyContent: "center", borderRadius: 19, backgroundColor: colors.panelStrong },
   error: { color: colors.red, fontFamily, fontSize: 12, lineHeight: 18, paddingHorizontal: 12 },
-  liveStatus: { minHeight: 34, flexDirection: "row", alignItems: "center", gap: 7, borderBottomWidth: 1, borderBottomColor: colors.borderSoft, paddingHorizontal: 4 },
-  liveDot: { width: 7, height: 7, borderRadius: 4, backgroundColor: colors.green },
-  liveLabel: { color: colors.amberText, fontFamily, fontSize: 12, fontWeight: "900", letterSpacing: 0.8 },
-  liveItem: { flex: 1, color: colors.text, fontFamily, fontSize: 12, fontWeight: "800" },
+  // Matches web LiveRundownBar: warm ground, fire border, fire label.
+  liveStatus: { minHeight: 56, flexDirection: "row", alignItems: "center", gap: 10, marginVertical: 8, borderRadius: radii.small, borderWidth: 1, borderColor: "rgba(255, 193, 7, 0.25)", backgroundColor: "#15130F", paddingHorizontal: 12 },
+  liveDot: { width: 8, height: 8, borderRadius: 4, backgroundColor: colors.fire },
+  liveLabel: { color: colors.fireText, fontFamily, fontSize: 13, fontWeight: "600" },
+  liveItem: { color: colors.text, fontFamily, fontSize: 15, fontWeight: "600" },
   list: { flex: 1, marginHorizontal: -spacing.medium },
   listWrap: { flex: 1, position: "relative" },
   listContent: { flexGrow: 1, justifyContent: "flex-start", paddingTop: 8, paddingBottom: 12 },
@@ -960,7 +1044,8 @@ const useStyles = createThemedStyles((colors) => StyleSheet.create({
   sender: { maxWidth: "100%", marginLeft: 11, color: colors.textMuted, fontFamily, fontSize: 11, fontWeight: "700" },
   senderOperational: { marginLeft: 10 },
   messageBubble: { minWidth: 46, maxWidth: "100%", flexShrink: 1, overflow: "hidden", gap: 6, borderRadius: 18, borderBottomLeftRadius: 5, backgroundColor: colors.panelStrong, paddingHorizontal: 13, paddingVertical: 9 },
-  messageBubbleOwn: { borderBottomLeftRadius: 18, borderBottomRightRadius: 5, backgroundColor: colors.amber },
+  // Own messages are neutral: yellow is reserved for Send.
+  messageBubbleOwn: { borderBottomLeftRadius: 18, borderBottomRightRadius: 5, backgroundColor: colors.panel, borderWidth: 1, borderColor: colors.border },
   messageBubbleGroupedPrevious: { borderTopLeftRadius: 8 },
   messageBubbleGroupedNext: { borderBottomLeftRadius: 8 },
   messageBubbleOwnGroupedPrevious: { borderTopRightRadius: 8 },
@@ -978,7 +1063,7 @@ const useStyles = createThemedStyles((colors) => StyleSheet.create({
   gatewayBadge: { color: colors.amberText, fontFamily, fontSize: 11, fontWeight: "800", textTransform: "capitalize" },
   time: { color: colors.textFaint, fontFamily, fontSize: 11 },
   messageText: { color: colors.text, fontFamily, fontSize: 14, lineHeight: 20 },
-  messageTextOwn: { color: colors.black },
+  messageTextOwn: { color: colors.text },
   deleted: { color: colors.textFaint, fontStyle: "italic" },
   edited: { color: colors.textFaint, fontFamily, fontSize: 11, fontStyle: "italic" },
   seen: { color: colors.amberText, fontFamily, fontSize: 11, fontWeight: "700" },
@@ -1038,8 +1123,8 @@ const useStyles = createThemedStyles((colors) => StyleSheet.create({
   composerTypeBadgeAlert: { borderColor: colors.red, backgroundColor: colors.redSoft },
   composerTypeBadgeText: { color: colors.amberText, fontFamily, fontSize: 11, fontWeight: "900", textTransform: "uppercase" },
   composerTypeBadgeTextAlert: { color: colors.red },
-  input: { flex: 1, maxHeight: 110, minHeight: 42, borderRadius: 21, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.stageRaised, color: colors.text, fontFamily, fontSize: 14, lineHeight: 19, paddingHorizontal: 14, paddingVertical: 10 },
-  send: { width: 44, height: 44, alignItems: "center", justifyContent: "center", borderRadius: 21, backgroundColor: colors.amber },
+  input: { flex: 1, maxHeight: 110, minHeight: 42, color: colors.text, fontFamily, fontSize: 15, lineHeight: 20, paddingHorizontal: 6, paddingVertical: 10 },
+  send: { width: 44, height: 44, alignItems: "center", justifyContent: "center", borderRadius: 22, borderWidth: 1, borderColor: colors.border, backgroundColor: "transparent" },
   imageViewer: { flex: 1, backgroundColor: colors.black },
   imageViewerHeader: { height: 72, flexDirection: "row", alignItems: "flex-end", gap: 8, paddingHorizontal: 8, paddingBottom: 8, backgroundColor: colors.black },
   imageViewerButton: { width: 44, height: 44, alignItems: "center", justifyContent: "center", borderRadius: 22, backgroundColor: colors.panelStrong },

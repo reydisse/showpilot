@@ -99,7 +99,17 @@ export default function AppLayout() {
     >
       <Tabs.Screen name="index" options={{ title: "Run", tabBarIcon: tabIcon(RadioTower) }} />
       <Tabs.Screen name="schedule" options={{ title: "Schedule", href: scheduleEnabled ? undefined : null, tabBarIcon: tabIcon(CalendarDays) }} />
-      <Tabs.Screen name="chat" options={{ title: "Chat", href: chatEnabled ? undefined : null, tabBarBadge: chatBadge, tabBarIcon: tabIcon(MessagesSquare) }} />
+      <Tabs.Screen
+        name="chat"
+        options={({ route }) => ({
+          title: "Chat",
+          href: chatEnabled ? undefined : null,
+          tabBarBadge: chatBadge,
+          tabBarIcon: tabIcon(MessagesSquare),
+          // A phone thread hides the tab bar so the composer has room; the rooms list shows it.
+          ...(!tablet && (route.params as { room?: string } | undefined)?.room ? { tabBarStyle: { display: "none" as const } } : {}),
+        })}
+      />
       <Tabs.Screen name="inbox" options={{ title: "Inbox", tabBarBadge: unreadBadge, tabBarIcon: tabIcon(Bell) }} />
       <Tabs.Screen name="operations" options={{ title: "More", tabBarIcon: tabIcon(LayoutGrid) }} />
       <Tabs.Screen name="shows" options={{ href: null }} />
