@@ -1,10 +1,10 @@
 import { useModuleEnabled } from "@/providers/workspace-provider";
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ComponentType } from "react";
 import { useQuery } from "@tanstack/react-query";
 import Bell from "lucide-react-native/icons/bell";
 import CalendarDays from "lucide-react-native/icons/calendar-days";
-import Gauge from "lucide-react-native/icons/gauge";
-import SlidersHorizontal from "lucide-react-native/icons/sliders-horizontal";
+import LayoutGrid from "lucide-react-native/icons/layout-grid";
+import RadioTower from "lucide-react-native/icons/radio-tower";
 import MessagesSquare from "lucide-react-native/icons/messages-square";
 import { Redirect, Tabs } from "expo-router";
 import { LoadingView } from "@/components/loading-view";
@@ -18,6 +18,7 @@ import { fontFamily, useAppTheme } from "@/theme/tokens";
 
 export default function AppLayout() {
   const chatEnabled = useModuleEnabled("chat");
+  const scheduleEnabled = useModuleEnabled("schedule");
   const { colors } = useAppTheme();
   const { data: session, isPending } = authClient.useSession();
   const {
@@ -79,57 +80,29 @@ export default function AppLayout() {
       screenOptions={{
         headerShown: false,
         tabBarHideOnKeyboard: true,
-        tabBarActiveTintColor: colors.amberText,
+        // Neutral active state: yellow stays the one primary action on each screen.
+        tabBarActiveTintColor: colors.text,
         tabBarInactiveTintColor: colors.textFaint,
         tabBarStyle: { backgroundColor: colors.stageRaised, borderTopColor: colors.borderSoft, height: 66, paddingTop: 6 },
-        tabBarLabelStyle: { fontFamily, fontSize: 11, fontWeight: "700", paddingBottom: 6 },
+        tabBarLabelStyle: { fontFamily, fontSize: 11, fontWeight: "600", paddingBottom: 6 },
+        tabBarBadgeStyle: { backgroundColor: colors.text, color: colors.stage, fontFamily, fontSize: 11, fontWeight: "800" },
       }}
     >
-      <Tabs.Screen name="index" options={{ title: "Home", tabBarIcon: ({ color, size }) => <Gauge color={color} size={size} /> }} />
-      <Tabs.Screen
-        name="shows"
-        options={{
-          title: "Shows",
-          tabBarIcon: ({ color, size }) => (
-            <CalendarDays color={color} size={size} />
-          ),
-        }}
-      />
-      <Tabs.Screen
-        name="operations"
-        options={{
-          title: "Operate",
-          tabBarIcon: ({ color, size }) => (
-            <SlidersHorizontal color={color} size={size} />
-          ),
-        }}
-      />
-      <Tabs.Screen
-        name="inbox"
-        options={{
-          title: "Inbox",
-          tabBarBadge: unreadBadge,
-          tabBarBadgeStyle: {
-            backgroundColor: colors.amber,
-            color: colors.black,
-            fontFamily,
-            fontSize: 11,
-            fontWeight: "900",
-          },
-          tabBarIcon: ({ color, size }) => <Bell color={color} size={size} />,
-        }}
-      />
-      <Tabs.Screen
-        name="chat" options={{ title: "Chats",
-          href: chatEnabled ? undefined : null,
-          tabBarBadge: chatBadge,
-          tabBarBadgeStyle: { backgroundColor: colors.amber, color: colors.black },
-          tabBarIcon: ({ color, size }) => (
-            <MessagesSquare color={color} size={size} />
-          ),
-        }}
-      />
+      <Tabs.Screen name="index" options={{ title: "Run", tabBarIcon: tabIcon(RadioTower) }} />
+      <Tabs.Screen name="schedule" options={{ title: "Schedule", href: scheduleEnabled ? undefined : null, tabBarIcon: tabIcon(CalendarDays) }} />
+      <Tabs.Screen name="chat" options={{ title: "Chat", href: chatEnabled ? undefined : null, tabBarBadge: chatBadge, tabBarIcon: tabIcon(MessagesSquare) }} />
+      <Tabs.Screen name="inbox" options={{ title: "Inbox", tabBarBadge: unreadBadge, tabBarIcon: tabIcon(Bell) }} />
+      <Tabs.Screen name="operations" options={{ title: "More", tabBarIcon: tabIcon(LayoutGrid) }} />
+      <Tabs.Screen name="shows" options={{ href: null }} />
       <Tabs.Screen name="profile" options={{ href: null }} />
     </Tabs>
   );
+}
+
+type TabIcon = ComponentType<{ color: string; size: number; strokeWidth?: number }>;
+
+function tabIcon(Icon: TabIcon) {
+  return function TabBarIcon({ color, size, focused }: { color: string; size: number; focused: boolean }) {
+    return <Icon color={color} size={size - 2} strokeWidth={focused ? 2.2 : 1.8} />;
+  };
 }

@@ -357,7 +357,7 @@ export default function CueSheetsScreen() {
   return (
     <Page
       action={data?.canEdit ? <Pressable accessibilityLabel="Manage cue sheet departments" accessibilityRole="button" onPress={() => setDepartmentManagerOpen(true)} style={({ pressed }) => [styles.headerAction, pressed && styles.pressed]}><Settings2 color={colors.text} size={20} /></Pressable> : undefined}
-      backLabel="Back to operations"
+      backLabel="Back to More"
       backTo="/(app)/operations"
       maxWidth={1500}
       onRefresh={() => void query.refetch()}

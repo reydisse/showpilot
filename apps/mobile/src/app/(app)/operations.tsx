@@ -1,9 +1,5 @@
 import AlertTriangle from "lucide-react-native/icons/triangle-alert";
 import Cable from "lucide-react-native/icons/cable";
-import CalendarClock from "lucide-react-native/icons/calendar-clock";
-import MessageSquareText from "lucide-react-native/icons/message-square-text";
-import MonitorPlay from "lucide-react-native/icons/monitor-play";
-import RadioTower from "lucide-react-native/icons/radio-tower";
 import ListChecks from "lucide-react-native/icons/list-checks";
 import UserCheck from "lucide-react-native/icons/user-check";
 import UserCog from "lucide-react-native/icons/user-cog";
@@ -18,18 +14,27 @@ import Captions from "lucide-react-native/icons/captions";
 import FileChart from "lucide-react-native/icons/file-chart-column-increasing";
 import Wrench from "lucide-react-native/icons/wrench";
 import AudioLines from "lucide-react-native/icons/audio-lines";
-import { router } from "expo-router";
-import { StyleSheet, View } from "react-native";
-import { FeatureLink } from "@/components/feature-link";
+import ChevronRight from "lucide-react-native/icons/chevron-right";
+import CircleCheck from "lucide-react-native/icons/circle-check";
+import Gauge from "lucide-react-native/icons/gauge";
+import KeyRound from "lucide-react-native/icons/key-round";
+import ListVideo from "lucide-react-native/icons/list-video";
+import Settings from "lucide-react-native/icons/settings";
+import { router, type Href } from "expo-router";
+import { Pressable, StyleSheet, Text, View } from "react-native";
+import { MoreGroup, type MoreTileSpec } from "@/components/more-tile";
 import { Page } from "@/components/page";
 import { useMobileBootstrap } from "@/hooks/use-mobile-bootstrap";
-import { createThemedStyles } from "@/theme/tokens";
+import { authClient } from "@/lib/auth-client";
+import { createThemedStyles, fontFamily, radii, useAppTheme } from "@/theme/tokens";
 
-export default function OperationsScreen() {
+/** More: profile, then Show, Production, Tech and Team tools as tiles, then Settings. Route stays /operations. */
+export default function MoreScreen() {
   const styles = useStyles();
-  const { data } = useMobileBootstrap();
+  const { colors } = useAppTheme();
+  const { data, organization } = useMobileBootstrap();
+  const { data: session } = authClient.useSession();
   const permissions = new Set(data?.identity.permissions ?? []);
-  const canChat = permissions.has("chat:access");
   const canIncidents = permissions.has("incidents:report") || permissions.has("incidents:access");
   const canDevices = permissions.has("devices:access");
   const canChecklist = permissions.has("checklist:view") || permissions.has("checklist:access");
@@ -48,207 +53,91 @@ export default function OperationsScreen() {
   const canTechManager = permissions.has("dashboard:tm");
   const canReports = permissions.has("show:view");
 
+  const liveShow = data?.shows.find((show) => show.status === "running" || show.status === "paused");
+  const rundownShow = liveShow ?? data?.shows[0];
+  const name = session?.user.name || session?.user.email || "Your profile";
+  const role = data?.identity.role;
+  const go = (href: Href) => () => router.push(href);
+
+  const show: MoreTileSpec[] = [
+    { key: "shows", icon: ListVideo, title: "Shows", module: "show", visible: true, onPress: go("/(app)/shows") },
+    { key: "board", icon: UsersRound, title: "Crew status", module: "board", visible: canShowBoard, onPress: go("/show-board") },
+    { key: "rundown", icon: ClipboardList, title: "Rundown", module: "show", visible: canViewShow && Boolean(rundownShow), onPress: () => rundownShow && router.push({ pathname: "/show/[showId]", params: { showId: rundownShow.id } }) },
+    { key: "cues", icon: ListChecks, title: "Cue sheets", note: "Operator", module: "production", visible: canCueSheets, onPress: go("/cue-sheets") },
+    { key: "reports", icon: FileChart, title: "Reports", module: "dashboards", visible: canReports, onPress: go("/reports") },
+  ];
+  const production: MoreTileSpec[] = [
+    { key: "checklist", icon: CircleCheck, title: "Checklist", module: "production", visible: canChecklist, onPress: go("/checklist") },
+    { key: "checkin", icon: UserCheck, title: "Crew check-in", module: "board", visible: canCheckIn, onPress: go("/checkin") },
+    { key: "pm", icon: Gauge, title: "Prod Manager", module: "dashboards", visible: canProdManager, onPress: go("/prod-manager") },
+    { key: "lower-thirds", icon: Captions, title: "Lower thirds", module: "lower_thirds", visible: canLowerThirds, onPress: go("/lower-thirds") },
+  ];
+  const tech: MoreTileSpec[] = [
+    { key: "timecode", icon: Clock4, title: "Timecode", note: "Operator", module: "timecode", visible: canTimecode, onPress: go("/timecode") },
+    { key: "incidents", icon: AlertTriangle, title: "Incidents", module: "production", visible: canIncidents, onPress: go("/incidents") },
+    { key: "devices", icon: Cable, title: "Devices", note: "Operator", module: "dashboards", visible: canDevices, onPress: go("/devices") },
+    { key: "assets", icon: Package, title: "Assets", module: "production", visible: canAssets, onPress: go("/asset-inventory") },
+    { key: "stream", icon: Radio, title: "Stream health", module: "streaming", visible: canStream, onPress: go("/stream") },
+    { key: "multi", icon: Share2, title: "Multi-platform", module: "streaming", visible: canMultiPlatform, onPress: go("/multi-platform") },
+    { key: "audio", icon: AudioLines, title: "Audio", module: "dashboards", visible: canTechManager, onPress: go("/audio") },
+    { key: "tm", icon: Wrench, title: "Tech Manager", module: "dashboards", visible: canTechManager, onPress: go("/tech-manager") },
+  ];
+  const team: MoreTileSpec[] = [
+    { key: "members", icon: UserCog, title: "Members", module: "team", visible: canManageMembers, onPress: go("/team-members") },
+    { key: "roster", icon: UserRound, title: "Crew roster", module: "team", visible: canManageMembers, onPress: go("/team-crew") },
+    { key: "access", icon: KeyRound, title: "Access grants", module: "team", visible: canManageAccess, onPress: go("/team") },
+  ];
+
   return (
-    <Page eyebrow="CONTROL SURFACES" title="Operations" subtitle="Native tools available to your current role and on-duty access grants.">
-      <View style={styles.list}>
-        <FeatureLink
-          icon={CalendarClock}
-          title="Schedule"
-          module="schedule"
-          description="Your assignments and call times. Schedule roles also see the full crew plan."
-          onPress={() => router.push("/schedule")}
-        />
-        {canViewShow ? (
-          <FeatureLink
-            icon={RadioTower}
-            title="Live Show"
-            module="show"
-            description="Follow the authoritative timer, current and next cues, active crew, chat, and rundown from one workspace."
-            badge="LIVE"
-            onPress={() => router.push("/live-show")}
-          />
-        ) : null}
-        {canTimecode ? (
-          <FeatureLink
-            icon={Clock4}
-            title="Timecode"
-            module="timecode"
-            description="Monitor and operate the shared SMPTE relay, source, format, and automation events."
-            badge="LIVE"
-            onPress={() => router.push("/timecode")}
-          />
-        ) : null}
-        {canChat ? (
-          <FeatureLink
-            icon={MessageSquareText}
-            title="Production chat"
-            module="chat"
-            description="The same live crew room used by web and desktop operators."
-            badge="LIVE"
-            onPress={() => router.push("/chat")}
-          />
-        ) : null}
-        {canCueSheets ? (
-          <FeatureLink
-            icon={ClipboardList}
-            title="Cue sheets"
-            module="production"
-            description="Edit department columns and live instructions against the authoritative rundown."
-            onPress={() => router.push("/cue-sheets")}
-          />
-        ) : null}
-        {canChecklist ? (
-          <FeatureLink
-            icon={ListChecks}
-            title="Pre-show checklist"
-            module="production"
-            description="Prepare each department, generate checks from the rundown, and track completion live."
-            onPress={() => router.push("/checklist")}
-          />
-        ) : null}
-        {canCheckIn ? (
-          <FeatureLink
-            icon={UserCheck}
-            title="Crew check-in"
-            module="board"
-            description="Find crew by name or roster."
-            onPress={() => router.push("/checkin")}
-          />
-        ) : null}
-        {canShowBoard ? (
-          <FeatureLink
-            icon={MonitorPlay}
-            title="Crew status"
-            module="board"
-            description="Live crew status, venue clock, and the public check-in QR for phones and tablets."
-            badge="LIVE"
-            onPress={() => router.push("/show-board")}
-          />
-        ) : null}
-        {canManageMembers ? (
-          <FeatureLink
-            icon={UserCog}
-            title="Workspace members"
-            module="team"
-            description="Invite sign-in users, assign roles, cancel invitations, or revoke workspace membership."
-            onPress={() => router.push("/team-members")}
-          />
-        ) : null}
-        {canManageMembers ? (
-          <FeatureLink
-            icon={UserRound}
-            title="Crew roster"
-            module="team"
-            description="Create and maintain production identities, badges, roles, emails, and photos."
-            onPress={() => router.push("/team-crew")}
-          />
-        ) : null}
-        {canManageAccess ? (
-          <FeatureLink
-            icon={UsersRound}
-            title="Access grants"
-            module="team"
-            description="Grant or revoke weekly and ongoing operational capabilities."
-            onPress={() => router.push("/team")}
-          />
-        ) : null}
-        {canIncidents ? (
-          <FeatureLink
-            icon={AlertTriangle}
-            title="Incidents"
-            module="production"
-            description="Report incidents and follow ownership through resolution."
-            onPress={() => router.push("/incidents")}
-          />
-        ) : null}
-        {canAssets ? (
-          <FeatureLink
-            icon={Package}
-            title="Assets"
-            module="production"
-            description="Search, add, edit, and retire production equipment and metadata."
-            onPress={() => router.push("/asset-inventory")}
-          />
-        ) : null}
-        {canStream ? (
-          <FeatureLink
-            icon={Radio}
-            title="Stream health"
-            module="streaming"
-            description="View live input and distribution."
-            badge="LIVE"
-            onPress={() => router.push("/stream")}
-          />
-        ) : null}
-        {canMultiPlatform ? (
-          <FeatureLink
-            icon={Share2}
-            title="Multi-platform"
-            module="streaming"
-            description="Manage write-only RTMP credentials and connect or disconnect distribution outputs."
-            onPress={() => router.push("/multi-platform")}
-          />
-        ) : null}
-        {canLowerThirds ? (
-          <FeatureLink
-            icon={Captions}
-            title="Lower thirds"
-            module="lower_thirds"
-            description="Create, edit, take, stack, and clear cloud graphics on air."
-            badge="LIVE"
-            onPress={() => router.push("/lower-thirds")}
-          />
-        ) : null}
-        {canProdManager ? (
-          <FeatureLink
-            icon={ClipboardList}
-            title="Prod Manager"
-            module="dashboards"
-            description="Crew, rundown, checklist, and planning readiness in one operational dashboard."
-            onPress={() => router.push("/prod-manager")}
-          />
-        ) : null}
-        {canReports ? (
-          <FeatureLink
-            icon={FileChart}
-            title="Reports & notes"
-            module="dashboards"
-            description="Review show outcomes, read team handoffs, add manager notes, and export reports."
-            onPress={() => router.push("/reports")}
-          />
-        ) : null}
-        {canTechManager ? (
-          <FeatureLink
-            icon={Wrench}
-            title="Tech Manager"
-            module="dashboards"
-            description="Incident, equipment, stream, device, and systems readiness with live drill-downs."
-            onPress={() => router.push("/tech-manager")}
-          />
-        ) : null}
-        {canTechManager ? (
-          <FeatureLink
-            icon={AudioLines}
-            title="Audio"
-            module="dashboards"
-            description="Build and operate the show input list, patch, gain, phantom power, and mute plan."
-            onPress={() => router.push("/audio")}
-          />
-        ) : null}
-        {canDevices ? (
-          <FeatureLink
-            icon={Cable}
-            title="Devices"
-            module="dashboards"
-            description="Venue and Bridge-connected production equipment."
-            onPress={() => router.push("/devices")}
-          />
-        ) : null}
+    <Page eyebrow={organization?.name?.toUpperCase()} title="More">
+      <View style={styles.stack}>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={`${name}. Profile and workspace`}
+          onPress={go("/(app)/profile")}
+          style={({ pressed }) => [styles.profile, pressed && styles.pressed]}
+        >
+          <View style={styles.avatar}><Text style={styles.initials}>{initials(name)}</Text></View>
+          <View style={styles.profileCopy}>
+            <Text numberOfLines={1} style={styles.profileName}>{name}</Text>
+            <Text numberOfLines={1} style={styles.profileMeta}>{[role ? roleLabel(role) : null, organization?.name].filter(Boolean).join(" · ")}</Text>
+          </View>
+          <ChevronRight color={colors.textMuted} size={20} />
+        </Pressable>
+        <MoreGroup label="SHOW" tiles={show} />
+        <MoreGroup label="PRODUCTION" tiles={production} />
+        <MoreGroup label="TECH" tiles={tech} />
+        <MoreGroup label="TEAM" tiles={team} />
+        <Pressable
+          accessibilityRole="button"
+          onPress={go("/settings")}
+          style={({ pressed }) => [styles.settings, pressed && styles.pressed]}
+        >
+          <Settings color={colors.textMuted} size={20} strokeWidth={1.8} />
+          <Text style={styles.settingsLabel}>Settings</Text>
+        </Pressable>
       </View>
     </Page>
   );
 }
 
+function initials(name: string) {
+  return name.split(/[\s@]+/).filter(Boolean).map((part) => part[0]).join("").slice(0, 2).toUpperCase() || "SP";
+}
+
+function roleLabel(role: string) {
+  return role.replace(/[_-]+/g, " ").replace(/\b\w/g, (letter) => letter.toUpperCase());
+}
+
 const useStyles = createThemedStyles((colors) => StyleSheet.create({
-  list: { gap: 11 },
+  stack: { gap: 24 },
+  profile: { minHeight: 64, flexDirection: "row", alignItems: "center", gap: 12, borderRadius: radii.medium, borderWidth: 1, borderColor: colors.borderSoft, backgroundColor: colors.stageRaised, paddingHorizontal: 12, paddingVertical: 10 },
+  pressed: { backgroundColor: colors.panel },
+  avatar: { width: 36, height: 36, borderRadius: radii.pill, alignItems: "center", justifyContent: "center", borderWidth: 1, borderColor: colors.border, backgroundColor: colors.panel },
+  initials: { color: colors.textMuted, fontFamily, fontSize: 13, fontWeight: "700" },
+  profileCopy: { flex: 1, minWidth: 0, gap: 2 },
+  profileName: { color: colors.text, fontFamily, fontSize: 15, fontWeight: "600" },
+  profileMeta: { color: colors.textMuted, fontFamily, fontSize: 13 },
+  settings: { minHeight: 48, flexDirection: "row", alignItems: "center", gap: 12, borderRadius: radii.small, paddingHorizontal: 14 },
+  settingsLabel: { color: colors.textMuted, fontFamily, fontSize: 15, fontWeight: "500" },
 }));

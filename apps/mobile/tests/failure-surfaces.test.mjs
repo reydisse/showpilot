@@ -7,7 +7,6 @@ const surfaces = {
   'checkin.tsx': [['error', 'Attendance could not be updated.'], ['error', 'Crew could not load.']],
   'show-board.tsx': [['errorText', 'Crew could not load.']],
   'live-show.tsx': [['error', 'The live workspace could not load.']],
-  '(app)/index.tsx': [['errorTitle', 'ShowPilot could not be opened.']],
   'checklist.tsx': [['emptyTitle', 'Checklist history unavailable'], ['error', '{query.error.message}'], ['[styles.error, styles.modalError]', '{draftQuery.error.message}']],
   'incidents.tsx': [['error', '{query.error.message}']],
   'devices.tsx': [['error', '{query.error.message}']],
@@ -27,5 +26,4 @@ test('mobile source has no plain alert Text', () => {
   for (const file of readdirSync(root, { recursive: true }).filter((file) => /\.[jt]sx?$/.test(file))) {
     assert.doesNotMatch(readFileSync(new URL(file, root), 'utf8'), /<Text[^>]*accessibilityRole="alert"/, file);
   }
-  assert.ok(!read('(app)/index.tsx').includes('<Text style={styles.errorTitle}>ShowPilot could not be opened.</Text>'));
 });

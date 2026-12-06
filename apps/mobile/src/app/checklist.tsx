@@ -251,7 +251,7 @@ export default function ChecklistScreen() {
 
   if (!selectedShowId) {
     return (
-      <Page backTo="/(app)/operations" backLabel="Back to operations" eyebrow="PRE-SHOW" title="Checklist">
+      <Page backTo="/(app)/operations" backLabel="Back to More" eyebrow="PRE-SHOW" title="Checklist">
         <View style={styles.emptyPanel}>
           <ListChecks color={colors.textFaint} size={30} />
           {showsQuery.error ? <FailureText accessibilityRole="alert" style={styles.emptyTitle}>Checklist history unavailable</FailureText> : <Text style={styles.emptyTitle}>No shows yet</Text>}
@@ -286,7 +286,7 @@ export default function ChecklistScreen() {
   return (
     <Page
       backTo="/(app)/operations"
-      backLabel="Back to operations"
+      backLabel="Back to More"
       eyebrow="PRE-SHOW"
       title="Checklist"
       scroll={false}

@@ -252,7 +252,7 @@ function ScheduleWorkspace({ orgId, userId }: { orgId: string; userId: string })
   );
 
   return (
-    <Page backTo="/(app)/operations" backLabel="Back to operations" action={narrowHeader ? undefined : pageAction} eyebrow="CREW PLAN" title="Schedule" scroll={false}>
+    <Page action={narrowHeader ? undefined : pageAction} eyebrow="CREW PLAN" title="Schedule" scroll={false}>
       {narrowHeader ? pageAction : null}
       <FlatList ref={list}
         contentContainerStyle={styles.list}

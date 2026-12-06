@@ -13,6 +13,8 @@ export interface AppColors {
   stageRaised: string;
   panel: string;
   panelStrong: string;
+  /** Active navigation fill: neutral, so yellow stays the one primary action per screen. */
+  surfaceActive: string;
   border: string;
   borderSoft: string;
   text: string;
@@ -21,6 +23,9 @@ export interface AppColors {
   amber: string;
   amberPressed: string;
   amberText: string;
+  /** Live rundown row and the Now label, matching the web rundown. */
+  fire: string;
+  fireText: string;
   amberSoft: string;
   amberBorder: string;
   amberStrongBorder: string;
@@ -38,28 +43,32 @@ export interface AppColors {
 }
 
 const darkColors: AppColors = {
-  stage: "#0A0B0D",
-  stageRaised: "#101216",
-  panel: "#15171C",
-  panelStrong: "#1B1E24",
-  border: "#2A2E36",
-  borderSoft: "#20232A",
-  text: "#F2F3F5",
-  textMuted: "#9CA1AB",
-  textFaint: "#6D737E",
-  amber: "#FFC107",
-  amberPressed: "#E6A900",
-  amberText: "#FFC107",
-  amberSoft: "rgba(255, 193, 7, 0.12)",
-  amberBorder: "rgba(255, 193, 7, 0.30)",
-  amberStrongBorder: "rgba(255, 193, 7, 0.55)",
-  green: "#3DD68C",
-  greenSoft: "rgba(61, 214, 140, 0.10)",
-  greenBorder: "rgba(61, 214, 140, 0.38)",
-  red: "#FF6369",
-  redSoft: "rgba(255, 99, 105, 0.09)",
-  redBorder: "rgba(255, 99, 105, 0.35)",
-  redStrongBorder: "rgba(255, 99, 105, 0.52)",
+  // Values from the Doop mobile redesign (canvas aneicgaHqk, Shell handoff spec).
+  stage: "#0B0B0C",
+  stageRaised: "#131315",
+  panel: "#1A1A1D",
+  panelStrong: "#202024",
+  surfaceActive: "#26262B",
+  border: "#2C2C31",
+  borderSoft: "#222226",
+  text: "#F4F4F5",
+  textMuted: "#A8A8B3",
+  textFaint: "#85858F",
+  amber: "#FFC21A",
+  amberPressed: "#E6AC00",
+  amberText: "#FFC21A",
+  fire: "#FFC107",
+  fireText: "#FFCA28",
+  amberSoft: "rgba(255, 194, 26, 0.12)",
+  amberBorder: "rgba(255, 194, 26, 0.30)",
+  amberStrongBorder: "rgba(255, 194, 26, 0.55)",
+  green: "#3ECF8E",
+  greenSoft: "rgba(62, 207, 142, 0.10)",
+  greenBorder: "rgba(62, 207, 142, 0.38)",
+  red: "#F87171",
+  redSoft: "rgba(248, 113, 113, 0.09)",
+  redBorder: "rgba(248, 113, 113, 0.35)",
+  redStrongBorder: "rgba(248, 113, 113, 0.52)",
   blue: "#5B9CFF",
   black: "#090909",
   white: "#FFFFFF",
@@ -71,6 +80,7 @@ const lightColors: AppColors = {
   stageRaised: "#FAF7F0",
   panel: "#EEE7DC",
   panelStrong: "#E5DCCD",
+  surfaceActive: "#DCD2C3",
   border: "#C9BDAE",
   borderSoft: "#DED4C7",
   text: "#29241E",
@@ -79,6 +89,8 @@ const lightColors: AppColors = {
   amber: "#FFB300",
   amberPressed: "#D99500",
   amberText: "#945100",
+  fire: "#FFB300",
+  fireText: "#945100",
   amberSoft: "rgba(184, 106, 0, 0.10)",
   amberBorder: "rgba(166, 91, 0, 0.28)",
   amberStrongBorder: "rgba(166, 91, 0, 0.48)",

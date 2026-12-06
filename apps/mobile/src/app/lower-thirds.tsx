@@ -40,7 +40,7 @@ function GraphicsWorkspace(scope: { orgId: string; userId: string }) {
     : review?.operation.kind === "show" ? "Take this graphic live?" : review?.operation.kind === "clear" ? "Clear program graphics?"
     : review?.operation.kind === "delete" ? "Delete this graphic?" : "Change this live graphic?";
   const changed = review !== null && review !== "discard" && !control.matches(review);
-  return <Page backTo="/(app)/operations" backLabel="Back to operations" eyebrow="ON-AIR GRAPHICS" title="Lower Thirds" refreshing={state.isFetching} onRefresh={() => void state.refetch()}>
+  return <Page backTo="/(app)/operations" backLabel="Back to More" eyebrow="ON-AIR GRAPHICS" title="Lower Thirds" refreshing={state.isFetching} onRefresh={() => void state.refetch()}>
     {state.isPending ? <OperationsEmpty></OperationsEmpty> : null}
     {state.isError ? <><OperationsError message={data ? "Graphics could not be updated." : "Graphics could not load. Retry to check the library and live output."} /><AppButton label="Retry graphics" variant="secondary" loading={state.isFetching} onPress={() => void state.refetch()} /></> : null}
     {error ? <OperationsError message={error} /> : null}

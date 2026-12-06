@@ -112,7 +112,7 @@ function TimecodeShow({ orgId, actorId, show, onChangeShow }: { orgId: string; a
   const canEdit = canSaveEdit && !cueEdit.locked;
 
   return (
-    <Page backTo="/(app)/operations" backLabel="Back to operations" eyebrow="SMPTE RELAY" title="Timecode" onRefresh={relay.refresh} fixedHeader={<TimecodeTransport
+    <Page backTo="/(app)/operations" backLabel="Back to More" eyebrow="SMPTE RELAY" title="Timecode" onRefresh={relay.refresh} fixedHeader={<TimecodeTransport
       state={data?.state} connected={relay.status === "connected"}
       canStart={Boolean(canEdit && !relay.isMaster && data && !data.state.running)} canStop={relay.status === "connected" && relay.control === "yours"}
       starting={relay.starting} stopping={relay.stopping} stoppingAutomation={gate.stopping}

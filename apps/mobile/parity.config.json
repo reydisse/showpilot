@@ -26,7 +26,7 @@
       "webPath": "schedule",
       "status": "complete",
       "nativeRoutes": [
-        "src/app/schedule.tsx"
+        "src/app/(app)/schedule.tsx"
       ],
       "apiContracts": [
         "/api/mobile/v1/rundowns",

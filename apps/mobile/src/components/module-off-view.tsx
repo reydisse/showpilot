@@ -31,7 +31,7 @@ export function ModuleOffView({ module }: { module: ModuleId }) {
           : "Ask an admin to turn it on."}
       </Text>
       <AppButton
-        label="Back to operations"
+        label="Back to More"
         variant="secondary"
         onPress={() => router.replace("/(app)/operations")}
       />

@@ -96,7 +96,7 @@ function CrewWorkspace({
   return (
     <Page
       backTo="/(app)/operations"
-      backLabel="Back to operations"
+      backLabel="Back to More"
       eyebrow="TEAM CONTROL"
       title="Crew roster"
       scroll={false}

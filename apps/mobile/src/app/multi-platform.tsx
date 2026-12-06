@@ -30,7 +30,7 @@ function DestinationWorkspace(scope: { orgId: string; userId: string }) {
   const changed = review !== null && review !== "discard" && !control.matches(review);
   const retryable = attempt?.kind === "failed" || (attempt?.kind === "confirmed" && attempt.result.outcome === "unconfirmed");
   const recoveryReady = attempt?.kind === "failed" || (attempt?.kind === "confirmed" && attempt.refresh === "done");
-  return <Page backTo="/(app)/operations" backLabel="Back to operations" eyebrow="STREAM DESTINATIONS" title="Multi-Platform" onRefresh={() => void state.refetch()}>
+  return <Page backTo="/(app)/operations" backLabel="Back to More" eyebrow="STREAM DESTINATIONS" title="Multi-Platform" onRefresh={() => void state.refetch()}>
     <Text style={styles.text}>Select destinations for the next Go Live from the web streaming controls. Selecting one does not start a broadcast. Disconnecting a destination stops forwarding to it; your encoder keeps running.</Text>
     {state.isPending ? <OperationsEmpty></OperationsEmpty> : null}
     {state.isError ? <><OperationsError message={data ? "Destinations could not be updated." : "Destinations could not load. Retry to check their configuration and provider status."} /><AppButton label="Retry destinations" variant="secondary" loading={state.isFetching} onPress={() => void state.refetch()} /></> : null}

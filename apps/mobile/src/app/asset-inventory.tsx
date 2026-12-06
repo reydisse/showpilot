@@ -146,7 +146,7 @@ export default function AssetInventoryScreen() {
   return (
     <Page
       backTo="/(app)/operations"
-      backLabel="Back to operations"
+      backLabel="Back to More"
       eyebrow="PRODUCTION LIBRARY"
       title="Assets"
       refreshing={query.isRefetching}

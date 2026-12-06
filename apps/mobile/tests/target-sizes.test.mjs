@@ -24,7 +24,7 @@ test('incidents customReactionButton has a 44px target', () => {
 });
 
 test('schedule dateArrow has a 44px target', () => {
-  const source = readFileSync(new URL('../src/app/schedule.tsx', import.meta.url), 'utf8');
+  const source = readFileSync(new URL('../src/app/(app)/schedule.tsx', import.meta.url), 'utf8');
   const style = source.match(/^  dateArrow: \{([^}]+)\}/m);
   assert.ok(style, 'dateArrow style exists');
   assert.ok(Number(style[1].match(/\bwidth: (\d+)/)?.[1]) >= 44, 'width >= 44');
@@ -32,21 +32,21 @@ test('schedule dateArrow has a 44px target', () => {
 });
 
 test('schedule dateGo has a 44px target', () => {
-  const source = readFileSync(new URL('../src/app/schedule.tsx', import.meta.url), 'utf8');
+  const source = readFileSync(new URL('../src/app/(app)/schedule.tsx', import.meta.url), 'utf8');
   const style = source.match(/^  dateGo: \{([^}]+)\}/m);
   assert.ok(style, 'dateGo style exists');
   assert.ok(Number(style[1].match(/\bminHeight: (\d+)/)?.[1]) >= 44, 'minHeight >= 44');
 });
 
 test('schedule rangeButton has a 44px target', () => {
-  const source = readFileSync(new URL('../src/app/schedule.tsx', import.meta.url), 'utf8');
+  const source = readFileSync(new URL('../src/app/(app)/schedule.tsx', import.meta.url), 'utf8');
   const style = source.match(/^  rangeButton: \{([^}]+)\}/m);
   assert.ok(style, 'rangeButton style exists');
   assert.ok(Number(style[1].match(/\bminHeight: (\d+)/)?.[1]) >= 44, 'minHeight >= 44');
 });
 
 test('schedule emptyButton has a 44px target', () => {
-  const source = readFileSync(new URL('../src/app/schedule.tsx', import.meta.url), 'utf8');
+  const source = readFileSync(new URL('../src/app/(app)/schedule.tsx', import.meta.url), 'utf8');
   const style = source.match(/^  emptyButton: \{([^}]+)\}/m);
   assert.ok(style, 'emptyButton style exists');
   assert.ok(Number(style[1].match(/\bminHeight: (\d+)/)?.[1]) >= 44, 'minHeight >= 44');

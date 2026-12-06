@@ -74,7 +74,7 @@ export default function AudioScreen() {
     || `${show.name} ${show.serviceDate} ${show.scheduledStartTime ?? ""}`.toLowerCase().includes(normalizedShowSearch));
   const selectedShow = query.data?.show;
   return (
-    <Page backTo="/(app)/operations" backLabel="Back to operations" eyebrow="PATCH AND INPUTS" title="Audio" refreshing={query.isRefetching} onRefresh={() => void query.refetch()} action={query.data?.show ? <View style={styles.headerAction}><AppButton label="Add" onPress={() => { setEditing("new"); setDraft({ ...emptyDraft, channel: String((query.data?.assignments.at(-1)?.channel ?? 0) + 1) }); }} /></View> : undefined}>
+    <Page backTo="/(app)/operations" backLabel="Back to More" eyebrow="PATCH AND INPUTS" title="Audio" refreshing={query.isRefetching} onRefresh={() => void query.refetch()} action={query.data?.show ? <View style={styles.headerAction}><AppButton label="Add" onPress={() => { setEditing("new"); setDraft({ ...emptyDraft, channel: String((query.data?.assignments.at(-1)?.channel ?? 0) + 1) }); }} /></View> : undefined}>
       {query.error ? <OperationsError message={query.error.message} /> : null}{error ? <OperationsError message={error} /> : null}
       <OperationsPanel title={selectedShow?.name || selectedShow?.serviceDate || "No show"} detail={selectedShow ? `${selectedShow.serviceDate} · ${formatServiceTime(selectedShow.scheduledStartTime ?? null, bootstrap?.timeZone ?? "UTC")} · ${query.data?.assignments.length ?? 0} patched inputs · ${query.data?.mixers.length ?? 0} mixer devices` : "Choose a show to begin patching inputs."}>
         <AppButton label="Change show" variant="secondary" onPress={() => setShowPickerOpen(true)} />

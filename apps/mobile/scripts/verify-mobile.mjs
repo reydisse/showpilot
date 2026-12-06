@@ -28,7 +28,7 @@ const maximumNativeBundleBytes = 6_500_000;
 const featureContract = [
   ["src/app/(app)/shows.tsx", "/api/mobile/v1/bootstrap"],
   ["src/app/(app)/shows.tsx", "/api/mobile/v1/rundowns"],
-  ["src/app/schedule.tsx", "/api/mobile/v1/schedule"],
+  ["src/app/(app)/schedule.tsx", "/api/mobile/v1/schedule"],
   ["src/app/incidents.tsx", "/api/mobile/v1/incidents"],
   ["src/app/incidents-history.tsx", "/api/mobile/v1/incidents/history"],
   ["src/app/checklist.tsx", "/api/mobile/v1/checklist"],
@@ -54,7 +54,7 @@ const featureContract = [
 ];
 const sourceContract = [
   ["src/app/(app)/shows.tsx", "ShowCreationSheet"],
-  ["src/app/schedule.tsx", "ShowCreationSheet"],
+  ["src/app/(app)/schedule.tsx", "ShowCreationSheet"],
   ["src/app/show/[showId].tsx", "ShowCreationSheet"],
   ["src/components/show-creation-sheet.tsx", "commandMobileShowCreation"],
   ["src/app/incidents.tsx", "getServiceDateForTimeZone"],
@@ -73,7 +73,7 @@ const sourceContract = [
   ["src/app/(app)/shows.tsx", "<FlatList"],
   ["src/app/show/[showId].tsx", "function TimerPanel"],
   ["src/app/show/[showId].tsx", "<FlatList"],
-  ["src/app/schedule.tsx", "<FlatList"],
+  ["src/app/(app)/schedule.tsx", "<FlatList"],
   ["src/app/incidents.tsx", "<FlatList"],
   ["src/app/checklist.tsx", "getMobileChecklistDraft"],
   ["src/app/checklist.tsx", "toggleMobileChecklistEntry"],
@@ -159,14 +159,14 @@ const sourceContract = [
   ["src/app/(app)/chat.tsx", "setPreviewUri(absoluteChatFileUrl(file.url))"],
   ["src/app/(app)/chat.tsx", "source={{ uri: previewUri, headers: attachmentHeaders }}"],
   ["src/app/(app)/chat.tsx", "maximumZoomScale={4}"],
-  ["src/app/(app)/_layout.tsx", 'name="chat" options={{ title: "Chats"'],
+  ["src/app/(app)/_layout.tsx", 'name="chat" options={{ title: "Chat"'],
   ["src/app/_layout.tsx", 'name="settings" options={{ headerShown: false }}'],
   ["src/components/page.tsx", "backTo?: Href"],
   ["src/components/page.tsx", "router.canGoBack() ? router.back() : router.replace(backTo)"],
   ["src/lib/auth-client.ts", 'context.headers.set("expo-origin", "showpilot://")'],
   ["src/lib/env.ts", '__DEV__ || configuredUrl.startsWith("https://")'],
-  ["src/app/schedule.tsx", "useLocalSearchParams"],
-  ["src/app/schedule.tsx", "requestedAssignmentId"],
+  ["src/app/(app)/schedule.tsx", "useLocalSearchParams"],
+  ["src/app/(app)/schedule.tsx", "requestedAssignmentId"],
   ["src/lib/notification-route.ts", "assignmentId"],
 ];
 const forbiddenSourceContract = [
@@ -378,7 +378,7 @@ const signedInRoutes = rootLayout.match(
 if (!signedOutRoutes?.includes('name="(auth)"')) {
   throw new Error("Native authentication screens must remain inside the signed-out route guard.");
 }
-for (const route of ["organizations", "(app)", "settings", "show/[showId]", "live-show", "timecode", "schedule", "incidents", "incidents-history", "checklist", "cue-sheets", "checkin", "show-board", "team", "devices", "device/[deviceId]", "asset-inventory", "stream", "multi-platform", "lower-thirds", "prod-manager", "reports", "tech-manager", "audio"]) {
+for (const route of ["organizations", "(app)", "settings", "show/[showId]", "live-show", "timecode", "incidents", "incidents-history", "checklist", "cue-sheets", "checkin", "show-board", "team", "devices", "device/[deviceId]", "asset-inventory", "stream", "multi-platform", "lower-thirds", "prod-manager", "reports", "tech-manager", "audio"]) {
   const marker = `name="${route}"`;
   if (!signedInRoutes?.includes(marker) || rootLayout.split(marker).length !== 2) {
     throw new Error(`Native protected route must appear exactly once inside the signed-in guard: ${route}`);

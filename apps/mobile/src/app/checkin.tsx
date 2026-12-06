@@ -221,7 +221,7 @@ export default function CheckInScreen() {
   );
 
   return (
-    <Page backTo="/(app)/operations" backLabel="Back to operations" eyebrow="CREW STATUS" title="Check-in" scroll={false}>
+    <Page backTo="/(app)/operations" backLabel="Back to More" eyebrow="CREW STATUS" title="Check-in" scroll={false}>
       <FlatList
         automaticallyAdjustKeyboardInsets
         contentContainerStyle={styles.list}
