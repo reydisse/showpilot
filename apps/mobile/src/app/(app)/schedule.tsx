@@ -21,25 +21,21 @@ import type { CopyTeamSelection } from "@/lib/copy-recovery";
 import { useMobileReminders, reminderSlot } from "@/hooks/use-mobile-reminders";
 import { ScheduleReminderProgress } from "@/components/schedule-reminder-progress";
 import type { ReminderTarget } from "@/lib/reminder-recovery";
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import Bell from "lucide-react-native/icons/bell";
 import Boxes from "lucide-react-native/icons/boxes";
-import CalendarPlus from "lucide-react-native/icons/calendar-plus";
+import CalendarClock from "lucide-react-native/icons/calendar-clock";
+import CalendarDays from "lucide-react-native/icons/calendar-days";
+import CircleCheck from "lucide-react-native/icons/circle-check";
+import Ellipsis from "lucide-react-native/icons/ellipsis";
 import ChevronLeft from "lucide-react-native/icons/chevron-left";
 import ChevronRight from "lucide-react-native/icons/chevron-right";
 import Clock3 from "lucide-react-native/icons/clock-3";
-import Copy from "lucide-react-native/icons/copy";
-import ExternalLink from "lucide-react-native/icons/external-link";
 import MapPin from "lucide-react-native/icons/map-pin";
-import Pencil from "lucide-react-native/icons/pencil";
 import Plus from "lucide-react-native/icons/plus";
 import Settings2 from "lucide-react-native/icons/settings-2";
-import Trash2 from "lucide-react-native/icons/trash-2";
-import UserPlus from "lucide-react-native/icons/user-plus";
-import Users from "lucide-react-native/icons/users";
 import { Redirect, router, useLocalSearchParams } from "expo-router";
-import { ActivityIndicator, Alert, FlatList, useWindowDimensions, Linking, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
+import { Alert, FlatList, useWindowDimensions, Linking, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import {
   ScheduleAssignmentSheet,
   ScheduleInventorySheet,
@@ -87,6 +83,7 @@ export default function ScheduleScreen() {
   return <ScheduleWorkspace key={`${session.user.id}:${organization.id}`} orgId={organization.id} userId={session.user.id} />;
 }
 function ScheduleWorkspace({ orgId, userId }: { orgId: string; userId: string }) {
+  const { data: session } = authClient.useSession();
   const { colors } = useAppTheme();
   const styles = useStyles();
   const params = useLocalSearchParams<{ date?: string; assignment?: string }>();
@@ -232,6 +229,11 @@ function ScheduleWorkspace({ orgId, userId }: { orgId: string; userId: string })
 
   const canManage = Boolean(schedule?.canManage);
   const canManageAssignments = canManage && schedule?.provider.type === "native";
+  const myEmail = session?.user.email?.toLowerCase() ?? null;
+  const timeZone = schedule?.timeZone ?? "UTC";
+  const split = width >= SPLIT_MIN_WIDTH;
+  const [selectedServiceId, setSelectedServiceId] = useState<string | null>(null);
+  const selectedService = services.find((service) => service.id === selectedServiceId) ?? services[0] ?? null;
   function browse(date: string | undefined) {
     setSelectedDate(date);
     setDateInput(date ?? "");
@@ -251,132 +253,140 @@ function ScheduleWorkspace({ orgId, userId }: { orgId: string; userId: string })
     </View>
   );
 
+  /** Every manager action for a show, behind one menu instead of a row of buttons. */
+  function serviceMenu(service: Service, index: number) {
+    const assignments = (schedule?.assignments ?? []).filter((assignment) => assignment.showId === service.id);
+    const previousWithTeam = [...services.slice(0, index)].reverse().find((candidate) => candidate.crewTotal > 0);
+    const reminderTarget = { kind: "show", id: service.id } as const;
+    const buttons: { text: string; style?: "cancel" | "destructive"; onPress?: () => void }[] = [
+      { text: "Edit show", onPress: () => openShowManagement(service, "edit") },
+    ];
+    if (canManageAssignments) {
+      buttons.push({ text: "Add a position", onPress: () => openAssignment(service, null) });
+      buttons.push({ text: "Build a team", onPress: () => openTeam(service) });
+      if (assignments.length === 0 && previousWithTeam && !copies.work[service.id]) buttons.push({ text: "Copy the last team", onPress: () => copyTeam(service, previousWithTeam) });
+      if (canSendReminder(reminderTarget) && !reminders.work[reminderSlot(reminderTarget)]) buttons.push({ text: "Remind everyone awaiting", onPress: () => startReminder(reminderTarget, `Reminders for ${service.name || "this show"}`) });
+    }
+    buttons.push({ text: "Delete show", style: "destructive", onPress: () => openShowManagement(service, "delete") });
+    buttons.push({ text: "Cancel", style: "cancel" });
+    Alert.alert(service.name || "Untitled show", undefined, buttons);
+  }
+
+  function assignmentMenu(service: Service, assignment: Assignment) {
+    const target = { kind: "assignment", id: assignment.id } as const;
+    const buttons: { text: string; style?: "cancel" | "destructive"; onPress?: () => void }[] = [
+      { text: "Edit position", onPress: () => openAssignment(service, assignment) },
+    ];
+    if (canSendReminder(target) && !reminders.work[reminderSlot(target)]) buttons.push({ text: "Resend invitation", onPress: () => startReminder(target, `${assignment.role} · ${assignment.crewName ?? "Crew"}`) });
+    buttons.push({ text: "Remove position", style: "destructive", onPress: () => openAssignment(service, assignment, true) });
+    buttons.push({ text: "Cancel", style: "cancel" });
+    const who = assignment.crewName ? `${assignment.crewName} · ${assignment.role}` : assignment.role;
+    Alert.alert(who, assignment.crewEmail ?? undefined, buttons);
+  }
+
+  const renderSection = (service: Service, index: number) => (
+    <ServiceSection
+      key={service.id}
+      service={service}
+      assignments={(schedule?.assignments ?? []).filter((assignment) => assignment.showId === service.id)}
+      timeZone={timeZone}
+      myEmail={myEmail}
+      focused={focusedShowId === service.id}
+      focusedAssignmentId={requestedAssignmentId}
+      canManage={canManage}
+      canManageAssignments={canManageAssignments}
+      pending={(assignment) => pollingInterval === false || responses.blocked(assignment.id) || !assignment.revision}
+      onRespond={respond}
+      onMenu={() => serviceMenu(service, index)}
+      onAssignmentMenu={(assignment) => assignmentMenu(service, assignment)}
+    />
+  );
+
+  const header = (
+    <View style={styles.listHeader}>
+      {schedule?.canViewFull ? (
+        <View style={styles.dateBrowser}><Pressable accessibilityLabel="Previous day" disabled={!selectedDate} onPress={() => selectedDate && browse(shiftServiceDate(selectedDate, -1))} style={styles.dateArrow}><ChevronLeft color={selectedDate ? colors.textMuted : colors.textFaint} size={18} /></Pressable><TextInput accessibilityLabel="Schedule date" autoCapitalize="none" keyboardType="numbers-and-punctuation" maxLength={10} onChangeText={setDateInput} placeholder="YYYY-MM-DD" placeholderTextColor={colors.textFaint} style={styles.dateInput} value={dateInput} /><Pressable accessibilityRole="button" onPress={() => isServiceDate(dateInput) ? browse(dateInput) : Alert.alert("Invalid date", "Enter the date as YYYY-MM-DD.")} style={styles.dateGo}><Text style={styles.dateGoText}>Go</Text></Pressable><Pressable accessibilityLabel="Next day" disabled={!selectedDate} onPress={() => selectedDate && browse(shiftServiceDate(selectedDate, 1))} style={styles.dateArrow}><ChevronRight color={selectedDate ? colors.textMuted : colors.textFaint} size={18} /></Pressable><Pressable accessibilityRole="button" onPress={() => browse(undefined)} style={styles.rangeButton}><Text style={styles.rangeButtonText}>Range</Text></Pressable></View>
+      ) : null}
+      {providerDraft ? <AppButton label="Resume source change" variant="secondary" onPress={() => setEditor({ kind: "provider" })} /> : null}
+      {schedule && schedule.provider.type !== "native" ? (
+        <>
+          <Pressable accessibilityRole="link" onPress={() => void Linking.openURL(schedule.provider.url).catch(() => Alert.alert("Could not open scheduling platform"))} style={styles.provider}><CalendarClock color={colors.text} size={18} /><View style={styles.providerCopy}><Text style={styles.providerTitle}>{schedule.provider.label || schedule.provider.type}</Text><Text numberOfLines={1} style={styles.providerUrl}>{schedule.provider.url}</Text></View><ChevronRight color={colors.textFaint} size={17} /></Pressable>
+          <Text style={styles.quiet}>The crew plan for this workspace is kept in the linked platform. Open it to respond.</Text>
+        </>
+      ) : null}
+      {copyConfirmation ? <View style={styles.copyConfirmation}>
+        <Text style={styles.copyTitle}>Copy team and send invitations?</Text>
+        <Text style={styles.copyMessage}>{copyConfirmation.label}</Text>
+        <Text style={styles.copyMessage}>{copyConfirmation.count} positions will be copied. New invitations will be sent for assigned positions.{copyConfirmation.again ? " Earlier invitations may already have arrived." : ""}</Text>
+        {!canCopyAgain(copyConfirmation.selection) ? <FailureText accessibilityRole="alert" style={styles.error}>The show selection changed or the destination is not empty and stopped. Cancel and review the schedule.</FailureText> : null}
+        <AppButton disabled={!canCopyAgain(copyConfirmation.selection)} label="Copy and invite" onPress={() => {
+          if (!canCopyAgain(copyConfirmation.selection)) return;
+          if (copyConfirmation.again) copies.another(copyConfirmation.selection.showId);
+          else copies.start(copyConfirmation.selection, copyConfirmation.label);
+          setCopyConfirmation(null);
+        }} />
+        <AppButton variant="secondary" label="Cancel team copy" onPress={() => setCopyConfirmation(null)} />
+      </View> : null}
+      {/* Each progress list renders an empty wrapper when idle, which would leave gaps. */}
+      {Object.keys(copies.work).length ? <ScheduleCopyProgress copies={copies} canCopyAgain={canCopyAgain} onCopyAgain={copyAgain} /> : null}
+      {Object.keys(reminders.work).length ? <ScheduleReminderProgress reminders={reminders} canSendNew={canSendReminder} /> : null}
+      {responses.drafts.length || Object.keys(responses.work).length ? <PersonalResponseProgress responses={responses} latest={id => { const row = schedule?.assignments.find(assignment => assignment.id === id); return row ? responseSelection(row) : null; }} /> : null}
+      {showManagementDrafts.map(draft => <AppButton key={draft.showId} variant="secondary" label={`Resume ${draft.mode === "delete" ? "show deletion" : "show edit"}: ${draft.base.name || "Untitled show"} (${draft.base.serviceDate})`} onPress={() => setEditor({ kind: "showManagement", initial: draft })} />)}
+      {showDrafts[0] ? <AppButton variant="secondary" label={`Resume show: ${showDrafts[0].name || "Untitled show"} (${showDrafts[0].serviceDate})`} onPress={() => openShowCreation()} /> : null}
+      {teamDrafts.map(draft => <AppButton key={draft.showId} variant="secondary" label={`Resume team: ${draft.department || "New team"} · ${draft.showName} (${draft.serviceDate})`} onPress={() => setEditor({ kind: "team", initial: draft })} />)}
+      {assignmentDrafts.map(draft => <AppButton key={draft.editorId} variant="secondary" label={`Resume ${draft.mode === "delete" ? "removal" : "assignment"}: ${draft.fields.role || "New position"} · ${draft.showName} (${draft.fields.serviceDate})`} onPress={() => setEditor({ kind: "assignment", initial: draft })} />) }
+      {query.isPending ? <ScheduleSkeleton /> : null}
+      {query.error ? (
+        <View style={styles.errorCard}><FailureText accessibilityRole="alert" style={styles.error}>{query.error.message}</FailureText><AppButton variant="secondary" label="Tap to retry" onPress={() => void query.refetch()} /></View>
+      ) : null}
+    </View>
+  );
+  const empty = schedule && !query.isPending ? (
+    <View style={styles.emptyState}>
+      <Text style={styles.empty}>{canManageAssignments ? "No shows are scheduled in this range." : "No crew assignments published."}</Text>
+      {canManage ? <AppButton label="Schedule the first show" onPress={() => openShowCreation()} /> : null}
+    </View>
+  ) : null;
+
   return (
-    <Page action={narrowHeader ? undefined : pageAction} eyebrow="CREW PLAN" title="Schedule" scroll={false}>
+    <Page action={narrowHeader ? undefined : pageAction} eyebrow="CREW PLAN" title="Schedule" scroll={false} maxWidth={split ? 2000 : undefined}>
       {narrowHeader ? pageAction : null}
-      <FlatList ref={list}
-        contentContainerStyle={styles.list}
-        data={services}
-        initialNumToRender={6}
-        keyboardDismissMode="on-drag"
-        keyboardShouldPersistTaps="handled"
-        keyExtractor={(service) => service.id}
-        ListHeaderComponent={
-          <View style={styles.listHeader}>
-            {schedule?.canViewFull ? (
-              <View style={styles.dateBrowser}><Pressable accessibilityLabel="Previous day" disabled={!selectedDate} onPress={() => selectedDate && browse(shiftServiceDate(selectedDate, -1))} style={styles.dateArrow}><ChevronLeft color={selectedDate ? colors.textMuted : colors.textFaint} size={18} /></Pressable><TextInput accessibilityLabel="Schedule date" autoCapitalize="none" keyboardType="numbers-and-punctuation" maxLength={10} onChangeText={setDateInput} placeholder="YYYY-MM-DD" placeholderTextColor={colors.textFaint} style={styles.dateInput} value={dateInput} /><Pressable accessibilityRole="button" onPress={() => isServiceDate(dateInput) ? browse(dateInput) : Alert.alert("Invalid date", "Enter the date as YYYY-MM-DD.")} style={styles.dateGo}><Text style={styles.dateGoText}>Go</Text></Pressable><Pressable accessibilityLabel="Next day" disabled={!selectedDate} onPress={() => selectedDate && browse(shiftServiceDate(selectedDate, 1))} style={styles.dateArrow}><ChevronRight color={selectedDate ? colors.textMuted : colors.textFaint} size={18} /></Pressable><Pressable accessibilityRole="button" onPress={() => browse(undefined)} style={styles.rangeButton}><Text style={styles.rangeButtonText}>Range</Text></Pressable></View>
-            ) : null}
-            {providerDraft ? <AppButton label="Resume source change" variant="secondary" onPress={() => setEditor({ kind: "provider" })} /> : null}
-            {schedule && schedule.provider.type !== "native" ? (
-              <Pressable accessibilityRole="link" onPress={() => void Linking.openURL(schedule.provider.url).catch(() => Alert.alert("Could not open scheduling platform"))} style={styles.provider}><ExternalLink color={colors.amberText} size={17} /><View style={styles.providerCopy}><Text style={styles.providerTitle}>{schedule.provider.label || schedule.provider.type}</Text><Text numberOfLines={1} style={styles.providerUrl}>{schedule.provider.url}</Text></View><ChevronRight color={colors.textFaint} size={17} /></Pressable>
-            ) : null}
-            {copyConfirmation ? <View style={styles.copyConfirmation}>
-              <Text style={styles.copyTitle}>Copy team and send invitations?</Text>
-              <Text style={styles.copyMessage}>{copyConfirmation.label}</Text>
-              <Text style={styles.copyMessage}>{copyConfirmation.count} positions will be copied. New invitations will be sent for assigned positions.{copyConfirmation.again ? " Earlier invitations may already have arrived." : ""}</Text>
-              {!canCopyAgain(copyConfirmation.selection) ? <FailureText accessibilityRole="alert" style={styles.error}>The show selection changed or the destination is not empty and stopped. Cancel and review the schedule.</FailureText> : null}
-              <AppButton disabled={!canCopyAgain(copyConfirmation.selection)} label="Copy and invite" onPress={() => {
-                if (!canCopyAgain(copyConfirmation.selection)) return;
-                if (copyConfirmation.again) copies.another(copyConfirmation.selection.showId);
-                else copies.start(copyConfirmation.selection, copyConfirmation.label);
-                setCopyConfirmation(null);
-              }} />
-              <AppButton variant="secondary" label="Cancel team copy" onPress={() => setCopyConfirmation(null)} />
-            </View> : null}
-            <ScheduleCopyProgress copies={copies} canCopyAgain={canCopyAgain} onCopyAgain={copyAgain} />
-            <ScheduleReminderProgress reminders={reminders} canSendNew={canSendReminder} />
-            <PersonalResponseProgress responses={responses} latest={id => { const row = schedule?.assignments.find(assignment => assignment.id === id); return row ? responseSelection(row) : null; }} />
-            {showManagementDrafts.map(draft => <AppButton key={draft.showId} variant="secondary" label={`Resume ${draft.mode === "delete" ? "show deletion" : "show edit"}: ${draft.base.name || "Untitled show"} (${draft.base.serviceDate})`} onPress={() => setEditor({ kind: "showManagement", initial: draft })} />)}
-            {showDrafts[0] ? <AppButton variant="secondary" label={`Resume show: ${showDrafts[0].name || "Untitled show"} (${showDrafts[0].serviceDate})`} onPress={() => openShowCreation()} /> : null}
-            {teamDrafts.map(draft => <AppButton key={draft.showId} variant="secondary" label={`Resume team: ${draft.department || "New team"} · ${draft.showName} (${draft.serviceDate})`} onPress={() => setEditor({ kind: "team", initial: draft })} />)}
-            {assignmentDrafts.map(draft => <AppButton key={draft.editorId} variant="secondary" label={`Resume ${draft.mode === "delete" ? "removal" : "assignment"}: ${draft.fields.role || "New position"} · ${draft.showName} (${draft.fields.serviceDate})`} onPress={() => setEditor({ kind: "assignment", initial: draft })} />) }
-            {schedule ? (
-              <View style={styles.stats}><Stat label="SHOWS" value={schedule.services.length} /><Stat label="POSITIONS" value={schedule.assignments.length} /><Stat label="CONFIRMED" value={schedule.assignments.filter((assignment) => assignment.status === "confirmed").length} /></View>
-            ) : null}
-            {query.isPending ? (
-              <ActivityIndicator color={colors.amber} size="large" />
-            ) : null}
-            {query.error ? (
-              <Text onPress={() => query.refetch()} style={styles.error}>{query.error.message} · Tap to retry</Text>
-            ) : null}
-          </View>
-        }
-        ListEmptyComponent={
-          schedule && !query.isPending ? (
-            <View style={styles.emptyState}>
-              <CalendarPlus color={colors.textFaint} size={30} />
-              <Text style={styles.empty}>No shows are scheduled in this range.</Text>
-              {canManage ? (
-                <Pressable onPress={() => openShowCreation()} style={styles.emptyButton}><Text style={styles.emptyButtonText}>Schedule the first show</Text></Pressable>
-              ) : null}
-            </View>
-          ) : null
-        }
-        maxToRenderPerBatch={6}
-        onRefresh={() => void query.refetch()}
-        refreshing={query.isRefetching}
-        renderItem={({ item: service, index }) => {
-          const assignments = (schedule?.assignments ?? []).filter((assignment) => assignment.showId === service.id);
-          const previousWithTeam = [...services.slice(0, index)].reverse().find((candidate) => candidate.crewTotal > 0);
-          return (
-            <View style={[styles.card, focusedShowId === service.id && styles.cardFocused]}>
-              <Pressable accessibilityRole="button" accessibilityLabel={`Open ${service.name}`} onPress={() => router.push({ pathname: "/show/[showId]", params: { showId: service.id } })} style={styles.serviceHeader}>
-                <View style={styles.dateBlock}><Text style={styles.dateDay}>{new Date(`${service.serviceDate}T12:00:00`).toLocaleDateString([], { day: "2-digit" })}</Text><Text style={styles.dateMonth}>{new Date(`${service.serviceDate}T12:00:00`).toLocaleDateString([], { month: "short" }).toUpperCase()}</Text></View>
-                <View style={styles.cardCopy}>
-                  <Text style={styles.title}>{service.name || "Untitled show"}</Text>
-                  <Text style={styles.fullDate}>{new Date(`${service.serviceDate}T12:00:00`).toLocaleDateString([], { weekday: "long", month: "long", day: "numeric", year: "numeric" })}</Text>
-                  <View style={styles.meta}>
-                    <Clock3 size={12} color={colors.textFaint} />
-                    <Text style={styles.metaText}>{formatServiceTime(service.scheduledStartTime, schedule?.timeZone ?? "UTC")}</Text>
-                    {service.location ? (
-                      <><MapPin size={12} color={colors.textFaint} /><Text style={styles.metaText}>{service.location}</Text></>
-                    ) : null}
-                  </View>
-                </View>
-                <ChevronRight color={colors.textFaint} size={18} />
-              </Pressable>
-              <View style={styles.metrics}>
-                <Text style={styles.metric}>{service.completedItems}/{service.itemCount} rundown</Text>
-                <Text style={styles.metric}>{service.crewConfirmed}/{service.crewTotal} confirmed</Text>
-                {service.crewOpen ? (
-                  <Text style={styles.warning}>{service.crewOpen} open</Text>
-                ) : null}
-                {service.incidentCount ? (
-                  <Text style={styles.danger}>{service.incidentCount} incidents</Text>
-                ) : null}
-              </View>
-              {canManage ? (
-                <View style={styles.manageActions}>
-                  <SmallAction icon={<Pencil color={colors.textMuted} size={14} />} label="Edit" onPress={() => openShowManagement(service, "edit")} />
-                  {canManageAssignments ? (
-                    <>
-                      <SmallAction icon={<UserPlus color={colors.amberText} size={14} />} label="Position" onPress={() => openAssignment(service, null)} />
-                      <SmallAction icon={<Users color={colors.amberText} size={14} />} label="Team" onPress={() => openTeam(service)} />
-                      {assignments.length === 0 && previousWithTeam ? (
-                        <SmallAction disabled={!!copies.work[service.id]} icon={<Copy color={colors.textMuted} size={14} />} label={copies.work[service.id] ? "Copy status above" : "Copy team"} onPress={() => copyTeam(service, previousWithTeam)} />
-                      ) : null}
-                      {assignments.some((assignment) => assignment.status === "assigned" && assignment.crewMemberId && assignment.responseWindow.status === "open") ? (
-                        <SmallAction disabled={!!reminders.work[reminderSlot({ kind: "show", id: service.id })]} icon={<Bell color={colors.textMuted} size={14} />} label={reminders.work[reminderSlot({ kind: "show", id: service.id })] ? "Reminder status above" : "Remind"} onPress={() => startReminder({ kind: "show", id: service.id }, `Reminders for ${service.name || "this show"}`)} />
-                      ) : null}
-                    </>
-                  ) : null}
-                  <SmallAction danger icon={<Trash2 color={colors.red} size={14} />} label="Delete" onPress={() => openShowManagement(service, "delete")} />
-                </View>
-              ) : null}
-              {assignments.length ? (
-                <View style={styles.assignments}>
-                  {assignments.map((assignment) => (
-                    <AssignmentRow assignment={assignment} canManage={canManageAssignments} focused={assignment.id === requestedAssignmentId} key={assignment.id} onDecline={() => respond(assignment, "declined")} onEdit={() => openAssignment(service, assignment)} reminderStarted={!!reminders.work[reminderSlot({ kind: "assignment", id: assignment.id })]} onRemind={() => startReminder({ kind: "assignment", id: assignment.id }, `${assignment.role} · ${assignment.crewName ?? "Crew"}`)} onRemove={() => openAssignment(service, assignment, true)} onRespond={(response) => void respond(assignment, response)} pending={pollingInterval === false || responses.blocked(assignment.id) || !assignment.revision} />
-                  ))}
-                </View>
-              ) : (
-                <Text style={styles.noAssignments}>{canManageAssignments ? "No positions yet. Add an open position or build a team." : "No crew assignments published."}</Text>
-              )}
-            </View>
-          );
-        }}
-        windowSize={7}
-      />
+      {split ? (
+        <View style={styles.split}>
+          <FlatList
+            style={styles.servicesColumn}
+            contentContainerStyle={styles.list}
+            data={services}
+            keyExtractor={(service) => service.id}
+            ListHeaderComponent={header}
+            ListEmptyComponent={empty}
+            onRefresh={() => void query.refetch()}
+            refreshing={query.isRefetching}
+            renderItem={({ item: service }) => (
+              <ServiceListRow service={service} timeZone={timeZone} selected={service.id === selectedService?.id} onPress={() => setSelectedServiceId(service.id)} />
+            )}
+          />
+          <ScrollView style={styles.detailColumn} contentContainerStyle={styles.list}>
+            {selectedService ? renderSection(selectedService, services.indexOf(selectedService)) : null}
+          </ScrollView>
+        </View>
+      ) : (
+        <FlatList ref={list}
+          contentContainerStyle={styles.list}
+          data={services}
+          initialNumToRender={4}
+          keyboardDismissMode="on-drag"
+          keyboardShouldPersistTaps="handled"
+          keyExtractor={(service) => service.id}
+          ListHeaderComponent={header}
+          ListEmptyComponent={empty}
+          maxToRenderPerBatch={4}
+          onRefresh={() => void query.refetch()}
+          refreshing={query.isRefetching}
+          renderItem={({ item: service, index }) => renderSection(service, index)}
+          windowSize={7}
+        />
+      )}
       {editor?.kind === "showManagement" ? <ShowManagementSheet key={`${userId}:${orgId}:${editor.initial.showId}`} orgId={orgId} userId={userId} initial={editor.initial} onClose={() => setEditor(null)} /> : null}
       {editor?.kind === "createShow" ? <ShowCreationSheet key={`${userId}:${orgId}`} orgId={orgId} userId={userId} initial={editor.initial} inventory={schedule?.inventory} shows={schedule?.services} onClose={() => setEditor(null)} /> : null}
       {editor?.kind === "assignment" ? (
@@ -408,162 +418,306 @@ function ScheduleWorkspace({ orgId, userId }: { orgId: string; userId: string })
   );
 }
 
-function Stat({ label, value }: { label: string; value: number }) {
-  const styles = useStyles();
-  return (
-    <View style={styles.stat}><Text style={styles.statValue}>{value}</Text><Text style={styles.statLabel}>{label}</Text></View>
-  );
+const SPLIT_MIN_WIDTH = 900;
+
+type Status = "confirmed" | "awaiting" | "declined" | "open" | "closed";
+
+function statusOf(assignment: Assignment): Status {
+  if (!assignment.crewMemberId) return "open";
+  if (assignment.status === "confirmed") return "confirmed";
+  if (assignment.status === "declined") return "declined";
+  if (assignment.responseWindow.status === "closed") return "closed";
+  return "awaiting";
 }
 
-function SmallAction({ danger = false, disabled = false, icon, label, onPress }: {
-  danger?: boolean;
-  disabled?: boolean;
-  icon: ReactNode;
-  label: string;
-  onPress: () => void;
-}) {
-  const styles = useStyles();
-  return (
-    <Pressable accessibilityRole="button" accessibilityState={{ disabled }} disabled={disabled} onPress={onPress} style={[styles.smallAction, disabled && styles.disabledAction]}>{icon}<Text style={[styles.smallActionText, danger && styles.smallActionDanger]}>{label}</Text></Pressable>
-  );
+const STATUS_LABEL: Record<Status, string> = { confirmed: "Confirmed", awaiting: "Awaiting", declined: "Declined", open: "Open", closed: "Closed" };
+
+function callLabel(callTime: string, timeZone: string) {
+  if (!callTime) return null;
+  const wall = /^([01]\d|2[0-3]):[0-5]\d$/.test(callTime) ? callTime : serviceWallTimeInput(callTime, timeZone);
+  return wall ? `Call ${wall.replace(/^0(\d)/, "$1")}` : null;
 }
 
-function AssignmentRow({ assignment, canManage, focused, pending, onDecline, onRespond, onEdit, onRemove, onRemind, reminderStarted }: {
-  assignment: Assignment;
-  canManage: boolean;
+function dayLabel(serviceDate: string) {
+  const date = new Date(`${serviceDate}T12:00:00`);
+  return Number.isNaN(date.valueOf()) ? serviceDate : date.toLocaleDateString([], { weekday: "short", day: "numeric", month: "short", year: "numeric" });
+}
+
+function initials(name: string) {
+  return name.split(/\s+/).filter(Boolean).map((part) => part[0]).join("").slice(0, 2).toUpperCase() || "?";
+}
+
+function tally(rows: Assignment[]) {
+  const counts = { confirmed: 0, awaiting: 0, declined: 0, open: 0, closed: 0 };
+  for (const row of rows) counts[statusOf(row)] += 1;
+  return [
+    counts.confirmed ? `${counts.confirmed} confirmed` : null,
+    counts.awaiting ? `${counts.awaiting} awaiting` : null,
+    counts.declined ? `${counts.declined} declined` : null,
+    counts.closed ? `${counts.closed} closed` : null,
+    counts.open ? `${counts.open} open` : null,
+  ].filter(Boolean).join(" · ");
+}
+
+/**
+ * One show on the schedule: its card, your own assignment pinned with one-tap Accept,
+ * then the crew grouped by department. Person first, no admin clutter on the rows.
+ */
+function ServiceSection({ service, assignments, timeZone, myEmail, focused, focusedAssignmentId, canManage, canManageAssignments, pending, onRespond, onMenu, onAssignmentMenu }: {
+  service: Service;
+  assignments: Assignment[];
+  timeZone: string;
+  myEmail: string | null;
   focused: boolean;
-  pending: boolean;
-  onDecline: () => void;
-  onRespond: (response: "confirmed" | "declined") => void;
-  onEdit: () => void;
-  onRemove: () => void;
-  onRemind: () => void;
-  reminderStarted: boolean;
+  focusedAssignmentId?: string;
+  canManage: boolean;
+  canManageAssignments: boolean;
+  pending: (assignment: Assignment) => boolean;
+  onRespond: (assignment: Assignment, response: "confirmed" | "declined") => void;
+  onMenu: () => void;
+  onAssignmentMenu: (assignment: Assignment) => void;
 }) {
   const { colors } = useAppTheme();
   const styles = useStyles();
-  const responseClosed = assignment.status === "assigned" && assignment.responseWindow.status === "closed";
-  const displayStatus = !assignment.crewMemberId ? "open" : responseClosed ? "closed" : assignment.status;
-  const remindable = canManage && assignment.status === "assigned" && Boolean(assignment.crewMemberId) && assignment.responseWindow.status === "open";
+  const isMine = (assignment: Assignment) => assignment.canRespond || Boolean(myEmail && assignment.crewEmail?.toLowerCase() === myEmail);
+  const mine = assignments.filter(isMine);
+  const departments = new Map<string, Assignment[]>();
+  for (const assignment of assignments) {
+    const key = assignment.department || "Crew";
+    departments.set(key, [...(departments.get(key) ?? []), assignment]);
+  }
+  const starts = service.scheduledStartTime ? `Starts ${formatServiceTime(service.scheduledStartTime, timeZone)}` : null;
+  const crewCall = service.scheduledCallTime ? `Crew call ${formatServiceTime(service.scheduledCallTime, timeZone)}` : null;
   return (
-    <View accessibilityLabel={focused ? `Selected assignment: ${assignment.role}` : undefined} style={[styles.assignmentBlock, focused && styles.assignmentFocused]}>
-      <View style={styles.assignment}><Users size={12} color={colors.textFaint} /><View style={styles.assignmentCopy}><Text style={styles.assignmentRole}>{assignment.role}</Text><Text style={styles.assignmentText}>{assignment.crewName || "Open position"}{assignment.callTime ? ` · Call ${assignment.callTime}` : ""}</Text></View><Text style={[styles.status, assignment.status === "confirmed" && styles.confirmed, (assignment.status === "declined" || responseClosed) && styles.declined]}>{displayStatus}</Text></View>
-      {assignment.notes ? (
-        <Text style={styles.managerNote}>{assignment.notes}</Text>
-      ) : null}
-      {assignment.responseNote ? (
-        <View style={styles.responseNoteBox}>
-          <Text style={styles.responseNoteLabel}>CREW RESPONSE</Text>
-          <Text style={styles.responseNote}>{assignment.responseNote}</Text>
-          {assignment.respondedAt ? (
-            <Text style={styles.responseDate}>{new Date(assignment.respondedAt).toLocaleString()}</Text>
-          ) : null}
+    <View style={styles.section}>
+      <View style={[styles.serviceCard, focused && styles.focused]}>
+        <Pressable accessibilityRole="button" accessibilityLabel={`Open ${service.name || "show"} rundown`} onPress={() => router.push({ pathname: "/show/[showId]", params: { showId: service.id } })} style={styles.serviceBody}>
+          <Text style={styles.serviceTitle}>{service.name || "Untitled show"}</Text>
+          <View style={styles.meta}>
+            <View style={styles.metaItem}><CalendarDays size={14} color={colors.textFaint} /><Text style={styles.metaText}>{dayLabel(service.serviceDate)}</Text></View>
+            {starts || crewCall ? <View style={styles.metaItem}><Clock3 size={14} color={colors.textFaint} /><Text style={styles.metaText}>{[starts, crewCall].filter(Boolean).join(" · ")}</Text></View> : null}
+            {service.location ? <View style={styles.metaItem}><MapPin size={14} color={colors.textFaint} /><Text numberOfLines={1} style={styles.metaText}>{service.location}</Text></View> : null}
+          </View>
+        </Pressable>
+        {canManage ? (
+          <Pressable accessibilityRole="button" accessibilityLabel={`Manage ${service.name || "show"}`} hitSlop={6} onPress={onMenu} style={styles.menuButton}><Ellipsis color={colors.textMuted} size={20} /></Pressable>
+        ) : null}
+      </View>
+
+      {mine.map((assignment) => <YourAssignment key={assignment.id} assignment={assignment} timeZone={timeZone} pending={pending(assignment)} onRespond={(response) => onRespond(assignment, response)} />)}
+
+      {assignments.length === 0 ? (
+        <Text style={styles.noAssignments}>{canManageAssignments ? "No positions yet. Add an open position or build a team." : "No crew assignments published."}</Text>
+      ) : [...departments].map(([department, rows]) => (
+        <View key={department} style={styles.department}>
+          <View style={styles.departmentHead}>
+            <Text style={styles.departmentName}>{department.toUpperCase()}</Text>
+            <Text style={styles.departmentTally}>{tally(rows)}</Text>
+          </View>
+          {rows.map((assignment) => (
+            <PersonRow
+              key={assignment.id}
+              assignment={assignment}
+              timeZone={timeZone}
+              you={isMine(assignment)}
+              focused={assignment.id === focusedAssignmentId}
+              onPress={canManageAssignments ? () => onAssignmentMenu(assignment) : undefined}
+            />
+          ))}
         </View>
-      ) : null}
-      {responseClosed ? (
-        <Text style={styles.closedNote}>The response window closed when this show ended.</Text>
-      ) : null}
-      {assignment.canRespond && assignment.status === "assigned" ? (
-        <View style={styles.responseActions}><ActionText disabled={pending} label="Accept" onPress={() => onRespond("confirmed")} tone="confirm" /><ActionText disabled={pending} label="Decline" onPress={onDecline} tone="decline" /></View>
-      ) : null}
-      {canManage ? (
-        <View style={styles.assignmentActions}>
-          <SmallAction icon={<Pencil color={colors.textMuted} size={13} />} label="Edit" onPress={onEdit} />
-          {remindable ? (
-            <SmallAction disabled={reminderStarted} icon={<Bell color={colors.textMuted} size={13} />} label={reminderStarted ? "Reminder status above" : "Resend"} onPress={onRemind} />
-          ) : null}
-          <SmallAction danger icon={<Trash2 color={colors.red} size={13} />} label="Remove" onPress={onRemove} />
-        </View>
-      ) : null}
+      ))}
     </View>
   );
 }
 
-function ActionText({ disabled, label, onPress, tone }: {
-  disabled: boolean;
-  label: string;
-  onPress: () => void;
-  tone: "confirm" | "decline" | "neutral";
-}) {
+function YourAssignment({ assignment, timeZone, pending, onRespond }: { assignment: Assignment; timeZone: string; pending: boolean; onRespond: (response: "confirmed" | "declined") => void }) {
+  const { colors } = useAppTheme();
+  const styles = useStyles();
+  const status = statusOf(assignment);
+  const canAnswer = assignment.canRespond && assignment.status === "assigned";
+  const tag = canAnswer ? "Awaiting your reply" : STATUS_LABEL[status];
+  return (
+    <View style={styles.mine} accessibilityLabel={`Your assignment: ${assignment.role}, ${tag}`}>
+      <View style={styles.mineHead}>
+        <Text style={styles.mineEyebrow}>YOUR ASSIGNMENT</Text>
+        <StatusTag status={status} label={tag} />
+      </View>
+      <Text style={styles.mineRole}>{assignment.role}</Text>
+      <Text style={styles.mineMeta}>{[assignment.department, callLabel(assignment.callTime, timeZone)].filter(Boolean).join(" · ")}</Text>
+      {assignment.notes ? <Text style={styles.mineNote}>{assignment.notes}</Text> : null}
+      {canAnswer ? (
+        <>
+          <View style={styles.mineActions}>
+            <Pressable accessibilityRole="button" accessibilityState={{ disabled: pending }} disabled={pending} onPress={() => onRespond("confirmed")} style={({ pressed }) => [styles.accept, pressed && styles.pressed, pending && styles.disabled]}><Text style={styles.acceptText}>Accept</Text></Pressable>
+            <Pressable accessibilityRole="button" accessibilityState={{ disabled: pending }} disabled={pending} onPress={() => onRespond("declined")} style={({ pressed }) => [styles.decline, pressed && styles.pressed, pending && styles.disabled]}><Text style={styles.declineText}>Decline</Text></Pressable>
+          </View>
+          <Text style={styles.quiet}>Accept is one tap. Decline opens an optional note, then Confirm decline.</Text>
+        </>
+      ) : null}
+      {status === "confirmed" ? <View style={styles.accepted}><CircleCheck color={colors.green} size={16} /><Text style={styles.acceptedText}>You accepted.</Text></View> : null}
+      {assignment.responseNote ? (
+        <View style={styles.responseBox}>
+          <Text style={styles.responseLabel}>CREW RESPONSE</Text>
+          <Text style={styles.responseText}>{assignment.responseNote}</Text>
+        </View>
+      ) : null}
+      {status === "closed" ? <Text style={styles.quiet}>The response window closed when this show ended.</Text> : null}
+    </View>
+  );
+}
+
+function PersonRow({ assignment, timeZone, you, focused, onPress }: { assignment: Assignment; timeZone: string; you: boolean; focused: boolean; onPress?: () => void }) {
+  const styles = useStyles();
+  const status = statusOf(assignment);
+  const open = status === "open";
+  const name = open ? "Open position" : `${assignment.crewName ?? "Crew member"}${you ? " (you)" : ""}`;
+  return (
+    <Pressable
+      accessibilityRole={onPress ? "button" : undefined}
+      accessibilityLabel={`${name}, ${assignment.role}, ${STATUS_LABEL[status]}`}
+      accessibilityHint={onPress ? "Opens edit, resend and remove" : undefined}
+      disabled={!onPress}
+      onPress={onPress}
+      style={({ pressed }) => [styles.person, (focused || you) && styles.personHighlight, pressed && styles.pressed]}
+    >
+      <View style={[styles.avatar, open && styles.avatarOpen]}>{open ? null : <Text style={styles.avatarText}>{initials(assignment.crewName ?? "")}</Text>}</View>
+      <View style={styles.personCopy}>
+        <Text numberOfLines={1} style={[styles.personName, open && styles.personOpen]}>{name}</Text>
+        <Text numberOfLines={1} style={styles.personMeta}>{[assignment.role, callLabel(assignment.callTime, timeZone)].filter(Boolean).join(" · ")}</Text>
+        {assignment.responseNote && !you ? <Text numberOfLines={2} style={styles.personNote}>“{assignment.responseNote}”</Text> : null}
+      </View>
+      <StatusTag status={status} />
+    </Pressable>
+  );
+}
+
+function StatusTag({ status, label }: { status: Status; label?: string }) {
+  const styles = useStyles();
+  return <Text style={[styles.tag, status === "confirmed" && styles.tagOk, status === "declined" && styles.tagDanger]}>{label ?? STATUS_LABEL[status]}</Text>;
+}
+
+function ServiceListRow({ service, timeZone, selected, onPress }: { service: Service; timeZone: string; selected: boolean; onPress: () => void }) {
+  const styles = useStyles();
+  const total = Math.max(service.crewTotal, 1);
+  const confirmed = service.crewConfirmed / total;
+  const open = service.crewOpen / total;
+  const awaiting = Math.max(0, 1 - confirmed - open);
+  return (
+    <Pressable accessibilityRole="button" accessibilityState={{ selected }} onPress={onPress} style={[styles.serviceRow, selected && styles.serviceRowSelected]}>
+      <Text numberOfLines={1} style={styles.serviceRowTitle}>{service.name || "Untitled show"}</Text>
+      <Text style={styles.metaText}>{[dayLabel(service.serviceDate), service.scheduledCallTime ? `Call ${formatServiceTime(service.scheduledCallTime, timeZone)}` : null, service.scheduledStartTime ? formatServiceTime(service.scheduledStartTime, timeZone) : null].filter(Boolean).join(" · ")}</Text>
+      {service.crewTotal ? (
+        <>
+          <View style={styles.bar}>
+            <View style={[styles.barOk, { flex: confirmed }]} />
+            <View style={[styles.barWait, { flex: awaiting }]} />
+            <View style={[styles.barOpen, { flex: open }]} />
+          </View>
+          <Text style={styles.metaText}>{service.crewConfirmed} confirmed · {Math.max(0, service.crewTotal - service.crewConfirmed - service.crewOpen)} awaiting · {service.crewOpen} open</Text>
+        </>
+      ) : <Text style={styles.metaText}>No crew yet</Text>}
+    </Pressable>
+  );
+}
+
+function ScheduleSkeleton() {
   const styles = useStyles();
   return (
-    <Pressable accessibilityRole="button" accessibilityState={{ disabled }} disabled={disabled} onPress={onPress} style={[styles.responseButton, tone === "confirm" ? styles.confirmButton : tone === "decline" ? styles.declineButton : styles.neutralButton]}><Text style={tone === "confirm" ? styles.confirmText : tone === "decline" ? styles.declineText : styles.neutralText}>{label}</Text></Pressable>
+    <View accessibilityLabel="Opening schedule…" style={styles.section}>
+      <View style={styles.skeletonCard}><View style={[styles.skeletonBar, { width: "50%" }]} /><View style={[styles.skeletonBar, { width: "80%" }]} /></View>
+      <View style={styles.skeletonCard}><View style={[styles.skeletonBar, { width: "40%" }]} /><View style={[styles.skeletonBar, { width: "60%", height: 40 }]} /></View>
+      {[0, 1, 2].map((key) => <View key={key} style={styles.skeletonRow}><View style={styles.skeletonDot} /><View style={[styles.skeletonBar, { width: "55%" }]} /></View>)}
+    </View>
   );
 }
 
 const useStyles = createThemedStyles((colors) => StyleSheet.create({
-  copyConfirmation: { gap: 12, padding: 14, borderWidth: 1, borderColor: colors.border, borderRadius: 16, backgroundColor: colors.panel },
+  copyConfirmation: { gap: 12, padding: 14, borderWidth: 1, borderColor: colors.border, borderRadius: radii.medium, backgroundColor: colors.panel },
   copyTitle: { color: colors.text, fontFamily, fontSize: 16, lineHeight: 22, fontWeight: "700" },
   copyMessage: { color: colors.textMuted, fontFamily, fontSize: 13, lineHeight: 20 },
   pageActions: { flexDirection: "row", justifyContent: "flex-end", gap: 8 },
-  addButton: { width: 44, height: 44, alignItems: "center", justifyContent: "center", borderRadius: 14, backgroundColor: colors.amber },
-  secondaryAction: { width: 44, height: 44, alignItems: "center", justifyContent: "center", borderRadius: 14, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.panel },
-  list: { gap: 13, paddingBottom: spacing.large },
+  addButton: { width: 44, height: 44, alignItems: "center", justifyContent: "center", borderRadius: radii.small, backgroundColor: colors.amber },
+  secondaryAction: { width: 44, height: 44, alignItems: "center", justifyContent: "center", borderRadius: radii.small, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.panel },
+  list: { gap: 18, paddingBottom: spacing.large },
   listHeader: { gap: spacing.medium },
-  dateBrowser: { minHeight: 48, flexDirection: "row", alignItems: "center", gap: 5, borderRadius: radii.medium, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.panel, padding: 5 },
-  dateArrow: { width: 44, height: 44, alignItems: "center", justifyContent: "center", borderRadius: radii.small, backgroundColor: colors.panelStrong },
-  dateInput: { minWidth: 94, flex: 1, color: colors.text, fontFamily, fontSize: 11, textAlign: "center", paddingHorizontal: 4 },
-  dateGo: { minHeight: 44, alignItems: "center", justifyContent: "center", borderRadius: radii.small, backgroundColor: colors.amberSoft, paddingHorizontal: 10 },
-  dateGoText: { color: colors.amberText, fontFamily, fontSize: 11, fontWeight: "900" },
-  rangeButton: { minHeight: 44, alignItems: "center", justifyContent: "center", borderRadius: radii.small, borderWidth: 1, borderColor: colors.border, paddingHorizontal: 9 },
-  rangeButtonText: { color: colors.textMuted, fontFamily, fontSize: 11, fontWeight: "900" },
-  provider: { minHeight: 62, flexDirection: "row", alignItems: "center", gap: 11, borderRadius: radii.medium, borderWidth: 1, borderColor: colors.amberBorder, backgroundColor: colors.amberSoft, padding: 12 },
-  providerCopy: { flex: 1, minWidth: 0, gap: 3 },
-  providerTitle: { color: colors.amberText, fontFamily, fontSize: 12, fontWeight: "900", textTransform: "capitalize" },
-  providerUrl: { color: colors.textMuted, fontFamily, fontSize: 11 },
-  stats: { flexDirection: "row", overflow: "hidden", borderRadius: radii.medium, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.panel },
-  stat: { flex: 1, alignItems: "center", gap: 3, borderRightWidth: StyleSheet.hairlineWidth, borderRightColor: colors.border, paddingVertical: 10 },
-  statValue: { color: colors.text, fontFamily, fontSize: 17, fontWeight: "900" },
-  statLabel: { color: colors.textFaint, fontFamily, fontSize: 11, fontWeight: "900", letterSpacing: 0.7 },
-  card: { overflow: "hidden", borderRadius: radii.large, borderWidth: 1, borderColor: colors.borderSoft, backgroundColor: colors.stageRaised },
-  cardFocused: { borderColor: colors.amberBorder },
-  serviceHeader: { minHeight: 86, flexDirection: "row", alignItems: "center", gap: 12, padding: spacing.medium },
-  dateBlock: { width: 49, height: 55, alignItems: "center", justifyContent: "center", borderRadius: 13, backgroundColor: colors.amberSoft },
-  dateDay: { color: colors.amberText, fontFamily, fontSize: 20, fontWeight: "900" },
-  dateMonth: { color: colors.amberText, fontFamily, fontSize: 11, fontWeight: "900", letterSpacing: 1 },
-  cardCopy: { flex: 1, minWidth: 0, gap: 4 },
-  title: { color: colors.text, fontFamily, fontSize: 15, fontWeight: "900" },
-  fullDate: { color: colors.textMuted, fontFamily, fontSize: 11 },
-  meta: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 5 },
-  metaText: { color: colors.textFaint, fontFamily, fontSize: 11, marginRight: 4 },
-  metrics: { flexDirection: "row", flexWrap: "wrap", gap: 6, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.borderSoft, paddingHorizontal: spacing.medium, paddingVertical: 9 },
-  metric: { overflow: "hidden", borderRadius: radii.pill, backgroundColor: colors.panelStrong, color: colors.textMuted, fontFamily, fontSize: 11, fontWeight: "800", paddingHorizontal: 7, paddingVertical: 4 },
-  warning: { overflow: "hidden", borderRadius: radii.pill, backgroundColor: colors.amberSoft, color: colors.amberText, fontFamily, fontSize: 11, fontWeight: "900", paddingHorizontal: 7, paddingVertical: 4 },
-  danger: { overflow: "hidden", borderRadius: radii.pill, backgroundColor: colors.redSoft, color: colors.red, fontFamily, fontSize: 11, fontWeight: "900", paddingHorizontal: 7, paddingVertical: 4 },
-  manageActions: { flexDirection: "row", flexWrap: "wrap", gap: 5, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.borderSoft, padding: 8 },
-  disabledAction: { opacity: 0.45 },
-  smallAction: { minHeight: 44, minWidth: 44, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 5, borderRadius: radii.small, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.panel, paddingHorizontal: 9 },
-  smallActionText: { color: colors.textMuted, fontFamily, fontSize: 11, fontWeight: "800" },
-  smallActionDanger: { color: colors.red },
-  assignments: { gap: 7, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.borderSoft, padding: 9 },
-  noAssignments: { color: colors.textFaint, fontFamily, fontSize: 11, lineHeight: 16, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.borderSoft, padding: 12 },
-  assignmentBlock: { gap: 7, borderRadius: radii.medium, borderWidth: 1, borderColor: colors.borderSoft, backgroundColor: colors.panel, padding: 10 },
-  assignmentFocused: { borderColor: colors.amberBorder, backgroundColor: colors.amberSoft },
-  assignment: { flexDirection: "row", alignItems: "center", gap: 7 },
-  assignmentCopy: { flex: 1, minWidth: 0, gap: 2 },
-  assignmentRole: { color: colors.text, fontFamily, fontSize: 11, fontWeight: "900" },
-  assignmentText: { color: colors.textMuted, fontFamily, fontSize: 11 },
-  status: { color: colors.amberText, fontFamily, fontSize: 11, fontWeight: "900", textTransform: "uppercase" },
-  confirmed: { color: colors.green },
-  declined: { color: colors.red },
-  managerNote: { color: colors.textMuted, fontFamily, fontSize: 11, lineHeight: 16 },
-  responseNoteBox: { minWidth: 0, gap: 4, borderRadius: radii.small, backgroundColor: colors.redSoft, padding: 9 },
-  responseNoteLabel: { color: colors.red, fontFamily, fontSize: 11, fontWeight: "900", letterSpacing: 0.8 },
-  responseNote: { flexShrink: 1, color: colors.text, fontFamily, fontSize: 11, lineHeight: 16 },
-  responseDate: { color: colors.textFaint, fontFamily, fontSize: 11 },
-  closedNote: { color: colors.red, fontFamily, fontSize: 11, lineHeight: 16 },
-  responseActions: { flexDirection: "row", justifyContent: "flex-end", gap: 7 },
-  responseButton: { minHeight: 44, minWidth: 44, alignItems: "center", justifyContent: "center", borderRadius: radii.small, borderWidth: 1, paddingHorizontal: 13 },
-  confirmButton: { borderColor: colors.greenBorder, backgroundColor: colors.greenSoft },
-  confirmText: { color: colors.green, fontFamily, fontSize: 12, fontWeight: "900" },
-  declineButton: { borderColor: colors.redBorder, backgroundColor: colors.redSoft },
-  declineText: { color: colors.red, fontFamily, fontSize: 12, fontWeight: "900" },
-  neutralButton: { borderColor: colors.border, backgroundColor: colors.panelStrong },
-  neutralText: { color: colors.textMuted, fontFamily, fontSize: 11, fontWeight: "900" },
-  assignmentActions: { flexDirection: "row", justifyContent: "flex-end", flexWrap: "wrap", gap: 5, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.borderSoft, paddingTop: 7 },
-  error: { color: colors.red, fontFamily, fontSize: 13 },
-  emptyState: { alignItems: "center", gap: 10, paddingVertical: 34 },
-  empty: { color: colors.textMuted, fontFamily, fontSize: 13, textAlign: "center" },
-  emptyButton: { minHeight: 44, justifyContent: "center", borderRadius: radii.medium, backgroundColor: colors.amber, paddingHorizontal: 15 },
-  emptyButtonText: { color: colors.black, fontFamily, fontSize: 11, fontWeight: "900" },
+  split: { flex: 1, flexDirection: "row", gap: spacing.large },
+  servicesColumn: { width: 340, flexGrow: 0 },
+  detailColumn: { flex: 1, minWidth: 0, borderLeftWidth: 1, borderLeftColor: colors.borderSoft, paddingLeft: spacing.large },
+  dateBrowser: { minHeight: 48, flexDirection: "row", alignItems: "center", gap: 5, borderRadius: radii.medium, borderWidth: 1, borderColor: colors.borderSoft, backgroundColor: colors.stageRaised, padding: 4 },
+  dateArrow: { width: 44, height: 44, alignItems: "center", justifyContent: "center", borderRadius: radii.small },
+  dateInput: { minWidth: 94, flex: 1, color: colors.text, fontFamily: "monospace", fontSize: 14, textAlign: "center", paddingHorizontal: 4 },
+  dateGo: { minHeight: 44, alignItems: "center", justifyContent: "center", borderRadius: radii.small, backgroundColor: colors.panel, paddingHorizontal: 12 },
+  dateGoText: { color: colors.text, fontFamily, fontSize: 13, fontWeight: "600" },
+  rangeButton: { minHeight: 44, alignItems: "center", justifyContent: "center", borderRadius: radii.small, borderWidth: 1, borderColor: colors.border, paddingHorizontal: 10 },
+  rangeButtonText: { color: colors.textMuted, fontFamily, fontSize: 13, fontWeight: "600" },
+  provider: { minHeight: 60, flexDirection: "row", alignItems: "center", gap: 12, borderRadius: radii.medium, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.stageRaised, padding: 12 },
+  providerCopy: { flex: 1, minWidth: 0, gap: 2 },
+  providerTitle: { color: colors.text, fontFamily, fontSize: 15, fontWeight: "600", textTransform: "capitalize" },
+  providerUrl: { color: colors.textMuted, fontFamily, fontSize: 13 },
+  quiet: { color: colors.textMuted, fontFamily, fontSize: 13, lineHeight: 19 },
+  errorCard: { gap: 10, borderRadius: radii.medium, borderWidth: 1, borderColor: colors.redBorder, backgroundColor: colors.redSoft, padding: spacing.medium },
+  error: { color: colors.red, fontFamily, fontSize: 13, lineHeight: 19 },
+  emptyState: { gap: 12, borderRadius: radii.medium, borderWidth: 1, borderStyle: "dashed", borderColor: colors.border, padding: spacing.large },
+  empty: { color: colors.textMuted, fontFamily, fontSize: 15, lineHeight: 22 },
+  pressed: { opacity: 0.75 },
+  disabled: { opacity: 0.45 },
+
+  section: { gap: 12 },
+  serviceCard: { flexDirection: "row", alignItems: "flex-start", borderRadius: radii.medium, borderWidth: 1, borderColor: colors.borderSoft, backgroundColor: colors.stageRaised },
+  focused: { borderColor: colors.border, backgroundColor: colors.panel },
+  serviceBody: { flex: 1, minWidth: 0, gap: 8, padding: spacing.medium },
+  serviceTitle: { color: colors.text, fontFamily, fontSize: 18, fontWeight: "700" },
+  menuButton: { width: 48, height: 48, alignItems: "center", justifyContent: "center", marginTop: 4, marginRight: 4 },
+  meta: { flexDirection: "row", flexWrap: "wrap", columnGap: 14, rowGap: 6 },
+  metaItem: { flexDirection: "row", alignItems: "center", gap: 6, flexShrink: 1 },
+  metaText: { flexShrink: 1, color: colors.textMuted, fontFamily, fontSize: 13 },
+
+  mine: { gap: 6, borderRadius: radii.medium, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.panel, padding: spacing.medium },
+  mineHead: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 8 },
+  mineEyebrow: { color: colors.textMuted, fontFamily: "monospace", fontSize: 12, letterSpacing: 1 },
+  mineRole: { color: colors.text, fontFamily, fontSize: 18, fontWeight: "700" },
+  mineMeta: { color: colors.textMuted, fontFamily, fontSize: 15 },
+  mineNote: { color: colors.textMuted, fontFamily, fontSize: 13, lineHeight: 19 },
+  mineActions: { flexDirection: "row", gap: 10, marginTop: 8 },
+  accept: { flex: 1, minHeight: 48, alignItems: "center", justifyContent: "center", borderRadius: radii.small, backgroundColor: colors.green },
+  acceptText: { color: colors.black, fontFamily, fontSize: 16, fontWeight: "700" },
+  decline: { flex: 1, minHeight: 48, alignItems: "center", justifyContent: "center", borderRadius: radii.small, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.stageRaised },
+  declineText: { color: colors.text, fontFamily, fontSize: 16, fontWeight: "600" },
+  accepted: { flexDirection: "row", alignItems: "center", gap: 8, marginTop: 4 },
+  acceptedText: { color: colors.green, fontFamily, fontSize: 15, fontWeight: "600" },
+  responseBox: { gap: 4, marginTop: 6, borderRadius: radii.small, borderWidth: 1, borderColor: colors.borderSoft, backgroundColor: colors.stageRaised, padding: 12 },
+  responseLabel: { color: colors.textFaint, fontFamily: "monospace", fontSize: 12, letterSpacing: 1 },
+  responseText: { color: colors.text, fontFamily, fontSize: 15, lineHeight: 21 },
+
+  noAssignments: { color: colors.textMuted, fontFamily, fontSize: 15, lineHeight: 22, borderRadius: radii.medium, borderWidth: 1, borderStyle: "dashed", borderColor: colors.border, padding: spacing.medium },
+  department: { gap: 0 },
+  departmentHead: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 8, paddingVertical: 8 },
+  departmentName: { color: colors.textMuted, fontFamily: "monospace", fontSize: 12, letterSpacing: 1 },
+  departmentTally: { flexShrink: 1, color: colors.textMuted, fontFamily, fontSize: 13, textAlign: "right" },
+  person: { minHeight: 60, flexDirection: "row", alignItems: "center", gap: 12, paddingVertical: 8, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.borderSoft },
+  personHighlight: { backgroundColor: colors.stageRaised, marginHorizontal: -8, paddingHorizontal: 8, borderRadius: radii.small },
+  avatar: { width: 36, height: 36, borderRadius: 18, alignItems: "center", justifyContent: "center", backgroundColor: colors.panel },
+  avatarOpen: { backgroundColor: "transparent", borderWidth: 1, borderStyle: "dashed", borderColor: colors.textFaint },
+  avatarText: { color: colors.textMuted, fontFamily, fontSize: 13, fontWeight: "700" },
+  personCopy: { flex: 1, minWidth: 0, gap: 2 },
+  personName: { color: colors.text, fontFamily, fontSize: 15, fontWeight: "600" },
+  personOpen: { color: colors.textMuted, fontWeight: "500" },
+  personMeta: { color: colors.textMuted, fontFamily, fontSize: 13 },
+  personNote: { color: colors.textMuted, fontFamily, fontSize: 13, fontStyle: "italic" },
+  tag: { overflow: "hidden", borderRadius: 6, borderWidth: 1, borderColor: colors.border, color: colors.text, fontFamily, fontSize: 13, fontWeight: "500", paddingHorizontal: 8, paddingVertical: 3 },
+  tagOk: { borderColor: colors.greenBorder, color: colors.green },
+  tagDanger: { borderColor: colors.redBorder, color: colors.red },
+
+  serviceRow: { gap: 6, borderRadius: radii.small, padding: 14, borderWidth: 1, borderColor: "transparent" },
+  serviceRowSelected: { borderColor: colors.borderSoft, backgroundColor: colors.panel },
+  serviceRowTitle: { color: colors.text, fontFamily, fontSize: 15, fontWeight: "600" },
+  bar: { height: 4, flexDirection: "row", gap: 2, marginTop: 4, borderRadius: 2, overflow: "hidden" },
+  barOk: { backgroundColor: colors.green },
+  barWait: { backgroundColor: colors.textFaint },
+  barOpen: { backgroundColor: colors.border },
+
+  skeletonCard: { gap: 10, borderRadius: radii.medium, borderWidth: 1, borderColor: colors.borderSoft, backgroundColor: colors.stageRaised, padding: spacing.medium },
+  skeletonBar: { height: 12, borderRadius: 4, backgroundColor: colors.panel },
+  skeletonRow: { flexDirection: "row", alignItems: "center", gap: 12, paddingVertical: 10 },
+  skeletonDot: { width: 36, height: 36, borderRadius: 18, backgroundColor: colors.panel },
 }));

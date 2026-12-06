@@ -45,11 +45,32 @@ test('schedule rangeButton has a 44px target', () => {
   assert.ok(Number(style[1].match(/\bminHeight: (\d+)/)?.[1]) >= 44, 'minHeight >= 44');
 });
 
-test('schedule emptyButton has a 44px target', () => {
+test('schedule accept has a 44px target', () => {
   const source = readFileSync(new URL('../src/app/(app)/schedule.tsx', import.meta.url), 'utf8');
-  const style = source.match(/^  emptyButton: \{([^}]+)\}/m);
-  assert.ok(style, 'emptyButton style exists');
-  assert.ok(Number(style[1].match(/\bminHeight: (\d+)/)?.[1]) >= 44, 'minHeight >= 44');
+  const style = source.match(/^  accept: \{([^}]+)\}/m);
+  assert.ok(style, 'accept style exists');
+  assert.ok(Number(style[1].match(/\b(?:minHeight|height): (\d+)/)?.[1]) >= 44, 'minHeight >= 44');
+});
+
+test('schedule decline has a 44px target', () => {
+  const source = readFileSync(new URL('../src/app/(app)/schedule.tsx', import.meta.url), 'utf8');
+  const style = source.match(/^  decline: \{([^}]+)\}/m);
+  assert.ok(style, 'decline style exists');
+  assert.ok(Number(style[1].match(/\b(?:minHeight|height): (\d+)/)?.[1]) >= 44, 'minHeight >= 44');
+});
+
+test('schedule menuButton has a 44px target', () => {
+  const source = readFileSync(new URL('../src/app/(app)/schedule.tsx', import.meta.url), 'utf8');
+  const style = source.match(/^  menuButton: \{([^}]+)\}/m);
+  assert.ok(style, 'menuButton style exists');
+  assert.ok(Number(style[1].match(/\b(?:minHeight|height): (\d+)/)?.[1]) >= 44, 'minHeight >= 44');
+});
+
+test('schedule person has a 44px target', () => {
+  const source = readFileSync(new URL('../src/app/(app)/schedule.tsx', import.meta.url), 'utf8');
+  const style = source.match(/^  person: \{([^}]+)\}/m);
+  assert.ok(style, 'person style exists');
+  assert.ok(Number(style[1].match(/\b(?:minHeight|height): (\d+)/)?.[1]) >= 44, 'minHeight >= 44');
 });
 
 test('team-members inviteButton has a 44px target', () => {
