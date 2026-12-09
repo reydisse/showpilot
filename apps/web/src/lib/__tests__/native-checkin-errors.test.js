@@ -20,6 +20,7 @@ function loadScreen(name, read, write = vi.fn()) {
     "@/lib/haptics": { notificationAsync: async () => {}, NotificationFeedbackType: { Success: "success" } },
     "@/components/page": { Page: container }, "@/components/loading-view": { LoadingView: () => null },
     "@/components/failure-text": { FailureText: text },
+    "@/components/app-tag": { AppTag: ({ label }) => text({ children: label }) },
     "@/components/app-button": { AppButton: ({ label, ...props }) => button({ ...props, children: label }) },
     "@/theme/tokens": { createThemedStyles: () => () => ({}), useAppTheme: () => ({ colors: {} }) },
     "@/providers/workspace-provider": { useTerms: () => ({}) },
@@ -35,7 +36,7 @@ function loadScreen(name, read, write = vi.fn()) {
       Alert: { alert: vi.fn() }, Linking: {}, Share: {},
     },
   };
-  const code = ts.transpileModule(readFileSync(resolve(process.cwd(), `../mobile/src/app/${name}.tsx`), "utf8"), {
+  const code = ts.transpileModule(readFileSync(resolve(process.cwd(), `../mobile/src/app/(app)/(more)/${name}.tsx`), "utf8"), {
     compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.ReactJSX },
   }).outputText;
   const exported = {};
@@ -57,7 +58,7 @@ it.each(["checkin", "show-board"])("%s hides schema/network payloads and reloads
   loadScreen(name, read);
   await screen.findByText("Crew could not load.");
   expect(document.body.textContent).not.toContain("lastCheckOut");
-  fireEvent.click(screen.getByRole("button", { name: /Tap to retry/ }));
+  fireEvent.click(screen.getByText("Tap to retry"));
   await waitFor(() => expect(read).toHaveBeenCalledTimes(2));
   await waitFor(() => expect(screen.queryByText("Crew could not load.")).toBeNull());
 });
@@ -66,12 +67,12 @@ it("failed attendance has a human row error and retries the same intended status
   const write = vi.fn().mockRejectedValueOnce(new Error(raw)).mockResolvedValue({ member: { ...member, isOnline: true } });
   const { client } = loadScreen("checkin", read, write);
   await waitFor(() => expect(read).toHaveBeenCalledOnce());
-  fireEvent.click(screen.getByRole("button", { name: "Browse crew" }));
+  fireEvent.click(await screen.findByRole("button", { name: /Review check-in/ }));
   fireEvent.click(await screen.findByRole("button", { name: "Check in" }));
   await screen.findByText("Attendance could not be updated.");
   expect(document.body.textContent).not.toContain("lastCheckOut");
   client.setQueryData(["mobile-checkin", "org"], { members: [{ ...member, isOnline: true }] });
-  fireEvent.click(screen.getByRole("button", { name: /Tap to retry/ }));
+  fireEvent.click(screen.getByText("Tap to retry"));
   await waitFor(() => expect(write).toHaveBeenCalledTimes(2));
   expect(write.mock.calls[1][0]).toEqual(write.mock.calls[0][0]);
   expect(write.mock.calls[1][0]).toMatchObject({ memberId: member.id, checkedIn: true });

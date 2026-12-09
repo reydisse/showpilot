@@ -35,6 +35,20 @@ const modules = {
     AppButton: ({ label, onPress, disabled }) =>
       React.createElement("button", { onClick: onPress, disabled }, label),
   },
+  "@/components/app-sheet": {
+    ConfirmSheet: ({ visible, title, body, cancelLabel, confirmLabel, onCancel, onConfirm, children }) =>
+      visible
+        ? jsx.jsxs("div", {
+            children: [
+              title ? jsx.jsx("h2", { children: title }) : null,
+              body ? jsx.jsx("p", { children: body }) : null,
+              children,
+              jsx.jsx("button", { onClick: onCancel, children: cancelLabel }),
+              jsx.jsx("button", { onClick: onConfirm, children: confirmLabel }),
+            ],
+          })
+        : null,
+  },
   "@/components/app-field": {
     AppField: ({ label, value, onChangeText }) =>
       React.createElement(
