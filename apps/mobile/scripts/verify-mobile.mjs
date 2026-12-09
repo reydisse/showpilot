@@ -107,7 +107,7 @@ const sourceContract = [
   ["src/app/(app)/(more)/team.tsx", "revokeMobileTeamAccess"],
   ["src/app/(app)/(more)/team.tsx", "<FlatList"],
   ["src/app/(app)/(more)/devices.tsx", "<FlatList"],
-  ["src/app/(app)/(more)/device/[deviceId].tsx", "<DeviceCockpit"],
+  ["src/components/device-control.tsx", "<DeviceCockpit"],
   ["src/components/device-cockpit.tsx", 'surface === "switcher"'],
   ["src/components/device-cockpit.tsx", 'surface === "mixer"'],
   ["src/components/device-cockpit.tsx", 'surface === "display"'],
