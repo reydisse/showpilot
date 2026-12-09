@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import ts from 'typescript';
 
-const source = readFileSync(new URL('../src/app/team-members.tsx', import.meta.url), 'utf8');
+const source = readFileSync(new URL('../src/app/(app)/(more)/team-members.tsx', import.meta.url), 'utf8');
 const helper = source.slice(source.indexOf('  function confirmRoleChange('), source.indexOf('  function confirmRemove('));
 for (const confirmed of [true, false]) {
   test(`role selection requires confirmation (${confirmed})`, () => {

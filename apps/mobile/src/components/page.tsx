@@ -1,6 +1,7 @@
 import { moduleForSurface } from "@showpilot/shared";
 import { useWorkspace } from "@/providers/workspace-provider";
 import { ModuleOffView } from "./module-off-view";
+import { OfflineBanner } from "./offline-banner";
 import { useState, type PropsWithChildren, type ReactNode } from "react";
 import ChevronLeft from "lucide-react-native/icons/chevron-left";
 import { router, usePathname, type Href } from "expo-router";
@@ -39,11 +40,7 @@ export function Page({ title, eyebrow, subtitle, action, fixedHeader, scroll = t
         }
       }
     : undefined;
-  const content = blocked ? (
-    <ModuleOffView module={blocked} />
-  ) : (
-    <View style={[styles.content, { maxWidth }]}>
-      {title || eyebrow || subtitle || action || backTo ? (
+  const header = title || eyebrow || subtitle || action || backTo ? (
         <View style={styles.header}>
           {backTo ? (
             <Pressable
@@ -71,14 +68,22 @@ export function Page({ title, eyebrow, subtitle, action, fixedHeader, scroll = t
             {action}
           </View>
         </View>
-      ) : null}
+      ) : null;
+  // A pinned header (a clock, a transport) sits under the title, outside the scroll.
+  const pinned = !blocked && fixedHeader;
+  const content = blocked ? (
+    <ModuleOffView module={blocked} />
+  ) : (
+    <View style={[styles.content, { maxWidth }]}>
+      {pinned ? null : header}
+      <OfflineBanner />
       {children}
     </View>
   );
 
   return (
     <SafeAreaView style={styles.safe} edges={["top", "left", "right"]}>
-      {!blocked && fixedHeader ? <View style={{ width: "100%", maxWidth, alignSelf: "center" }}>{fixedHeader}</View> : null}
+      {pinned ? <View style={[styles.pinned, { maxWidth }]}><View style={styles.pinnedHeader}>{header}</View>{fixedHeader}</View> : null}
       {scroll ? (
         <ScrollView
           automaticallyAdjustKeyboardInsets
@@ -103,13 +108,16 @@ export function Page({ title, eyebrow, subtitle, action, fixedHeader, scroll = t
 const useStyles = createThemedStyles((colors) => StyleSheet.create({
   safe: { flex: 1, backgroundColor: colors.stage },
   scroll: { flexGrow: 1 },
+  pinned: { width: "100%", alignSelf: "center" },
+  pinnedHeader: { paddingHorizontal: spacing.medium, paddingTop: 8, paddingBottom: 8 },
   content: { width: "100%", flex: 1, alignSelf: "center", gap: 12, paddingHorizontal: spacing.medium, paddingVertical: 8 },
   header: { minHeight: 44, flexDirection: "row", alignItems: "center", gap: 5 },
   backButton: { width: 39, height: 44, alignItems: "center", justifyContent: "center", marginLeft: -9, borderRadius: 20 },
   pressed: { opacity: 0.58 },
   headerBody: { minWidth: 0, flex: 1, flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 10 },
   heading: { flex: 1, minWidth: 0, gap: 2 },
-  eyebrow: { flexShrink: 1, color: colors.amberText, fontFamily, fontSize: 11, lineHeight: 16, fontWeight: "800", letterSpacing: 1.7, textTransform: "uppercase" },
+  // Quiet mono eyebrow from the redesign: yellow is kept for the one primary action.
+  eyebrow: { flexShrink: 1, color: colors.textMuted, fontFamily: "monospace", fontSize: 13, lineHeight: 17, fontWeight: "500", letterSpacing: 1, textTransform: "uppercase" },
   title: { flexShrink: 1, color: colors.text, fontFamily, fontSize: 24, lineHeight: 30, fontWeight: "800", letterSpacing: -0.5 },
-  subtitle: { flexShrink: 1, color: colors.textMuted, fontFamily, fontSize: 12, lineHeight: 18 },
+  subtitle: { flexShrink: 1, color: colors.textMuted, fontFamily, fontSize: 13, lineHeight: 19 },
 }));

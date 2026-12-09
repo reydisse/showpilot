@@ -65,3 +65,28 @@ export function parseRundownDuration(value: string): number | null {
     return null;
   return seconds * 1_000;
 }
+
+/**
+ * True when the draft differs from what it started from: the saved item, or the blank
+ * fields of a new item. Cancel only asks before discarding when this is true.
+ */
+export function draftChanged(draft: Pick<RundownItemDraft, "base" | "fields">) {
+  const start = itemDraftFields(draft.base.item);
+  return (Object.keys(start) as (keyof RundownItemDraft["fields"])[]).some((key) => start[key] !== draft.fields[key]);
+}
+
+/**
+ * Where a dragged row may land. Live and finished cues are locked, and nothing can be
+ * dropped above the live cue (decided): the lowest index allowed is just past them.
+ * Returns the new order, or null when the move is not allowed or changes nothing.
+ */
+export function reorderWithLocks(order: string[], itemId: string, target: number, locked: ReadonlySet<string>) {
+  const from = order.indexOf(itemId);
+  if (from < 0 || locked.has(itemId)) return null;
+  const lastLocked = order.reduce((last, id, index) => locked.has(id) ? index : last, -1);
+  const rest = order.filter((id) => id !== itemId);
+  const floor = lastLocked < 0 ? 0 : rest.indexOf(order[lastLocked]) + 1;
+  const to = Math.min(Math.max(target, floor), rest.length);
+  rest.splice(to, 0, itemId);
+  return rest.every((id, index) => id === order[index]) ? null : rest;
+}

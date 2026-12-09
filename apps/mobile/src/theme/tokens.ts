@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useSyncExternalStore } from "react";
-import { Platform, useColorScheme } from "react-native";
+import { Platform } from "react-native";
 
 export type ThemePreference = "system" | "light" | "dark";
 
@@ -13,6 +13,8 @@ export interface AppColors {
   stageRaised: string;
   panel: string;
   panelStrong: string;
+  /** Active navigation fill: neutral, so yellow stays the one primary action per screen. */
+  surfaceActive: string;
   border: string;
   borderSoft: string;
   text: string;
@@ -21,6 +23,9 @@ export interface AppColors {
   amber: string;
   amberPressed: string;
   amberText: string;
+  /** Live rundown row and the Now label, matching the web rundown. */
+  fire: string;
+  fireText: string;
   amberSoft: string;
   amberBorder: string;
   amberStrongBorder: string;
@@ -31,6 +36,8 @@ export interface AppColors {
   redSoft: string;
   redBorder: string;
   redStrongBorder: string;
+  warn: string;
+  warnSoft: string;
   blue: string;
   black: string;
   white: string;
@@ -38,28 +45,34 @@ export interface AppColors {
 }
 
 const darkColors: AppColors = {
-  stage: "#0A0B0D",
-  stageRaised: "#101216",
-  panel: "#15171C",
-  panelStrong: "#1B1E24",
-  border: "#2A2E36",
-  borderSoft: "#20232A",
-  text: "#F2F3F5",
-  textMuted: "#9CA1AB",
-  textFaint: "#6D737E",
-  amber: "#FFC107",
-  amberPressed: "#E6A900",
-  amberText: "#FFC107",
-  amberSoft: "rgba(255, 193, 7, 0.12)",
-  amberBorder: "rgba(255, 193, 7, 0.30)",
-  amberStrongBorder: "rgba(255, 193, 7, 0.55)",
-  green: "#3DD68C",
-  greenSoft: "rgba(61, 214, 140, 0.10)",
-  greenBorder: "rgba(61, 214, 140, 0.38)",
-  red: "#FF6369",
-  redSoft: "rgba(255, 99, 105, 0.09)",
-  redBorder: "rgba(255, 99, 105, 0.35)",
-  redStrongBorder: "rgba(255, 99, 105, 0.52)",
+  // Values from the Doop mobile redesign (canvas aneicgaHqk, Shell handoff spec).
+  stage: "#0B0B0C",
+  stageRaised: "#131315",
+  panel: "#1A1A1D",
+  panelStrong: "#202024",
+  surfaceActive: "#26262B",
+  border: "#2C2C31",
+  borderSoft: "#222226",
+  text: "#F4F4F5",
+  textMuted: "#A8A8B3",
+  textFaint: "#85858F",
+  amber: "#FFC21A",
+  amberPressed: "#E6AC00",
+  amberText: "#FFC21A",
+  fire: "#FFC107",
+  fireText: "#FFCA28",
+  amberSoft: "rgba(255, 194, 26, 0.12)",
+  amberBorder: "rgba(255, 194, 26, 0.30)",
+  amberStrongBorder: "rgba(255, 194, 26, 0.55)",
+  green: "#3ECF8E",
+  greenSoft: "rgba(62, 207, 142, 0.10)",
+  greenBorder: "rgba(62, 207, 142, 0.38)",
+  red: "#F87171",
+  redSoft: "rgba(248, 113, 113, 0.09)",
+  redBorder: "rgba(248, 113, 113, 0.35)",
+  redStrongBorder: "rgba(248, 113, 113, 0.52)",
+  warn: "#F5A524",
+  warnSoft: "rgba(245, 165, 36, 0.12)",
   blue: "#5B9CFF",
   black: "#090909",
   white: "#FFFFFF",
@@ -71,6 +84,7 @@ const lightColors: AppColors = {
   stageRaised: "#FAF7F0",
   panel: "#EEE7DC",
   panelStrong: "#E5DCCD",
+  surfaceActive: "#DCD2C3",
   border: "#C9BDAE",
   borderSoft: "#DED4C7",
   text: "#29241E",
@@ -79,6 +93,8 @@ const lightColors: AppColors = {
   amber: "#FFB300",
   amberPressed: "#D99500",
   amberText: "#945100",
+  fire: "#FFB300",
+  fireText: "#945100",
   amberSoft: "rgba(184, 106, 0, 0.10)",
   amberBorder: "rgba(166, 91, 0, 0.28)",
   amberStrongBorder: "rgba(166, 91, 0, 0.48)",
@@ -89,6 +105,8 @@ const lightColors: AppColors = {
   redSoft: "rgba(184, 50, 58, 0.08)",
   redBorder: "rgba(184, 50, 58, 0.30)",
   redStrongBorder: "rgba(184, 50, 58, 0.45)",
+  warn: "#9A5B00",
+  warnSoft: "rgba(154, 91, 0, 0.10)",
   blue: "#285CC4",
   black: "#17130D",
   white: "#FFFFFF",
@@ -105,26 +123,6 @@ export interface AppTheme {
 type ResolvedTheme = Omit<AppTheme, "preference">;
 
 const darkTheme: ResolvedTheme = { colorScheme: "dark", colors: darkColors, statusBarStyle: "light" };
-const lightTheme: ResolvedTheme = { colorScheme: "light", colors: lightColors, statusBarStyle: "dark" };
-
-const lightSchemeQuery = "(prefers-color-scheme: light)";
-
-function subscribeToWebColorScheme(onChange: () => void) {
-  if (Platform.OS !== "web" || typeof window === "undefined") return () => undefined;
-  const media = window.matchMedia(lightSchemeQuery);
-  media.addEventListener("change", onChange);
-  return () => media.removeEventListener("change", onChange);
-}
-
-function getWebColorScheme() {
-  if (Platform.OS !== "web" || typeof window === "undefined") return "dark" as const;
-  return window.matchMedia(lightSchemeQuery).matches ? "light" as const : "dark" as const;
-}
-
-function getServerColorScheme() {
-  return "dark" as const;
-}
-
 function isThemePreference(value: unknown): value is ThemePreference {
   return value === "system" || value === "light" || value === "dark";
 }
@@ -194,16 +192,13 @@ export async function setAppThemePreference(preference: ThemePreference): Promis
 }
 
 export function useAppTheme(): AppTheme {
-  const nativeColorScheme = useColorScheme();
-  const webColorScheme = useSyncExternalStore(subscribeToWebColorScheme, getWebColorScheme, getServerColorScheme);
   const preference = useSyncExternalStore(subscribeToThemePreference, getThemePreferenceSnapshot, getServerThemePreference);
   useEffect(() => {
     void hydrateNativeThemePreference();
   }, []);
-  const systemColorScheme = Platform.OS === "web" ? webColorScheme : nativeColorScheme;
-  const colorScheme = preference === "system" ? systemColorScheme : preference;
-  const resolvedTheme = colorScheme === "light" ? lightTheme : darkTheme;
-  return useMemo(() => ({ ...resolvedTheme, preference }), [preference, resolvedTheme]);
+  // The mobile app is dark only (decided, Rey): operators work in dark booths, and Settings no
+  // longer offers Appearance. A saved "light" or "system" choice from an older build is ignored.
+  return useMemo(() => ({ ...darkTheme, preference }), [preference]);
 }
 
 export function createThemedStyles<T>(factory: (colors: AppColors) => T) {
@@ -211,6 +206,7 @@ export function createThemedStyles<T>(factory: (colors: AppColors) => T) {
   const darkStyles = factory(darkColors);
 
   return function useThemedStyles(): T {
+    // Dark only; the light styles stay built so the light palette can return without a rewrite.
     return useAppTheme().colorScheme === "light" ? lightStyles : darkStyles;
   };
 }

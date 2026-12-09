@@ -1,17 +1,15 @@
 import { FailureText } from "@/components/failure-text";
 import { workspaceCopy } from "@showpilot/shared";
 import { useTerms as useWorkspaceTerms } from "@/providers/workspace-provider";
-import { useEffect, useState } from "react";
+import { createContext, useContext, useEffect, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { Redirect, router } from "expo-router";
+import { Redirect, router, type Href } from "expo-router";
 import ChevronRight from "lucide-react-native/icons/chevron-right";
 import ListVideo from "lucide-react-native/icons/list-video";
 import MessageSquareText from "lucide-react-native/icons/message-square-text";
 import MonitorPlay from "lucide-react-native/icons/monitor-play";
 import RadioTower from "lucide-react-native/icons/radio-tower";
 import UsersRound from "lucide-react-native/icons/users-round";
-import Wifi from "lucide-react-native/icons/wifi";
-import WifiOff from "lucide-react-native/icons/wifi-off";
 import {
   ActivityIndicator,
   FlatList,
@@ -35,6 +33,13 @@ import {
 import { formatTimer, timerElapsed } from "@/lib/rundown-state";
 import { formatServiceTime } from "@/lib/service-time";
 import { createThemedStyles, fontFamily, radii, spacing, useAppTheme } from "@/theme/tokens";
+
+/** Where the back button goes. The Run tab renders this screen with no back button. */
+const BackContext = createContext<Href | null>("/(app)/shows");
+function useBack() {
+  const to = useContext(BackContext);
+  return to ? { backTo: to, backLabel: "Back to shows" } : {};
+}
 
 type NativeRuntime = Extract<MobileShowWorkspace["runtime"], { kind: "native" }>;
 type OntimeRuntime = Extract<MobileShowWorkspace["runtime"], { kind: "ontime" }>;
@@ -242,8 +247,9 @@ function WorkspaceList({ workspace, livePanel, items, showId, title, subtitle, o
   const workspaceTerms = useWorkspaceTerms();
   const { colors } = useAppTheme();
   const styles = useStyles();
+  const back = useBack();
   return (
-    <Page backTo="/(app)/shows" backLabel="Back to shows" eyebrow="LIVE WORKSPACE" title={title} scroll={false}>
+    <Page {...back} eyebrow="LIVE WORKSPACE" title={title} scroll={false}>
       <FlatList
         contentContainerStyle={styles.list}
         data={items}
@@ -328,9 +334,19 @@ function OntimeWorkspace({ workspace, runtime, onRefresh, refreshing }: {
   );
 }
 
+/** The Run tab: the same live workspace, as a top-level tab with no back button. */
+export function LiveShowTab() {
+  return (
+    <BackContext.Provider value={null}>
+      <LiveShowScreen />
+    </BackContext.Provider>
+  );
+}
+
 export default function LiveShowScreen() {
   const { colors } = useAppTheme();
   const styles = useStyles();
+  const back = useBack();
   const [manualRefreshing, setManualRefreshing] = useState(false);
   const { organization, organizationPending, data: bootstrap, isPending: bootstrapPending, error: bootstrapError, refetch: refreshBootstrap } = useMobileBootstrap();
   const canView = bootstrap?.identity.permissions.includes("show:view") === true;
@@ -343,17 +359,22 @@ export default function LiveShowScreen() {
       ? (current) => current.state.data?.runtime.kind === "ontime" ? 1_500 : 5_000
       : false,
   });
-  if (organizationPending) return <Page backTo="/(app)/shows" backLabel="Back to shows"><ActivityIndicator accessibilityLabel="Loading workspace" color={colors.amber} size="large" style={styles.loading} /></Page>;
+  if (organizationPending) return <Page {...back}><ActivityIndicator accessibilityLabel="Loading workspace" color={colors.amber} size="large" style={styles.loading} /></Page>;
   if (!organization) return <Redirect href="/organizations" />;
-  if (bootstrapError && !bootstrap) return <Page backTo="/(app)/shows" backLabel="Back to shows" title="Could not open Show"><FailureText accessibilityRole="alert" style={styles.error}>{bootstrapError.message}</FailureText><AppButton label="Retry workspace access" onPress={() => void refreshBootstrap()} /></Page>;
+  if (bootstrapError && !bootstrap) return <Page {...back} title="Could not open Show"><FailureText accessibilityRole="alert" style={styles.error}>{bootstrapError.message}</FailureText><AppButton label="Retry workspace access" onPress={() => void refreshBootstrap()} /></Page>;
   if (bootstrapPending || (canView && query.isPending))
     return (
-      <Page backTo="/(app)/shows" backLabel="Back to shows"><ActivityIndicator color={colors.amber} size="large" style={styles.loading} /></Page>
+      <Page {...back}><ActivityIndicator color={colors.amber} size="large" style={styles.loading} /></Page>
     );
-  if (!canView) return <Redirect href="/(app)/shows" />;
+  if (!canView) {
+    if (back.backTo) return <Redirect href={back.backTo} />;
+    return (
+      <Page eyebrow="RUN" title="Live show"><Text style={styles.error}>Your role does not include the live show. Ask a production manager for show access.</Text></Page>
+    );
+  }
   if (!query.data)
     return (
-      <Page backTo="/(app)/shows" backLabel="Back to shows" eyebrow="LIVE WORKSPACE" title="Could not open Show"><FailureText accessibilityRole="alert" style={styles.error}>The live workspace could not load.</FailureText><AppButton label="Tap to retry" onPress={() => void query.refetch()} /></Page>
+      <Page {...back} eyebrow="LIVE WORKSPACE" title="Could not open Show"><FailureText accessibilityRole="alert" style={styles.error}>The live workspace could not load.</FailureText><AppButton label="Tap to retry" onPress={() => void query.refetch()} /></Page>
     );
   const refresh = async () => {
     setManualRefreshing(true);

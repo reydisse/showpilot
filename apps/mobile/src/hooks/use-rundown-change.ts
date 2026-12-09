@@ -9,7 +9,8 @@ import {
 type TrackedCommand = RundownChangeCommand & { initiatedAt: number };
 type Selection =
   | { action: "remove-item" | "restore-item"; itemId: string }
-  | { action: "clear-all" | "reset" };
+  | { action: "clear-all" | "reset" }
+  | { action: "reorder"; order: string[] };
 
 export function useRundownChange(
   scope: { orgId: string; userId: string; showId: string; serviceDate: string },

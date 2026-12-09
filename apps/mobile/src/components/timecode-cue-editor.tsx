@@ -1,10 +1,11 @@
 import { FailureText } from "@/components/failure-text";
 import { QuietActivity } from "@/components/quiet-activity";
 import { useState } from "react";
-import { StyleSheet, Text, View } from "react-native";
+import { StyleSheet, View } from "react-native";
 import type { useTimecodeCueEdit } from "../hooks/use-timecode-cue-edit";
 import { AppButton } from "./app-button";
-import { OperationsError, OperationsPanel } from "./operations-ui";
+import { AppSheet } from "./app-sheet";
+import { OperationsError } from "./operations-ui";
 import { TimecodeCueFields } from "./timecode-cue-fields";
 import { createThemedStyles, fontFamily } from "../theme/tokens";
 export function TimecodeCueEditor({ scope, editor, canSave, connected }: {
@@ -14,7 +15,7 @@ export function TimecodeCueEditor({ scope, editor, canSave, connected }: {
   const [valid, setValid] = useState(false);
   const draft = editor.draft, attempt = editor.attempt;
   if (!draft) return null;
-  return <OperationsPanel title="Edit cue" detail="Your draft stays with this show when you navigate away.">
+  return <AppSheet visible title="Edit cue" body="Your draft stays with this show when you navigate away." dismissable={!attempt} onClose={editor.cancel}>
       <View style={styles.group}>
         {editor.error ? <OperationsError message={editor.error} /> : null}
         {editor.changed && !attempt ? <><OperationsError message="The cue or frame rate changed. Your draft is kept; it cannot overwrite the current cue." />
@@ -31,8 +32,8 @@ export function TimecodeCueEditor({ scope, editor, canSave, connected }: {
         </View> : <AppButton label="Save cue changes" disabled={!canSave || !valid || editor.changed} onPress={editor.save} />}
       </View>
       {!attempt ? <AppButton label="Discard cue edit" variant="secondary" onPress={editor.cancel} /> : null}
-  </OperationsPanel>;
+  </AppSheet>;
 }
 const useStyles = createThemedStyles(colors => StyleSheet.create({
-  group: { gap: 12 }, text: { color: colors.text, fontFamily, fontSize: 14, lineHeight: 21 },
+  group: { gap: 12 }, text: { color: colors.text, fontFamily, fontSize: 15, lineHeight: 21 },
 }));

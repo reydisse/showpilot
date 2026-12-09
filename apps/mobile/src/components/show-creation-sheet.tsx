@@ -178,29 +178,25 @@ export function ShowCreationSheet(props: {
             editable={editable}
             onChangeText={(value) => field("location", value)}
           />
-          <Text style={styles.label}>Starting rundown</Text>
-          <Text style={styles.copy}>
-            {source.kind === "blank"
-              ? "Start blank"
-              : `${source.kind === "inventory" ? "Inventory" : "Show"}: ${source.name}${source.kind === "show" ? ` (${source.serviceDate})` : ""}`}
-          </Text>
+          <Text style={styles.label} accessibilityRole="header">Starting rundown</Text>
           {sourceMissing ? (
             <Text style={styles.error}>
               This source is not in the current list. Your selection is retained
               and will be checked when creating the show.
             </Text>
           ) : null}
-          <AppButton
+          <View accessibilityRole="radiogroup" style={styles.options}>
+          <OptionRow
             label="Start blank"
-            variant="secondary"
+            selected={source.kind === "blank"}
             disabled={!editable}
             onPress={() => select({ kind: "blank" })}
           />
           {(props.inventory ?? []).map((item) => (
-            <AppButton
+            <OptionRow
               key={item.id}
-              variant="secondary"
               label={`Use inventory: ${item.name}`}
+              selected={source.kind === "inventory" && source.id === item.id}
               disabled={!editable}
               onPress={() =>
                 select(
@@ -218,10 +214,11 @@ export function ShowCreationSheet(props: {
           {(props.shows ?? [])
             .filter((show) => show.serviceDate <= draft.serviceDate)
             .map((show) => (
-              <AppButton
+              <OptionRow
                 key={show.id}
-                variant="secondary"
-                label={`Copy rundown: ${show.name || "Untitled show"} (${show.serviceDate})`}
+                label={`Copy rundown: ${show.name || "Untitled show"}`}
+                detail={show.serviceDate}
+                selected={source.kind === "show" && source.id === show.id}
                 disabled={!editable}
                 onPress={() =>
                   select(
@@ -247,6 +244,7 @@ export function ShowCreationSheet(props: {
                 }
               />
             ))}
+          </View>
           {attempt ? (
             <View accessibilityLiveRegion="polite" style={styles.progress}>
               <Text style={styles.label}>{attempt.label}</Text>
@@ -379,6 +377,26 @@ export function ShowCreationSheet(props: {
     </Modal>
   );
 }
+/** One starting-rundown choice: a radio row, so the selection is always visible. */
+function OptionRow({ label, detail, selected, disabled, onPress }: { label: string; detail?: string; selected: boolean; disabled?: boolean; onPress: () => void }) {
+  const styles = useStyles();
+  return (
+    <Pressable
+      accessibilityRole="radio"
+      accessibilityState={{ checked: selected, disabled }}
+      disabled={disabled}
+      onPress={onPress}
+      style={({ pressed }) => [styles.option, selected && styles.optionSelected, pressed && { opacity: 0.8 }, disabled && { opacity: 0.5 }]}
+    >
+      <View style={[styles.radio, selected && styles.radioSelected]}>{selected ? <View style={styles.radioDot} /> : null}</View>
+      <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
+        <Text numberOfLines={2} style={styles.optionLabel}>{label}</Text>
+        {detail ? <Text style={styles.optionDetail}>{detail}</Text> : null}
+      </View>
+    </Pressable>
+  );
+}
+
 const useStyles = createThemedStyles((colors) =>
   StyleSheet.create({
     header: { flexDirection: "row", alignItems: "center", gap: spacing.medium },
@@ -407,5 +425,13 @@ const useStyles = createThemedStyles((colors) =>
     label: { color: colors.text, fontFamily, fontSize: 14, fontWeight: "700" },
     error: { color: colors.red, fontFamily, fontSize: 14, lineHeight: 21 },
     progress: { gap: spacing.medium },
+    options: { gap: 8 },
+    option: { minHeight: 52, flexDirection: "row", alignItems: "center", gap: 12, borderRadius: 10, borderWidth: 1, borderColor: colors.borderSoft, backgroundColor: colors.stageRaised, paddingHorizontal: 14, paddingVertical: 10 },
+    optionSelected: { borderColor: colors.text, backgroundColor: colors.panel },
+    radio: { width: 20, height: 20, borderRadius: 10, borderWidth: 1.5, borderColor: colors.textMuted, alignItems: "center", justifyContent: "center" },
+    radioSelected: { borderColor: colors.text },
+    radioDot: { width: 10, height: 10, borderRadius: 5, backgroundColor: colors.text },
+    optionLabel: { color: colors.text, fontFamily, fontSize: 15, fontWeight: "500" },
+    optionDetail: { color: colors.textMuted, fontFamily, fontSize: 13 },
   }),
 );

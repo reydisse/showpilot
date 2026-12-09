@@ -1,7 +1,7 @@
 import { FailureText } from "@/components/failure-text";
 import { useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import { Modal, StyleSheet, Text, TextInput, View } from "react-native";
+import { Modal, StyleSheet, TextInput, View } from "react-native";
 import { AppButton } from "@/components/app-button";
 import { Page } from "@/components/page";
 import { clearStoredRundownPin, setStoredRundownPin } from "@/lib/rundown-pin";

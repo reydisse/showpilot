@@ -39,14 +39,15 @@ export function WorkspaceSettings() {
         gap: 14,
         borderWidth: 1,
         borderColor: colors.border,
-        borderRadius: 16,
+        borderRadius: 14,
+        backgroundColor: colors.stageRaised,
         padding: 16,
       }}
     >
-      <Text style={{ color: colors.text, fontSize: 20, fontWeight: "700" }}>
-        Workspace
+      <Text style={{ color: colors.text, fontSize: 15, fontWeight: "600" }}>
+        Workspace type and features
       </Text>
-      <Text style={{ color: colors.textMuted }}>
+      <Text style={{ color: colors.textMuted, fontSize: 13 }}>
         {workspace.label || WORKSPACE_DEFINITIONS[workspace.type].label}
       </Text>
       {linkError ? (
@@ -69,12 +70,13 @@ export function WorkspaceSettings() {
                 minHeight: 44,
                 justifyContent: "center",
                 borderWidth: 1,
-                borderColor: colors.border,
-                borderRadius: 8,
-                padding: 10,
+                borderColor: workspace.type === id ? colors.text : colors.border,
+                backgroundColor: workspace.type === id ? colors.panel : "transparent",
+                borderRadius: 10,
+                paddingHorizontal: 12,
               }}
             >
-              <Text style={{ color: colors.text }}>
+              <Text style={{ color: workspace.type === id ? colors.text : colors.textMuted, fontSize: 15 }}>
                 {WORKSPACE_DEFINITIONS[id].label}
               </Text>
             </Pressable>
@@ -91,6 +93,9 @@ export function WorkspaceSettings() {
             <Switch
               accessibilityLabel={`Also reset features to ${WORKSPACE_DEFINITIONS[type].label} defaults`}
               disabled={busy}
+thumbColor={colors.stage}
+              trackColor={{ false: colors.border, true: colors.text }}
+              ios_backgroundColor={colors.border}
               value={reset}
               onValueChange={reset => edit({ reset })}
             />
@@ -105,10 +110,10 @@ export function WorkspaceSettings() {
             disabled={busy}
             onPress={() => work.submit({ kind: "type", type, resetModules: reset })}
           />
-          <AppButton label="Cancel" disabled={busy} onPress={() => edit({ changing: false })} />
+          <AppButton label="Cancel" variant="secondary" disabled={busy} onPress={() => edit({ changing: false })} />
         </>
       ) : null}
-      <Text style={{ color: colors.textMuted }}>
+      <Text style={{ color: colors.textMuted, fontSize: 13 }}>
         Core features stay on. Hidden features keep their content.
       </Text>
       {MODULE_IDS.map((id) => (
@@ -122,13 +127,16 @@ export function WorkspaceSettings() {
             gap: 12,
           }}
         >
-          <Text style={{ color: colors.text, flex: 1 }}>
+          <Text style={{ color: colors.text, flex: 1, fontSize: 15 }}>
             {WORKSPACE_MODULES[id]}
             {CORE_MODULES.includes(id) ? " · Required" : ""}
           </Text>
           <Switch
             accessibilityLabel={WORKSPACE_MODULES[id]}
             disabled={!canManage || busy || CORE_MODULES.includes(id)}
+            thumbColor={colors.stage}
+            trackColor={{ false: colors.border, true: colors.text }}
+            ios_backgroundColor={colors.border}
             value={workspace.modules.includes(id)}
             onValueChange={enabled => work.submit({ kind: "module", module: id, enabled })}
           />
@@ -137,6 +145,7 @@ export function WorkspaceSettings() {
       {WORKSPACE_DEFINITIONS[workspace.type].customizable ? (
         <AppButton
           label="Edit names on the web"
+          variant="secondary"
           onPress={() => {
             setLinkError("");
             void runMobileOperation(async () => { await Linking.openURL(`${SHOWPILOT_URL}/${organization.slug}/settings?section=workspace`); }, undefined, 8000)
