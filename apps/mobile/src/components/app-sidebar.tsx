@@ -125,7 +125,7 @@ function useNavItems(tabs: BottomTabBarProps, badges: Badges, after: () => void)
   const listed = new Set(Object.values(TOOL_ROUTES).flat());
   const more: NavItem = { key: "more", icon: LayoutGrid, title: "All tools", active: Boolean(inner && !listed.has(inner)), onPress: () => {
     after();
-    router.navigate("/operations");
+    router.navigate("/all-tools");
   } };
   return { main, groups, more };
 }

@@ -3,26 +3,17 @@ import { workspaceCopy , isEmojiReaction, QUICK_REACTION_EMOJIS } from "@showpil
 import { useTerms as useWorkspaceTerms } from "@/providers/workspace-provider";
 import { Fragment, useMemo, useState, type ReactNode } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import AlertTriangle from "lucide-react-native/icons/triangle-alert";
-import CheckCircle2 from "lucide-react-native/icons/circle-check-big";
-import CircleDot from "lucide-react-native/icons/circle-dot";
-import Eye from "lucide-react-native/icons/eye";
-import Hand from "lucide-react-native/icons/hand";
 import Archive from "lucide-react-native/icons/archive";
-import MessageCircle from "lucide-react-native/icons/message-circle";
 import MessageCirclePlus from "lucide-react-native/icons/message-circle-plus";
-import Pencil from "lucide-react-native/icons/pencil";
-import Plus from "lucide-react-native/icons/plus";
 import Search from "lucide-react-native/icons/search";
-import Send from "lucide-react-native/icons/send";
-import Trash2 from "lucide-react-native/icons/trash-2";
-import UserRound from "lucide-react-native/icons/user-round";
-import UsersRound from "lucide-react-native/icons/users-round";
 import X from "lucide-react-native/icons/x";
 import { Redirect, useLocalSearchParams, useRouter } from "expo-router";
 import * as Haptics from "@/lib/haptics";
-import { ActivityIndicator, Alert, FlatList, Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
+import { ActivityIndicator, Alert, FlatList, Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, useWindowDimensions, View } from "react-native";
+import { SafeAreaView } from "react-native-safe-area-context";
 import { AppButton } from "@/components/app-button";
+import { AppSheet, ConfirmSheet } from "@/components/app-sheet";
+import { AppTag, type AppTagTone } from "@/components/app-tag";
 import { Page } from "@/components/page";
 import { LoadingView } from "@/components/loading-view";
 import { useMobileBootstrap } from "@/hooks/use-mobile-bootstrap";
@@ -45,6 +36,7 @@ import { getServiceDateForTimeZone } from "@/lib/service-time";
 import { createLocalRequestId } from "@/lib/request-id";
 import { createThemedStyles, fontFamily, radii, spacing, useAppTheme } from "@/theme/tokens";
 
+const mono = "monospace";
 const categories = ["audio", "video", "lighting", "network", "power", "software", "hardware", "stream", "other"] as const;
 const severities = ["low", "medium", "high", "critical"] as const;
 type IncidentFilter = "open" | "resolved" | "all";
@@ -59,10 +51,41 @@ function isIncidentSeverity(value: string): value is (typeof severities)[number]
   return severities.some((severity) => severity === value.toLowerCase());
 }
 
+const capitalize = (value: string) => value ? value[0].toUpperCase() + value.slice(1) : value;
+
+/** critical/high → danger · medium → warn · low → neutral. */
+function severityTone(severity: string): AppTagTone {
+  const value = severity.toLowerCase();
+  if (value === "critical" || value === "high") return "danger";
+  if (value === "medium") return "warn";
+  return "neutral";
+}
+
+function clockTime(value: string | null | undefined) {
+  if (!value) return "";
+  const date = new Date(value);
+  return Number.isNaN(date.valueOf()) ? "" : date.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+}
+
+function dayLabel(serviceDate: string) {
+  const date = new Date(`${serviceDate}T12:00:00`);
+  return Number.isNaN(date.valueOf()) ? serviceDate : date.toLocaleDateString([], { weekday: "short", day: "numeric", month: "short", year: "numeric" });
+}
+
+function initials(name: string) {
+  return name.split(/\s+/).filter(Boolean).map((part) => part[0]).join("").slice(0, 2).toUpperCase() || "?";
+}
+
+/**
+ * Incidents: Open / Resolved / All, each row with severity and status tags. Tapping opens
+ * the incident: a sheet on the phone, beside the list on iPad landscape. Report incident is
+ * the one yellow; Claim, Assign, Acknowledge and Resolve are neutral.
+ */
 export default function IncidentsScreen() {
   const workspaceTerms = useWorkspaceTerms();
   const { colors } = useAppTheme();
   const styles = useStyles();
+  const { width, height } = useWindowDimensions();
   const router = useRouter();
   const params = useLocalSearchParams<{ incident?: string }>();
   const focusedIncidentId = typeof params.incident === "string" ? params.incident : null;
@@ -77,6 +100,9 @@ export default function IncidentsScreen() {
   const [category, setCategory] = useState<(typeof categories)[number]>("audio");
   const [severity, setSeverity] = useState<(typeof severities)[number]>("medium");
   const [description, setDescription] = useState("");
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [resolving, setResolving] = useState<MobileIncident | null>(null);
+  const [resolutionNote, setResolutionNote] = useState("");
   const reportServiceDate = bootstrap?.timeZone
     ? getServiceDateForTimeZone(bootstrap.timeZone)
     : null;
@@ -157,7 +183,6 @@ export default function IncidentsScreen() {
     },
     onError: (error) => Alert.alert("Reaction not saved", error.message),
   });
-  const openCount = query.data?.incidents.filter((incident) => incident.status === "open").length ?? 0;
   const currentUserId = bootstrap?.identity.userId;
   const canAssignOthers = query.data?.canAssignResponders ?? false;
   const visibleIncidents = useMemo(() => {
@@ -198,10 +223,23 @@ export default function IncidentsScreen() {
   }
 
   function confirmResolve(incident: MobileIncident) {
-    Alert.alert("Resolve incident?", "This moves the incident into history and records you as the resolver.", [
-      { text: "Keep open", style: "cancel" },
-      { text: "Resolve", onPress: () => commandMutation.mutate({ incidentId: incident.id, action: "resolve" }) },
-    ]);
+    setResolutionNote("");
+    setResolving(incident);
+  }
+
+  async function resolve() {
+    if (!resolving) return;
+    const note = resolutionNote.trim();
+    try {
+      // A resolution note is posted as an update first, so it sits with the incident's history.
+      if (note && query.data?.discussionEnabled) {
+        await commentMutation.mutateAsync({ incidentId: resolving.id, requestId: createLocalRequestId(), body: note, parentId: null });
+      }
+      await commandMutation.mutateAsync({ incidentId: resolving.id, action: "resolve" });
+      setResolving(null);
+    } catch {
+      // Each mutation presents its own actionable error.
+    }
   }
 
   function confirmRemove(incident: MobileIncident) {
@@ -211,6 +249,135 @@ export default function IncidentsScreen() {
     ]);
   }
 
+  const split = width >= 1000 && width > height;
+  const counts = {
+    open: query.data?.incidents.filter((incident) => incident.status === "open").length ?? 0,
+    resolved: query.data?.incidents.filter((incident) => incident.status !== "open").length ?? 0,
+    all: query.data?.incidents.length ?? 0,
+  };
+  const selected = visibleIncidents.find((incident) => incident.id === (selectedId ?? focusedIncidentId))
+    ?? (split ? visibleIncidents[0] : undefined)
+    ?? null;
+  const detailOpen = !split && Boolean(selectedId);
+
+  const detail = (incident: MobileIncident) => {
+    const open = incident.status === "open";
+    const assignedToMe = incident.assignedTo === currentUserId;
+    const canManage = query.data?.canManage ?? false;
+    const incidentComments = query.data?.comments.filter((comment) => comment.incidentId === incident.id) ?? [];
+    return (
+      <View style={styles.detail}>
+        <View style={styles.tagRow}>
+          <AppTag label={capitalize(incident.severity)} tone={severityTone(incident.severity)} />
+          <AppTag label={open ? "Open" : "Resolved"} tone={open ? "strong" : "ok"} />
+        </View>
+        <Text style={styles.detailEyebrow}>{[incident.category.toUpperCase(), dayLabel(incident.serviceDate).toUpperCase(), clockTime(incident.timestamp)].filter(Boolean).join(" · ")}</Text>
+        <Text style={styles.detailTitle}>{incident.description}</Text>
+        <Text style={styles.meta}>
+          Reported by {incident.reportedBy}{incident.assignedName ? ` · ${assignedToMe ? "Assigned to you" : incident.assignedName}` : " · Unassigned"}{incident.acknowledgedAt ? ` · acknowledged ${clockTime(incident.acknowledgedAt)}` : ""}
+        </Text>
+        {incident.resolvedBy ? <Text style={styles.meta}>Resolved by {incident.resolvedBy}{incident.resolvedAt ? ` · ${new Date(incident.resolvedAt).toLocaleString()}` : ""}</Text> : null}
+        {canManage || canAssignOthers ? (
+          <View style={styles.actions}>
+            {canManage && open && !incident.assignedTo ? <AppButton label="Claim" variant="secondary" style={styles.action} disabled={commandMutation.isPending} onPress={() => commandMutation.mutate({ incidentId: incident.id, action: "claim" })} /> : null}
+            {canManage && open && assignedToMe && !incident.acknowledgedAt ? <AppButton label="Acknowledge" variant="secondary" style={styles.action} disabled={commandMutation.isPending} onPress={() => commandMutation.mutate({ incidentId: incident.id, action: "acknowledge" })} /> : null}
+            {canAssignOthers && open && !incident.assignedTo ? <AppButton label="Assign responder" variant="secondary" style={styles.action} onPress={() => setAssigningIncident(incident)} /> : null}
+            {canManage && open ? <AppButton label="Resolve" variant="secondary" style={styles.action} onPress={() => confirmResolve(incident)} /> : null}
+          </View>
+        ) : null}
+        {canManage || (canAssignOthers && open && incident.assignedTo) ? (
+          <View style={styles.ghostRow}>
+            {canAssignOthers && open && incident.assignedTo ? <Ghost label="Reassign" onPress={() => setAssigningIncident(incident)} /> : null}
+            {canAssignOthers && open && incident.assignedTo ? <Ghost label="Return to unassigned queue" onPress={() => commandMutation.mutate({ incidentId: incident.id, action: "unassign" })} /> : null}
+            {canManage ? <Ghost label="Edit incident" a11y={`Edit ${incident.category} incident`} onPress={() => startEdit(incident)} /> : null}
+            {canManage ? <Ghost label="Delete" a11y={`Delete ${incident.category} incident`} danger onPress={() => confirmRemove(incident)} /> : null}
+          </View>
+        ) : null}
+        <IncidentDiscussion
+          alwaysOpen
+          comments={incidentComments}
+          currentUserId={currentUserId}
+          enabled={query.data?.discussionEnabled ?? false}
+          incident={incident}
+          pending={commentMutation.isPending || reactionMutation.isPending}
+          reactions={query.data?.reactions ?? []}
+          onComment={async (input) => { await commentMutation.mutateAsync(input); }}
+          onReaction={async (input) => { await reactionMutation.mutateAsync(input); }}
+        />
+      </View>
+    );
+  };
+
+  const list = (
+    <FlatList
+      automaticallyAdjustKeyboardInsets
+      style={split ? styles.listColumn : styles.listPhone}
+      contentContainerStyle={styles.list}
+      data={visibleIncidents}
+      initialNumToRender={10}
+      keyboardDismissMode="on-drag"
+      keyboardShouldPersistTaps="handled"
+      keyExtractor={(incident) => incident.id}
+      ListHeaderComponent={
+        <View style={styles.listHeader}>
+          <View accessibilityRole="tablist" style={styles.segment}>
+            {(["open", "resolved", "all"] as const).map((value) => (
+              <Pressable accessibilityRole="tab" accessibilityState={{ selected: filter === value }} key={value} onPress={() => setFilter(value)} style={[styles.segmentItem, filter === value && styles.segmentItemActive]}>
+                <Text style={[styles.segmentText, filter === value && styles.segmentTextActive]}>{capitalize(value)} <Text style={styles.segmentCount}>{counts[value]}</Text></Text>
+              </Pressable>
+            ))}
+          </View>
+          <View style={styles.searchBox}>
+            <Search color={colors.textFaint} size={17} />
+            <TextInput accessibilityLabel="Search incident history" onChangeText={setSearch} placeholder="Search incidents, reporters, or owners" placeholderTextColor={colors.textFaint} style={styles.searchInput} value={search} />
+            {search ? (
+              <Pressable accessibilityRole="button" accessibilityLabel="Clear incident search" hitSlop={8} onPress={() => setSearch("")}><X color={colors.textMuted} size={17} /></Pressable>
+            ) : null}
+          </View>
+          {query.data?.historyEnabled ? (
+            <Pressable accessibilityRole="button" onPress={() => router.push("/incidents-history")} style={styles.historyButton}><Archive color={colors.textMuted} size={15} /><Text style={styles.historyButtonText}>Full history</Text></Pressable>
+          ) : null}
+          {query.isPending ? (
+            <ActivityIndicator color={colors.textMuted} />
+          ) : null}
+          {query.error ? (
+            <Pressable accessibilityRole="button" accessibilityLabel="Retry loading incidents" onPress={() => void query.refetch()} style={styles.retryButton}>
+              <FailureText accessibilityRole="alert" style={styles.error}>{query.error.message}</FailureText>
+              <Text style={styles.retryText}>Tap to retry</Text>
+            </Pressable>
+          ) : null}
+        </View>
+      }
+      ListEmptyComponent={
+        query.data && !query.isPending ? (
+          <Text style={styles.empty}>{search ? "No incidents match this search." : `No ${filter === "all" ? "" : `${filter} `}incidents.`}</Text>
+        ) : null
+      }
+      maxToRenderPerBatch={10}
+      onRefresh={() => void query.refetch()}
+      refreshing={query.isRefetching}
+      renderItem={({ item: incident }) => {
+        const open = incident.status === "open";
+        const active = split && selected?.id === incident.id;
+        const comments = query.data?.comments.filter((comment) => comment.incidentId === incident.id).length ?? incident.commentCount;
+        return (
+          <Pressable accessibilityRole="button" accessibilityLabel={`${incident.severity} ${incident.category} incident, ${open ? "open" : "resolved"}: ${incident.description}`} accessibilityState={{ selected: active }}
+            onPress={() => setSelectedId(incident.id)} style={({ pressed }) => [styles.row, active && styles.rowActive, pressed && styles.pressed]}>
+            {active ? <View style={styles.rule} /> : null}
+            <View style={styles.rowTop}>
+              <AppTag label={capitalize(incident.severity)} tone={severityTone(incident.severity)} />
+              <Text numberOfLines={1} style={styles.rowCategory}>{capitalize(incident.category)}</Text>
+              <AppTag label={open ? "Open" : "Resolved"} tone={open ? "strong" : "ok"} />
+            </View>
+            <Text numberOfLines={2} style={styles.rowDescription}>{incident.description}</Text>
+            <Text style={styles.meta}>{[`Reported by ${incident.reportedBy}`, clockTime(incident.timestamp), incident.assignedName ? `${incident.assignedName}${incident.acknowledgedAt ? " · acknowledged" : ""}` : "Unassigned", comments ? `${comments} ${comments === 1 ? "comment" : "comments"}` : null].filter(Boolean).join(" · ")}</Text>
+          </Pressable>
+        );
+      }}
+      windowSize={7}
+    />
+  );
+
   return (
     <Page
       backTo="/operations"
@@ -218,198 +385,118 @@ export default function IncidentsScreen() {
       eyebrow="OPERATIONS LOG"
       title="Incidents"
       scroll={false}
-      action={
-        query.data?.canReport ? (
-          <Pressable accessibilityRole="button" accessibilityLabel="Report incident" onPress={startReport} style={styles.addButton}><Plus color={colors.black} size={20} /></Pressable>
-        ) : null
-      }
+      maxWidth={split ? 2000 : undefined}
+      action={query.data?.canReport ? <AppButton label="Report incident" onPress={startReport} style={styles.headerButton} /> : null}
     >
-      <FlatList
-        automaticallyAdjustKeyboardInsets
-        contentContainerStyle={styles.list}
-        data={visibleIncidents}
-        initialNumToRender={10}
-        keyboardDismissMode="on-drag"
-        keyboardShouldPersistTaps="handled"
-        keyExtractor={(incident) => incident.id}
-        ListHeaderComponent={
-          <View style={styles.listHeader}>
-            <View style={styles.summaryRow}>
-              <View style={styles.summary}><AlertTriangle color={openCount ? colors.red : colors.green} size={20} /><Text style={styles.summaryValue}>{openCount}</Text><Text style={styles.summaryText}>open {openCount === 1 ? "incident" : "incidents"}</Text></View>
-              {query.data?.historyEnabled ? (
-                <Pressable accessibilityRole="button" onPress={() => router.push("/incidents-history")} style={styles.historyButton}><Archive color={colors.textMuted} size={15} /><Text style={styles.historyButtonText}>Full history</Text></Pressable>
-              ) : null}
-            </View>
-            {reporting ? (
-              <View style={styles.form}>
-                <View style={styles.formHeader}><Text style={styles.formTitle}>{editingId ? "Edit incident" : "Report what happened"}</Text><Pressable accessibilityLabel="Close incident form" hitSlop={8} onPress={() => { setReporting(false); setEditingId(null); }}><Text style={styles.cancelText}>Cancel</Text></Pressable></View>
-                <Text style={styles.label}>CATEGORY</Text>
-                <View accessibilityRole="radiogroup" style={styles.choices}>
-                  {categories.map((value) => (
-                    <Pressable accessibilityRole="radio" accessibilityState={{ checked: category === value }} key={value} onPress={() => setCategory(value)} style={[styles.choice, category === value && styles.choiceActive]}><Text style={[styles.choiceText, category === value && styles.choiceTextActive]}>{value}</Text></Pressable>
-                  ))}
-                </View>
-                <Text style={styles.label}>SEVERITY</Text>
-                <View accessibilityRole="radiogroup" style={styles.choices}>
-                  {severities.map((value) => (
-                    <Pressable accessibilityRole="radio" accessibilityState={{ checked: severity === value }} key={value} onPress={() => setSeverity(value)} style={[styles.choice, severity === value && styles.choiceActive]}><Text style={[styles.choiceText, severity === value && styles.choiceTextActive]}>{value}</Text></Pressable>
-                  ))}
-                </View>
-                <Text style={styles.label}>DESCRIPTION</Text>
-                <TextInput accessibilityLabel="Incident description" multiline maxLength={2000} value={description} onChangeText={setDescription} placeholder="What failed, what is affected, and what has already been tried?" placeholderTextColor={colors.textFaint} style={styles.input} />
-                <View style={styles.serviceDateRow}>
-                  <Text style={styles.serviceDateLabel}>
-                    {workspaceCopy("SERVICE DATE", workspaceTerms)}
-                  </Text>
-                  <Text style={styles.serviceDateValue}>{reportServiceDate ?? ""}</Text>
-                </View>
-                <AppButton label={editingId ? "Save changes" : "Report incident"} loading={mutation.isPending} disabled={mutation.isPending || (!editingId && !reportServiceDate) || description.trim().length < 2} onPress={() => mutation.mutate()} />
-              </View>
-            ) : null}
-            <View accessibilityRole="tablist" style={styles.filters}>
-              {(["open", "resolved", "all"] as const).map((value) => (
-                <Pressable accessibilityRole="tab" accessibilityState={{ selected: filter === value }} key={value} onPress={() => setFilter(value)} style={[styles.filter, filter === value && styles.filterActive]}><Text style={[styles.filterText, filter === value && styles.filterTextActive]}>{value}</Text></Pressable>
-              ))}
-            </View>
-            <View style={styles.searchBox}>
-              <Search color={colors.textFaint} size={17} />
-              <TextInput accessibilityLabel="Search incident history" onChangeText={setSearch} placeholder="Search incidents, reporters, or owners" placeholderTextColor={colors.textFaint} style={styles.searchInput} value={search} />
-              {search ? (
-                <Pressable accessibilityLabel="Clear incident search" onPress={() => setSearch("")}><Text style={styles.cancelText}>Clear</Text></Pressable>
-              ) : null}
-            </View>
-            {query.isPending ? (
-              <ActivityIndicator color={colors.amber} size="large" />
-            ) : null}
-            {query.error ? (
-              <Pressable accessibilityRole="button" onPress={() => void query.refetch()} style={styles.retryButton}>
-                <FailureText accessibilityRole="alert" style={styles.error}>{query.error.message}</FailureText>
-                <Text style={styles.retryText}>Tap to retry</Text>
-              </Pressable>
-            ) : null}
-          </View>
-        }
-        ListEmptyComponent={
-          query.data && !query.isPending ? (
-            <Text style={styles.empty}>{search ? "No incidents match this search." : `No ${filter === "all" ? "" : `${filter} `}incidents.`}</Text>
-          ) : null
-        }
-        maxToRenderPerBatch={10}
-        onRefresh={() => void query.refetch()}
-        refreshing={query.isRefetching}
-        renderItem={({ item: incident }) => {
-          const open = incident.status === "open";
-          const assignedToMe = incident.assignedTo === currentUserId;
-          const incidentComments = query.data?.comments.filter((comment) => comment.incidentId === incident.id) ?? [];
-          return (
-            <View style={[styles.card, open && (incident.severity === "high" || incident.severity === "critical") && styles.cardHigh]}>
-              <View style={styles.cardHeader}>
-                {open ? (
-                  <CircleDot color={incident.severity === "high" || incident.severity === "critical" ? colors.red : colors.amber} size={16} />
-                ) : (
-                  <CheckCircle2 color={colors.green} size={16} />
-                )}
-                <Text style={styles.category}>{incident.category}</Text>
-                <Text style={[styles.severity, (incident.severity === "high" || incident.severity === "critical") && styles.severityHigh]}>{incident.severity}</Text>
-                <Text style={styles.date}>{incident.serviceDate}</Text>
-              </View>
-              <Text style={styles.description}>{incident.description}</Text>
-              <View style={styles.owner}>
-                <UserRound color={colors.textFaint} size={13} />
-                <Text style={styles.ownerText}>{incident.assignedName || `Reported by ${incident.reportedBy}`}</Text>
-                <Text style={styles.status}>{incident.status}</Text>
-              </View>
-              {incident.resolvedBy ? (
-                <Text style={styles.timeline}>Resolved by {incident.resolvedBy}{incident.resolvedAt ? ` · ${new Date(incident.resolvedAt).toLocaleString()}` : ""}</Text>
-              ) : incident.acknowledgedAt ? (
-                <Text style={styles.timeline}>Acknowledged · {new Date(incident.acknowledgedAt).toLocaleString()}</Text>
-              ) : incident.assignedName ? (
-                <Text style={styles.timeline}></Text>
-              ) : null}
-              <IncidentDiscussion
-                comments={incidentComments}
-                currentUserId={currentUserId}
-                enabled={query.data?.discussionEnabled ?? false}
-                incident={incident}
-                pending={commentMutation.isPending || reactionMutation.isPending}
-                reactions={query.data?.reactions ?? []}
-                onComment={async (input) => { await commentMutation.mutateAsync(input); }}
-                onReaction={async (input) => { await reactionMutation.mutateAsync(input); }}
-              />
-              <View style={styles.cardActions}>
-                {query.data?.canManage && open && !incident.assignedTo ? (
-                  <Pressable accessibilityRole="button" onPress={() => commandMutation.mutate({ incidentId: incident.id, action: "claim" })} style={styles.actionButton}><Hand color={colors.amberText} size={14} /><Text style={styles.actionText}>Claim</Text></Pressable>
-                ) : null}
-                {canAssignOthers && open ? (
-                  <Pressable accessibilityRole="button" onPress={() => setAssigningIncident(incident)} style={styles.actionButton}><UsersRound color={colors.amberText} size={14} /><Text style={styles.actionText}>{incident.assignedTo ? "Reassign" : "Assign"}</Text></Pressable>
-                ) : null}
-                {query.data?.canManage && open && assignedToMe && !incident.acknowledgedAt ? (
-                  <Pressable accessibilityRole="button" onPress={() => commandMutation.mutate({ incidentId: incident.id, action: "acknowledge" })} style={styles.actionButton}><Eye color={colors.amberText} size={14} /><Text style={styles.actionText}>Acknowledge</Text></Pressable>
-                ) : null}
-                {query.data?.canManage && open ? (
-                  <Pressable accessibilityRole="button" onPress={() => confirmResolve(incident)} style={styles.actionButton}><CheckCircle2 color={colors.green} size={14} /><Text style={styles.actionText}>Resolve</Text></Pressable>
-                ) : null}
-                {query.data?.canManage ? (
-                  <Pressable accessibilityLabel={`Edit ${incident.category} incident`} onPress={() => startEdit(incident)} style={styles.iconButton}><Pencil color={colors.textMuted} size={15} /></Pressable>
-                ) : null}
-                {query.data?.canManage ? (
-                  <Pressable accessibilityLabel={`Delete ${incident.category} incident`} onPress={() => confirmRemove(incident)} style={styles.iconButton}><Trash2 color={colors.red} size={15} /></Pressable>
-                ) : null}
-              </View>
-            </View>
-          );
-        }}
-        windowSize={7}
-      />
-      <Modal animationType="slide" onRequestClose={() => setAssigningIncident(null)} transparent visible={Boolean(assigningIncident)}>
-        <View style={styles.modalBackdrop}>
-          <View style={styles.modalCard}>
-            <View style={styles.modalHeader}>
-              <View style={styles.modalHeading}>
-                <Text style={styles.modalTitle}>Assign responder</Text>
-                <Text style={styles.modalSubtitle}>Only people with incident management access appear here.</Text>
-              </View>
-              <Pressable accessibilityLabel="Close responder picker" onPress={() => setAssigningIncident(null)} style={styles.iconButton}>
-                <X color={colors.textMuted} size={19} />
-              </Pressable>
-            </View>
-            <ScrollView contentContainerStyle={styles.responderList}>
-              {assigningIncident?.assignedTo ? (
-                <Pressable
-                  accessibilityRole="button"
-                  disabled={commandMutation.isPending}
-                  onPress={() => commandMutation.mutate({ incidentId: assigningIncident.id, action: "unassign" })}
-                  style={[styles.responderChoice, styles.unassignChoice]}
-                >
-                  <Text style={styles.responderName}>Return to unassigned queue</Text>
-                  <Text style={styles.responderRole}>Remove the current owner</Text>
-                </Pressable>
-              ) : null}
-              {query.data?.responders.map((responder) => {
-                const selected = responder.userId === assigningIncident?.assignedTo;
-                return (
-                  <Pressable
-                    accessibilityRole="button"
-                    accessibilityState={{ disabled: commandMutation.isPending || selected, selected }}
-                    key={responder.userId}
-                    disabled={commandMutation.isPending || selected}
-                    onPress={() => assigningIncident && commandMutation.mutate({ incidentId: assigningIncident.id, action: "assign", targetUserId: responder.userId })}
-                    style={[styles.responderChoice, selected && styles.responderChoiceActive]}
-                  >
-                    <Text style={styles.responderName}>{responder.name}</Text>
-                    <Text style={styles.responderRole}>{responder.role}{selected ? " · Current owner" : ""}</Text>
-                  </Pressable>
-                );
-              })}
-            </ScrollView>
-          </View>
+      {split ? (
+        <View style={styles.split}>
+          {list}
+          <ScrollView style={styles.flex} contentContainerStyle={styles.detailScroll} keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets>
+            {selected ? detail(selected) : <Text style={styles.empty}>Select an incident to see its details and updates.</Text>}
+          </ScrollView>
         </View>
+      ) : list}
+
+      <Modal animationType="slide" presentationStyle="pageSheet" visible={detailOpen} onRequestClose={() => setSelectedId(null)}>
+        <SafeAreaView edges={["bottom"]} style={styles.modalPage}>
+          <View style={styles.modalBar}>
+            <Text style={styles.modalEyebrow}>OPERATIONS LOG</Text>
+            <Pressable accessibilityRole="button" accessibilityLabel="Close incident" onPress={() => setSelectedId(null)} style={styles.closeButton}><X color={colors.text} size={22} /></Pressable>
+          </View>
+          <ScrollView contentContainerStyle={styles.detailScroll} keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets>
+            {selected ? detail(selected) : null}
+          </ScrollView>
+        </SafeAreaView>
       </Modal>
+
+      <AppSheet
+        visible={reporting}
+        title={editingId ? "Edit incident" : "Report what happened"}
+        body={editingId ? undefined : `${workspaceCopy("Service date", workspaceTerms)} ${reportServiceDate ? dayLabel(reportServiceDate) : ""}`}
+        dismissable={!mutation.isPending}
+        onClose={() => { setReporting(false); setEditingId(null); }}
+        footer={<>
+          <AppButton label="Cancel" variant="secondary" disabled={mutation.isPending} onPress={() => { setReporting(false); setEditingId(null); }} />
+          <AppButton label={editingId ? "Save changes" : "Report incident"} loading={mutation.isPending} disabled={mutation.isPending || (!editingId && !reportServiceDate) || description.trim().length < 2} onPress={() => mutation.mutate()} />
+        </>}
+      >
+        <Text style={styles.label}>CATEGORY</Text>
+        <View accessibilityRole="radiogroup" style={styles.choices}>
+          {categories.map((value) => (
+            <Pressable accessibilityRole="radio" accessibilityState={{ checked: category === value }} key={value} onPress={() => setCategory(value)} style={[styles.choice, category === value && styles.choiceActive]}><Text style={[styles.choiceText, category === value && styles.choiceTextActive]}>{capitalize(value)}</Text></Pressable>
+          ))}
+        </View>
+        <Text style={styles.label}>SEVERITY</Text>
+        <View accessibilityRole="radiogroup" style={styles.choices}>
+          {severities.map((value) => (
+            <Pressable accessibilityRole="radio" accessibilityState={{ checked: severity === value }} key={value} onPress={() => setSeverity(value)} style={[styles.choice, severity === value && styles.choiceActive]}><Text style={[styles.choiceText, severity === value && styles.choiceTextActive]}>{capitalize(value)}</Text></Pressable>
+          ))}
+        </View>
+        <Text style={styles.fieldLabel}>Description</Text>
+        <TextInput accessibilityLabel="Incident description" multiline maxLength={2000} value={description} onChangeText={setDescription} placeholder="What failed, what is affected, and what has already been tried?" placeholderTextColor={colors.textFaint} style={styles.input} />
+      </AppSheet>
+
+      <ConfirmSheet
+        visible={Boolean(resolving)}
+        title="Resolve incident?"
+        body="This moves the incident into history and records you as the resolver."
+        cancelLabel="Keep open"
+        confirmLabel="Resolve"
+        tone="primary"
+        loading={commandMutation.isPending || commentMutation.isPending}
+        onCancel={() => setResolving(null)}
+        onConfirm={() => void resolve()}
+      >
+        {query.data?.discussionEnabled ? <>
+          <Text style={styles.fieldLabel}>Resolution note</Text>
+          <TextInput accessibilityLabel="Resolution note" multiline maxLength={2000} value={resolutionNote} onChangeText={setResolutionNote} placeholder="Add a resolution note or follow-up…" placeholderTextColor={colors.textFaint} style={styles.input} />
+        </> : null}
+      </ConfirmSheet>
+
+      <AppSheet visible={Boolean(assigningIncident)} title="Assign responder" body="Only people with incident management access appear here." dismissable={!commandMutation.isPending} onClose={() => setAssigningIncident(null)}>
+        {assigningIncident?.assignedTo ? (
+          <Pressable
+            accessibilityRole="button"
+            disabled={commandMutation.isPending}
+            onPress={() => commandMutation.mutate({ incidentId: assigningIncident.id, action: "unassign" })}
+            style={styles.responderChoice}
+          >
+            <Text style={styles.responderName}>Return to unassigned queue</Text>
+            <Text style={styles.responderRole}>Remove the current owner</Text>
+          </Pressable>
+        ) : null}
+        {query.data?.responders.map((responder) => {
+          const current = responder.userId === assigningIncident?.assignedTo;
+          return (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityState={{ disabled: commandMutation.isPending || current, selected: current }}
+              key={responder.userId}
+              disabled={commandMutation.isPending || current}
+              onPress={() => assigningIncident && commandMutation.mutate({ incidentId: assigningIncident.id, action: "assign", targetUserId: responder.userId })}
+              style={[styles.responderChoice, current && styles.responderChoiceActive]}
+            >
+              <Text style={styles.responderName}>{responder.name}</Text>
+              <Text style={styles.responderRole}>{responder.role}{current ? " · Current owner" : ""}</Text>
+            </Pressable>
+          );
+        })}
+      </AppSheet>
     </Page>
   );
 }
 
+function Ghost({ label, a11y, danger, onPress }: { label: string; a11y?: string; danger?: boolean; onPress: () => void }) {
+  const styles = useStyles();
+  return (
+    <Pressable accessibilityRole="button" accessibilityLabel={a11y ?? label} onPress={onPress} style={({ pressed }) => [styles.ghost, pressed && styles.pressed]}>
+      <Text style={[styles.ghostText, danger && styles.ghostDanger]}>{label}</Text>
+    </Pressable>
+  );
+}
+
 function IncidentDiscussion({
+  alwaysOpen,
   comments,
   currentUserId,
   enabled,
@@ -419,6 +506,7 @@ function IncidentDiscussion({
   onComment,
   onReaction,
 }: {
+  alwaysOpen?: boolean;
   comments: MobileIncidentComment[];
   currentUserId?: string;
   enabled: boolean;
@@ -439,12 +527,13 @@ function IncidentDiscussion({
 }) {
   const { colors } = useAppTheme();
   const styles = useStyles();
-  const [open, setOpen] = useState(false);
+  const [expanded, setExpanded] = useState(false);
   const [draft, setDraft] = useState("");
   const [replyTo, setReplyTo] = useState<string | null>(null);
   const [reactionPickerFor, setReactionPickerFor] = useState<string | null>(null);
   const [customReaction, setCustomReaction] = useState("");
   if (!enabled) return null;
+  const open = alwaysOpen || expanded;
   const roots = comments.filter((comment) => !comment.parentId);
 
   async function submitComment() {
@@ -471,71 +560,69 @@ function IncidentDiscussion({
     return (
       <Fragment key={comment.id}>
         <View style={[styles.comment, depth > 0 && styles.commentReply]}>
-          {parent ? (
-            <View style={styles.replyQuote}><Text numberOfLines={1} style={styles.replyQuoteAuthor}>Replying to {parent.authorName}</Text><Text numberOfLines={1} style={styles.replyQuoteBody}>{parent.body}</Text></View>
-          ) : null}
-          <View style={styles.commentHeader}>
-          <Text style={styles.commentAuthor}>{comment.authorName}</Text>
-          <Text style={styles.commentTime}>{new Date(comment.createdAt).toLocaleString()}</Text>
-        </View>
-          <Text style={styles.commentBody}>{comment.body}</Text>
-          <View style={styles.reactionRow}>
-          {[...new Set(commentReactions.map((reaction) => reaction.emoji))].map((emoji) => {
-            const emojiReactions = commentReactions.filter((reaction) => reaction.emoji === emoji);
-            if (emojiReactions.length === 0) return null;
-            const active = emojiReactions.some((reaction) => reaction.userId === currentUserId);
-            return (
+          <View style={styles.avatar}><Text style={styles.avatarText}>{initials(comment.authorName)}</Text></View>
+          <View style={styles.commentCopy}>
+            <Text style={styles.commentAuthor}>{comment.authorName} · {clockTime(comment.createdAt)}</Text>
+            {parent ? <Text numberOfLines={1} style={styles.replyQuote}>Replying to {parent.authorName}: {parent.body}</Text> : null}
+            <Text style={styles.commentBody}>{comment.body}</Text>
+            <View style={styles.reactionRow}>
+              {[...new Set(commentReactions.map((reaction) => reaction.emoji))].map((emoji) => {
+                const emojiReactions = commentReactions.filter((reaction) => reaction.emoji === emoji);
+                if (emojiReactions.length === 0) return null;
+                const active = emojiReactions.some((reaction) => reaction.userId === currentUserId);
+                return (
+                  <Pressable
+                    accessibilityLabel={`${active ? "Remove" : "Add"} ${emoji} reaction`}
+                    accessibilityRole="button"
+                    accessibilityState={{ selected: active, disabled: pending }}
+                    disabled={pending}
+                    key={emoji}
+                    onPress={() => void onReaction({ commentId: comment.id, emoji, active: !active }).catch(() => undefined)}
+                    style={[styles.reaction, active && styles.reactionActive]}
+                  >
+                    <Text style={styles.reactionText}>{emoji} {emojiReactions.length}</Text>
+                  </Pressable>
+                );
+              })}
               <Pressable
-                accessibilityLabel={`${active ? "Remove" : "Add"} ${emoji} reaction`}
+                accessibilityLabel="Add reaction"
                 accessibilityRole="button"
-                accessibilityState={{ selected: active, disabled: pending }}
-                disabled={pending}
-                key={emoji}
-                onPress={() => void onReaction({ commentId: comment.id, emoji, active: !active }).catch(() => undefined)}
-                style={[styles.reaction, active && styles.reactionActive]}
+                onPress={() => setReactionPickerFor((current) => current === comment.id ? null : comment.id)}
+                style={styles.reactionPickerButton}
               >
-                <Text style={styles.reactionText}>{emoji} {emojiReactions.length}</Text>
+                <MessageCirclePlus color={colors.textMuted} size={16} />
               </Pressable>
-            );
-          })}
-          <Pressable
-            accessibilityLabel="Add reaction"
-            accessibilityRole="button"
-            onPress={() => setReactionPickerFor((current) => current === comment.id ? null : comment.id)}
-            style={styles.reactionPickerButton}
-          >
-            <MessageCirclePlus color={colors.textMuted} size={15} />
-          </Pressable>
-          <Pressable accessibilityRole="button" onPress={() => { setReplyTo(comment.id); setOpen(true); }} style={styles.replyButton}>
-            <Text style={styles.replyText}>Reply</Text>
-          </Pressable>
-        </View>
-          {reactionPickerFor === comment.id ? (
-          <View style={styles.reactionPicker}>
-            <View style={styles.reactionPickerChoices}>{reactionEmojis.map((emoji) => {
-              const active = commentReactions.some((reaction) => reaction.emoji === emoji && reaction.userId === currentUserId);
-              return (
-                <Pressable
-                  accessibilityLabel={`${active ? "Remove" : "Add"} ${emoji} reaction`}
-                  accessibilityRole="button"
-                  disabled={pending}
-                  key={emoji}
-                  onPress={() => {
-                    setReactionPickerFor(null);
-                    void onReaction({ commentId: comment.id, emoji, active: !active }).catch(() => undefined);
-                  }}
-                  style={[styles.reactionPickerChoice, active && styles.reactionActive]}
-                >
-                  <Text style={styles.reactionPickerEmoji}>{emoji}</Text>
-                </Pressable>
-              );
-            })}</View>
-            <View style={styles.customReactionRow}>
-              <TextInput accessibilityLabel="Type or paste any emoji" maxLength={32} onChangeText={setCustomReaction} placeholder="Any emoji" placeholderTextColor={colors.textFaint} style={styles.customReactionInput} value={customReaction} />
-              <Pressable accessibilityRole="button" accessibilityState={{ disabled: pending || !isEmojiReaction(customReaction) }} disabled={pending || !isEmojiReaction(customReaction)} onPress={() => { const emoji = customReaction; setReactionPickerFor(null); setCustomReaction(""); void onReaction({ commentId: comment.id, emoji, active: !commentReactions.some((reaction) => reaction.emoji === emoji && reaction.userId === currentUserId) }).catch(() => undefined); }} style={[styles.customReactionButton, (pending || !isEmojiReaction(customReaction)) && styles.disabled]}><Text style={styles.customReactionButtonText}>Add</Text></Pressable>
+              <Pressable accessibilityRole="button" accessibilityLabel={`Reply to ${comment.authorName}`} onPress={() => { setReplyTo(comment.id); setExpanded(true); }} style={styles.replyButton}>
+                <Text style={styles.replyText}>Reply</Text>
+              </Pressable>
             </View>
+            {reactionPickerFor === comment.id ? (
+              <View style={styles.reactionPicker}>
+                <View style={styles.reactionPickerChoices}>{reactionEmojis.map((emoji) => {
+                  const active = commentReactions.some((reaction) => reaction.emoji === emoji && reaction.userId === currentUserId);
+                  return (
+                    <Pressable
+                      accessibilityLabel={`${active ? "Remove" : "Add"} ${emoji} reaction`}
+                      accessibilityRole="button"
+                      disabled={pending}
+                      key={emoji}
+                      onPress={() => {
+                        setReactionPickerFor(null);
+                        void onReaction({ commentId: comment.id, emoji, active: !active }).catch(() => undefined);
+                      }}
+                      style={[styles.reactionPickerChoice, active && styles.reactionActive]}
+                    >
+                      <Text style={styles.reactionPickerEmoji}>{emoji}</Text>
+                    </Pressable>
+                  );
+                })}</View>
+                <View style={styles.customReactionRow}>
+                  <TextInput accessibilityLabel="Type or paste any emoji" maxLength={32} onChangeText={setCustomReaction} placeholder="Any emoji" placeholderTextColor={colors.textFaint} style={styles.customReactionInput} value={customReaction} />
+                  <Pressable accessibilityRole="button" accessibilityState={{ disabled: pending || !isEmojiReaction(customReaction) }} disabled={pending || !isEmojiReaction(customReaction)} onPress={() => { const emoji = customReaction; setReactionPickerFor(null); setCustomReaction(""); void onReaction({ commentId: comment.id, emoji, active: !commentReactions.some((reaction) => reaction.emoji === emoji && reaction.userId === currentUserId) }).catch(() => undefined); }} style={[styles.customReactionButton, (pending || !isEmojiReaction(customReaction)) && styles.disabled]}><Text style={styles.customReactionButtonText}>Add</Text></Pressable>
+                </View>
+              </View>
+            ) : null}
           </View>
-        ) : null}
         </View>
         {children.map((child) => renderComment(child, depth + 1))}
       </Fragment>
@@ -544,10 +631,16 @@ function IncidentDiscussion({
 
   return (
     <View style={styles.discussion}>
-      <Pressable accessibilityRole="button" accessibilityState={{ expanded: open }} onPress={() => setOpen((current) => !current)} style={styles.discussionToggle}>
-        <MessageCircle color={colors.textMuted} size={15} />
-        <Text style={styles.discussionToggleText}>{comments.length} {comments.length === 1 ? "comment" : "comments"}{incident.status === "resolved" ? " · resolution notes" : ""}</Text>
-      </Pressable>
+      {alwaysOpen ? (
+        <View style={styles.updatesHeader}>
+          <Text style={styles.label}>UPDATES</Text>
+          <Text style={styles.updatesCount}>{comments.length} {comments.length === 1 ? "comment" : "comments"}</Text>
+        </View>
+      ) : (
+        <Pressable accessibilityRole="button" accessibilityState={{ expanded }} onPress={() => setExpanded((current) => !current)} style={styles.discussionToggle}>
+          <Text style={styles.updatesCount}>{comments.length} {comments.length === 1 ? "comment" : "comments"}{incident.status === "resolved" ? " · resolution notes" : ""}</Text>
+        </Pressable>
+      )}
       {open ? (
         <View style={styles.discussionBody}>
           {roots.map((comment) => (
@@ -558,9 +651,10 @@ function IncidentDiscussion({
           {replyTo ? (
             <View style={styles.replyingBanner}>
               <Text style={styles.replyingText}>Replying in thread</Text>
-              <Pressable accessibilityRole="button" onPress={() => setReplyTo(null)}><Text style={styles.cancelText}>Cancel</Text></Pressable>
+              <Pressable accessibilityRole="button" onPress={() => setReplyTo(null)} style={styles.replyButton}><Text style={styles.replyText}>Cancel</Text></Pressable>
             </View>
           ) : null}
+          <Text style={styles.fieldLabel}>{replyTo ? "Write a reply" : "Write an incident update"}</Text>
           <View style={styles.commentComposer}>
             <TextInput
               accessibilityLabel={replyTo ? "Write a reply" : "Write an incident update"}
@@ -572,20 +666,14 @@ function IncidentDiscussion({
               style={styles.commentInput}
               value={draft}
             />
-            <Pressable
+            <AppButton
               accessibilityLabel="Post comment"
-              accessibilityRole="button"
-              accessibilityState={{ busy: pending, disabled: pending || !draft.trim() }}
+              label={pending ? "Posting…" : "Post comment"}
+              variant={draft.trim() ? "primary" : "secondary"}
               disabled={pending || !draft.trim()}
               onPress={() => void submitComment()}
-              style={styles.sendButton}
-            >
-              {pending ? (
-                <ActivityIndicator color={colors.black} size="small" />
-              ) : (
-                <Send color={colors.black} size={17} />
-              )}
-            </Pressable>
+              style={styles.postButton}
+            />
           </View>
         </View>
       ) : null}
@@ -594,103 +682,95 @@ function IncidentDiscussion({
 }
 
 const useStyles = createThemedStyles((colors) => StyleSheet.create({
+  flex: { flex: 1, minWidth: 0 },
+  pressed: { opacity: 0.65 },
+  disabled: { opacity: 0.4 },
   retryButton: { minHeight: 44, justifyContent: "center", alignItems: "center", gap: 4, padding: 8 },
-  retryText: { color: colors.text, fontFamily, fontSize: 12, fontWeight: "800" },
-
-  addButton: { width: 42, height: 42, alignItems: "center", justifyContent: "center", borderRadius: 13, backgroundColor: colors.amber },
-  summaryRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 10 },
-  summary: { flexDirection: "row", alignItems: "center", gap: 8 },
-  summaryValue: { color: colors.text, fontFamily, fontSize: 22, fontWeight: "900" },
-  summaryText: { color: colors.textMuted, fontFamily, fontSize: 13 },
-  historyButton: { minHeight: 42, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 6, borderRadius: radii.small, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.panel, paddingHorizontal: 10 },
-  historyButtonText: { color: colors.textMuted, fontFamily, fontSize: 11, fontWeight: "800" },
-  form: { gap: 11, borderRadius: radii.large, borderWidth: 1, borderColor: colors.amberBorder, backgroundColor: colors.panel, padding: spacing.medium },
-  formHeader: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 12 },
-  formTitle: { color: colors.text, fontFamily, fontSize: 16, fontWeight: "800" },
-  cancelText: { color: colors.amberText, fontFamily, fontSize: 11, fontWeight: "900" },
-  label: { color: colors.textFaint, fontFamily, fontSize: 11, fontWeight: "900", letterSpacing: 1.2 },
-  choices: { flexDirection: "row", flexWrap: "wrap", gap: 7 },
-  choice: { minHeight: 44, alignItems: "center", justifyContent: "center", borderRadius: radii.pill, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.panelStrong, paddingHorizontal: 12, paddingVertical: 8 },
-  choiceActive: { borderColor: colors.amber, backgroundColor: colors.amberSoft },
-  choiceText: { color: colors.textMuted, fontFamily, fontSize: 11, fontWeight: "800", textTransform: "uppercase" },
-  choiceTextActive: { color: colors.amberText },
-  input: { minHeight: 112, borderRadius: radii.medium, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.stageRaised, color: colors.text, fontFamily, fontSize: 14, lineHeight: 20, padding: 13, textAlignVertical: "top" },
-  serviceDateRow: { minHeight: 44, flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 12, borderRadius: radii.small, backgroundColor: colors.panelStrong, paddingHorizontal: 12 },
-  serviceDateLabel: { color: colors.textFaint, fontFamily, fontSize: 11, fontWeight: "900", letterSpacing: 1.1 },
-  serviceDateValue: { color: colors.text, fontFamily, fontSize: 12, fontWeight: "700" },
-  filters: { flexDirection: "row", gap: 7 },
-  filter: { minHeight: 42, flex: 1, alignItems: "center", justifyContent: "center", borderRadius: radii.small, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.panel },
-  filterActive: { borderColor: colors.amber, backgroundColor: colors.amberSoft },
-  filterText: { color: colors.textMuted, fontFamily, fontSize: 11, fontWeight: "900", textTransform: "uppercase" },
-  filterTextActive: { color: colors.amberText },
-  searchBox: { minHeight: 48, flexDirection: "row", alignItems: "center", gap: 9, borderRadius: radii.small, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.panel, paddingHorizontal: 12 },
-  searchInput: { flex: 1, color: colors.text, fontFamily, fontSize: 12 },
-  list: { gap: 10, paddingBottom: spacing.large },
-  listHeader: { gap: spacing.large, marginBottom: 2 },
-  card: { gap: 10, borderRadius: radii.medium, borderWidth: 1, borderColor: colors.borderSoft, backgroundColor: colors.stageRaised, padding: spacing.medium },
-  cardHigh: { borderColor: colors.redBorder },
-  cardHeader: { flexDirection: "row", alignItems: "center", gap: 7 },
-  category: { color: colors.text, fontFamily, fontSize: 11, fontWeight: "900", textTransform: "uppercase" },
-  severity: { overflow: "hidden", borderRadius: radii.pill, backgroundColor: colors.amberSoft, color: colors.amberText, fontFamily, fontSize: 11, fontWeight: "900", textTransform: "uppercase", paddingHorizontal: 7, paddingVertical: 3 },
-  severityHigh: { backgroundColor: colors.redSoft, color: colors.red },
-  date: { marginLeft: "auto", color: colors.textFaint, fontFamily, fontSize: 11 },
-  description: { color: colors.text, fontFamily, fontSize: 14, lineHeight: 21 },
-  owner: { flexDirection: "row", alignItems: "center", gap: 6 },
-  ownerText: { flex: 1, color: colors.textMuted, fontFamily, fontSize: 11 },
-  status: { color: colors.textFaint, fontFamily, fontSize: 11, fontWeight: "900", textTransform: "uppercase" },
-  timeline: { color: colors.textFaint, fontFamily, fontSize: 11, lineHeight: 14 },
-  discussion: { gap: 9, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border, paddingTop: 9 },
+  retryText: { color: colors.text, fontFamily, fontSize: 13, fontWeight: "600" },
+  headerButton: { minHeight: 44, paddingHorizontal: 16 },
+  listPhone: { flex: 1, marginHorizontal: -spacing.medium },
+  listColumn: { width: 400, flexGrow: 0, borderRightWidth: 1, borderRightColor: colors.borderSoft },
+  list: { paddingBottom: spacing.large },
+  listHeader: { gap: 12, paddingHorizontal: spacing.medium, paddingBottom: 12 },
+  segment: { flexDirection: "row", gap: 4, borderRadius: 12, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.stageRaised, padding: 4 },
+  segmentItem: { flex: 1, minHeight: 40, alignItems: "center", justifyContent: "center", borderRadius: 9 },
+  segmentItemActive: { backgroundColor: colors.surfaceActive },
+  segmentText: { color: colors.textMuted, fontFamily, fontSize: 15, fontWeight: "500" },
+  segmentTextActive: { color: colors.text, fontWeight: "600" },
+  segmentCount: { color: colors.textFaint, fontFamily: mono, fontSize: 13 },
+  searchBox: { minHeight: 44, flexDirection: "row", alignItems: "center", gap: 9, borderRadius: radii.medium, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.stageRaised, paddingHorizontal: 12 },
+  searchInput: { flex: 1, color: colors.text, fontFamily, fontSize: 15 },
+  historyButton: { minHeight: 44, flexDirection: "row", alignItems: "center", gap: 6, alignSelf: "flex-start" },
+  historyButtonText: { color: colors.textMuted, fontFamily, fontSize: 13, fontWeight: "500" },
+  row: { gap: 6, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.borderSoft, paddingHorizontal: spacing.medium, paddingVertical: 14 },
+  rowActive: { backgroundColor: colors.panel },
+  rule: { position: "absolute", left: 0, top: 0, bottom: 0, width: 3, backgroundColor: colors.text },
+  rowTop: { flexDirection: "row", alignItems: "center", gap: 10 },
+  rowCategory: { flex: 1, color: colors.text, fontFamily, fontSize: 15, fontWeight: "700" },
+  rowDescription: { color: colors.textMuted, fontFamily, fontSize: 15, lineHeight: 21 },
+  meta: { color: colors.textMuted, fontFamily, fontSize: 13, lineHeight: 18 },
+  split: { flex: 1, flexDirection: "row", marginHorizontal: -spacing.medium },
+  detailScroll: { padding: spacing.large, paddingBottom: spacing.xlarge },
+  detail: { gap: 12, maxWidth: 620 },
+  tagRow: { flexDirection: "row", gap: 8 },
+  detailEyebrow: { color: colors.textFaint, fontFamily: mono, fontSize: 13, letterSpacing: 1 },
+  detailTitle: { color: colors.text, fontFamily, fontSize: 20, lineHeight: 27, fontWeight: "700" },
+  actions: { flexDirection: "row", flexWrap: "wrap", gap: 8, marginTop: 4 },
+  action: { minHeight: 44, paddingHorizontal: 16 },
+  ghostRow: { flexDirection: "row", flexWrap: "wrap", gap: 4 },
+  ghost: { minHeight: 44, justifyContent: "center", paddingHorizontal: 10 },
+  ghostText: { color: colors.textMuted, fontFamily, fontSize: 15, fontWeight: "500" },
+  ghostDanger: { color: colors.red },
+  modalPage: { flex: 1, backgroundColor: colors.stage },
+  modalBar: { minHeight: 56, flexDirection: "row", alignItems: "center", justifyContent: "space-between", borderBottomWidth: 1, borderBottomColor: colors.borderSoft, paddingLeft: spacing.large, paddingRight: 8 },
+  modalEyebrow: { color: colors.textFaint, fontFamily: mono, fontSize: 13, letterSpacing: 1 },
+  closeButton: { width: 44, height: 44, alignItems: "center", justifyContent: "center" },
+  label: { color: colors.textFaint, fontFamily: mono, fontSize: 13, letterSpacing: 1 },
+  fieldLabel: { color: colors.textMuted, fontFamily, fontSize: 13, fontWeight: "500" },
+  choices: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
+  choice: { minHeight: 44, alignItems: "center", justifyContent: "center", borderRadius: radii.medium, borderWidth: 1, borderColor: colors.border, paddingHorizontal: 14 },
+  choiceActive: { borderColor: colors.text, backgroundColor: colors.panel },
+  choiceText: { color: colors.textMuted, fontFamily, fontSize: 15, fontWeight: "500" },
+  choiceTextActive: { color: colors.text },
+  input: { minHeight: 96, borderRadius: radii.medium, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.stageRaised, color: colors.text, fontFamily, fontSize: 15, lineHeight: 21, padding: 12, textAlignVertical: "top" },
+  discussion: { gap: 12, marginTop: 8 },
+  updatesHeader: { flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
+  updatesCount: { color: colors.textMuted, fontFamily, fontSize: 13 },
   discussionToggle: { minHeight: 44, flexDirection: "row", alignItems: "center", gap: 7 },
-  discussionToggleText: { color: colors.textMuted, fontFamily, fontSize: 11, fontWeight: "700" },
-  discussionBody: { gap: 10 },
-  thread: { gap: 7 },
-  comment: { gap: 6, borderRadius: radii.small, backgroundColor: colors.panel, padding: 10 },
-  commentReply: { marginLeft: 14, borderLeftWidth: 2, borderLeftColor: colors.border },
-  replyQuote: { gap: 2, borderLeftWidth: 2, borderLeftColor: colors.amberBorder, borderRadius: radii.small, backgroundColor: colors.panelStrong, paddingHorizontal: 8, paddingVertical: 6 },
-  replyQuoteAuthor: { color: colors.amberText, fontFamily, fontSize: 11, fontWeight: "800" },
-  replyQuoteBody: { color: colors.textMuted, fontFamily, fontSize: 11 },
-  commentHeader: { flexDirection: "row", alignItems: "center", gap: 8 },
-  commentAuthor: { color: colors.text, fontFamily, fontSize: 11, fontWeight: "800" },
-  commentTime: { marginLeft: "auto", color: colors.textFaint, fontFamily, fontSize: 11 },
-  commentBody: { color: colors.text, fontFamily, fontSize: 12, lineHeight: 18 },
-  reactionRow: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 5 },
+  discussionBody: { gap: 12 },
+  thread: { gap: 10 },
+  comment: { flexDirection: "row", gap: 12 },
+  commentReply: { marginLeft: 24 },
+  avatar: { width: 36, height: 36, alignItems: "center", justifyContent: "center", borderRadius: 18, backgroundColor: colors.panel },
+  avatarText: { color: colors.textMuted, fontFamily, fontSize: 13, fontWeight: "700" },
+  commentCopy: { flex: 1, minWidth: 0, gap: 3 },
+  commentAuthor: { color: colors.text, fontFamily, fontSize: 13, fontWeight: "600" },
+  replyQuote: { color: colors.textFaint, fontFamily, fontSize: 13 },
+  commentBody: { color: colors.text, fontFamily, fontSize: 15, lineHeight: 21 },
+  reactionRow: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 4 },
   reaction: { minHeight: 32, alignItems: "center", justifyContent: "center", borderRadius: radii.pill, borderWidth: 1, borderColor: colors.border, paddingHorizontal: 8 },
-  reactionActive: { borderColor: colors.amberBorder, backgroundColor: colors.amberSoft },
-  reactionText: { color: colors.textMuted, fontFamily, fontSize: 11 },
+  reactionActive: { borderColor: colors.text, backgroundColor: colors.panel },
+  reactionText: { color: colors.textMuted, fontFamily, fontSize: 13 },
   reactionPickerButton: { width: 36, height: 36, alignItems: "center", justifyContent: "center", borderRadius: 9 },
-  replyButton: { minHeight: 44, alignItems: "center", justifyContent: "center", paddingHorizontal: 6 },
-  replyText: { color: colors.amberText, fontFamily, fontSize: 11, fontWeight: "800" },
+  replyButton: { minHeight: 44, alignItems: "center", justifyContent: "center", paddingHorizontal: 8 },
+  replyText: { color: colors.textMuted, fontFamily, fontSize: 13, fontWeight: "600" },
   reactionPicker: { gap: 7, borderRadius: radii.small, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.stageRaised, padding: 6 },
   reactionPickerChoices: { flexDirection: "row", flexWrap: "wrap", gap: 5 },
-  nestedThread: { gap: 8, marginTop: 8 },
   reactionPickerChoice: { width: 40, height: 40, alignItems: "center", justifyContent: "center", borderRadius: 9 },
   reactionPickerEmoji: { fontSize: 18 },
   customReactionRow: { flexDirection: "row", alignItems: "center", gap: 6, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border, paddingTop: 7 },
-  customReactionInput: { minHeight: 40, flex: 1, borderRadius: 9, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.panel, color: colors.text, fontFamily, fontSize: 12, paddingHorizontal: 10 },
-  customReactionButton: { minHeight: 44, alignItems: "center", justifyContent: "center", borderRadius: 9, backgroundColor: colors.amber, paddingHorizontal: 12 },
-  customReactionButtonText: { color: colors.black, fontFamily, fontSize: 11, fontWeight: "900" },
-  disabled: { opacity: 0.4 },
-  replyingBanner: { minHeight: 40, flexDirection: "row", alignItems: "center", justifyContent: "space-between", borderRadius: radii.small, borderWidth: 1, borderColor: colors.amberBorder, backgroundColor: colors.amberSoft, paddingHorizontal: 10 },
-  replyingText: { color: colors.textMuted, fontFamily, fontSize: 11 },
-  commentComposer: { flexDirection: "row", alignItems: "flex-end", gap: 8 },
-  commentInput: { minHeight: 64, maxHeight: 130, flex: 1, borderRadius: radii.small, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.panel, color: colors.text, fontFamily, fontSize: 12, lineHeight: 18, padding: 10, textAlignVertical: "top" },
-  sendButton: { width: 44, height: 44, alignItems: "center", justifyContent: "center", borderRadius: 11, backgroundColor: colors.amber },
-  cardActions: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 6, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border, paddingTop: 9 },
-  actionButton: { minHeight: 40, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 6, borderRadius: 9, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.panel, paddingHorizontal: 10 },
-  actionText: { color: colors.text, fontFamily, fontSize: 11, fontWeight: "900" },
-  iconButton: { width: 40, height: 40, alignItems: "center", justifyContent: "center", borderRadius: 9, backgroundColor: colors.panel },
-  modalBackdrop: { flex: 1, justifyContent: "flex-end", backgroundColor: colors.overlay, paddingTop: spacing.xlarge },
-  modalCard: { maxHeight: "82%", gap: spacing.medium, borderTopLeftRadius: radii.large, borderTopRightRadius: radii.large, borderWidth: 1, borderBottomWidth: 0, borderColor: colors.border, backgroundColor: colors.stageRaised, padding: spacing.medium, paddingBottom: spacing.xlarge },
-  modalHeader: { flexDirection: "row", alignItems: "flex-start", justifyContent: "space-between", gap: 12 },
-  modalHeading: { flex: 1, gap: 4 },
-  modalTitle: { color: colors.text, fontFamily, fontSize: 18, fontWeight: "900" },
-  modalSubtitle: { color: colors.textMuted, fontFamily, fontSize: 12, lineHeight: 17 },
-  responderList: { gap: 8, paddingBottom: spacing.small },
-  responderChoice: { minHeight: 58, justifyContent: "center", gap: 3, borderRadius: radii.medium, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.panel, paddingHorizontal: 14, paddingVertical: 10 },
-  responderChoiceActive: { borderColor: colors.amber, backgroundColor: colors.amberSoft },
-  unassignChoice: { borderColor: colors.redBorder, backgroundColor: colors.redSoft },
-  responderName: { color: colors.text, fontFamily, fontSize: 13, fontWeight: "800" },
-  responderRole: { color: colors.textMuted, fontFamily, fontSize: 11, textTransform: "capitalize" },
+  customReactionInput: { minHeight: 40, flex: 1, borderRadius: 9, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.panel, color: colors.text, fontFamily, fontSize: 15, paddingHorizontal: 10 },
+  customReactionButton: { minHeight: 44, alignItems: "center", justifyContent: "center", borderRadius: 9, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.panel, paddingHorizontal: 12 },
+  customReactionButtonText: { color: colors.text, fontFamily, fontSize: 13, fontWeight: "600" },
+  replyingBanner: { minHeight: 44, flexDirection: "row", alignItems: "center", justifyContent: "space-between", borderRadius: radii.small, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.panel, paddingLeft: 12 },
+  replyingText: { color: colors.textMuted, fontFamily, fontSize: 13 },
+  commentComposer: { flexDirection: "row", alignItems: "flex-end", gap: 10 },
+  commentInput: { minHeight: 48, maxHeight: 130, flex: 1, borderRadius: radii.medium, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.stageRaised, color: colors.text, fontFamily, fontSize: 15, lineHeight: 21, paddingHorizontal: 12, paddingVertical: 12, textAlignVertical: "top" },
+  postButton: { minHeight: 48, paddingHorizontal: 16 },
+  responderChoice: { minHeight: 56, justifyContent: "center", gap: 3, borderRadius: radii.medium, borderWidth: 1, borderColor: colors.border, paddingHorizontal: 14, paddingVertical: 10 },
+  responderChoiceActive: { borderColor: colors.text, backgroundColor: colors.panel },
+  responderName: { color: colors.text, fontFamily, fontSize: 15, fontWeight: "600" },
+  responderRole: { color: colors.textMuted, fontFamily, fontSize: 13, textTransform: "capitalize" },
   error: { color: colors.red, fontFamily, fontSize: 13 },
-  empty: { color: colors.textMuted, fontFamily, fontSize: 14, textAlign: "center" },
+  empty: { color: colors.textMuted, fontFamily, fontSize: 15, textAlign: "center", padding: spacing.large },
 }));

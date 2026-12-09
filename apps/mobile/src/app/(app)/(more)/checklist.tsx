@@ -3,14 +3,12 @@ import { workspaceCopy } from "@showpilot/shared";
 import { useTerms as useWorkspaceTerms } from "@/providers/workspace-provider";
 import { useEffect, useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import CheckCircle2 from "lucide-react-native/icons/circle-check-big";
-import ChevronLeft from "lucide-react-native/icons/chevron-left";
-import ChevronRight from "lucide-react-native/icons/chevron-right";
-import Circle from "lucide-react-native/icons/circle";
+import Check from "lucide-react-native/icons/check";
+import ChevronDown from "lucide-react-native/icons/chevron-down";
+import Ellipsis from "lucide-react-native/icons/ellipsis";
 import ListChecks from "lucide-react-native/icons/list-checks";
-import Sparkles from "lucide-react-native/icons/sparkles";
-import Trash2 from "lucide-react-native/icons/trash-2";
 import X from "lucide-react-native/icons/x";
+import Zap from "lucide-react-native/icons/zap";
 import { Redirect, useLocalSearchParams } from "expo-router";
 import * as Haptics from "@/lib/haptics";
 import {
@@ -19,17 +17,22 @@ import {
   FlatList,
   Modal,
   Pressable,
+  ScrollView,
   StyleSheet,
   Text,
   TextInput,
+  useWindowDimensions,
   View,
 } from "react-native";
 import { AppButton } from "@/components/app-button";
+import { AppCheckbox } from "@/components/app-checkbox";
+import { AppSheet } from "@/components/app-sheet";
 import { LoadingView } from "@/components/loading-view";
 import { Page } from "@/components/page";
 import { useMobileBootstrap } from "@/hooks/use-mobile-bootstrap";
 import { useScreenPollingInterval } from "@/hooks/use-screen-polling";
 import { authClient } from "@/lib/auth-client";
+import { formatServiceTime } from "@/lib/service-time";
 import {
   addMobileChecklistItem,
   applyMobileChecklistDraft,
@@ -46,6 +49,7 @@ import {
 } from "@/lib/mobile-api";
 import { createThemedStyles, fontFamily, radii, spacing, useAppTheme } from "@/theme/tokens";
 
+const mono = "monospace";
 const departmentOrder = ["audio", "video", "lighting", "stream", "general"] as const;
 const departmentLabels: Record<ChecklistDepartment, string> = {
   audio: "Audio",
@@ -64,6 +68,8 @@ type ChecklistRow =
     }
   | { kind: "entry"; entry: MobileChecklistEntry };
 
+type DepartmentFilter = "all" | ChecklistDepartment;
+
 function formatShowDate(serviceDate: string) {
   const parsed = new Date(`${serviceDate}T12:00:00`);
   return parsed.toLocaleDateString(undefined, {
@@ -74,9 +80,15 @@ function formatShowDate(serviceDate: string) {
   });
 }
 
+function startTime(value: string | null | undefined) {
+  const trimmed = value?.trim();
+  if (!trimmed) return "";
+  return formatServiceTime(trimmed, Intl.DateTimeFormat().resolvedOptions().timeZone);
+}
+
 function formatShowLabel(show: MobileChecklist["show"]) {
   const title = show.name.trim() || "Untitled show";
-  const time = show.scheduledStartTime?.trim();
+  const time = startTime(show.scheduledStartTime);
   return `${formatShowDate(show.serviceDate)} · ${time ? `${time} · ` : ""}${title}`;
 }
 
@@ -87,10 +99,16 @@ function completedAtLabel(value: string | null) {
   return parsed.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
 }
 
+/**
+ * Checklist: a show card with progress, an Add row (the one yellow), then checks grouped
+ * by department. Done is a green box; ⋯ changes the department or removes a check.
+ * iPad landscape lists departments on the left and the checks in two columns.
+ */
 export default function ChecklistScreen() {
   const workspaceTerms = useWorkspaceTerms();
   const { colors } = useAppTheme();
   const styles = useStyles();
+  const { width, height } = useWindowDimensions();
   const params = useLocalSearchParams<{ showId?: string | string[] }>();
   const requestedShowId = Array.isArray(params.showId) ? params.showId[0] : params.showId;
   const { data: organization, isPending: organizationPending } = authClient.useActiveOrganization();
@@ -102,6 +120,7 @@ export default function ChecklistScreen() {
   const [newCategory, setNewCategory] = useState<ChecklistDepartment>("general");
   const [categoryEntry, setCategoryEntry] = useState<MobileChecklistEntry | null>(null);
   const [draftOpen, setDraftOpen] = useState(false);
+  const [department, setDepartment] = useState<DepartmentFilter>("all");
   const [selectedSuggestionIds, setSelectedSuggestionIds] = useState<Set<string>>(new Set());
 
   const queryKey = ["mobile-checklist", organization?.id, selectedShowId] as const;
@@ -226,25 +245,23 @@ export default function ChecklistScreen() {
   });
 
   const entries = useMemo(() => query.data?.entries ?? [], [query.data?.entries]);
-  const rows = useMemo<ChecklistRow[]>(() => {
-    const groups = departmentOrder.map((department) => ({
-      department,
-      entries: entries.filter((entry) => entry.category === department),
-    })).filter((group) => group.entries.length > 0);
-    return groups.flatMap((group) => [
-      ...(groups.length > 1 ? [{
-        kind: "heading" as const,
-        department: group.department,
-        complete: group.entries.filter((entry) => entry.checked).length,
-        total: group.entries.length,
-      }] : []),
-      ...group.entries.map((entry) => ({ kind: "entry" as const, entry })),
-    ]);
-  }, [entries]);
+  const groups = useMemo(() => departmentOrder.map((department) => ({
+    department,
+    entries: entries.filter((entry) => entry.category === department),
+  })).filter((group) => group.entries.length > 0), [entries]);
+  const rows = useMemo<ChecklistRow[]>(() => groups.flatMap((group) => [
+    ...(groups.length > 1 ? [{
+      kind: "heading" as const,
+      department: group.department,
+      complete: group.entries.filter((entry) => entry.checked).length,
+      total: group.entries.length,
+    }] : []),
+    ...group.entries.map((entry) => ({ kind: "entry" as const, entry })),
+  ]), [groups]);
   const completeCount = entries.filter((entry) => entry.checked).length;
   const progress = entries.length ? Math.round((completeCount / entries.length) * 100) : 0;
   const shows = query.data?.shows ?? showsQuery.data ?? bootstrap?.shows ?? [];
-  const selectedIndex = shows.findIndex((show) => show.id === selectedShowId);
+  const split = width >= 1000 && width > height;
 
   if (organizationPending || bootstrapPending || (!selectedShowId && showsQuery.isPending)) return <LoadingView label="Opening checklist…" />;
   if (!organization) return <Redirect href="/organizations" />;
@@ -253,7 +270,7 @@ export default function ChecklistScreen() {
     return (
       <Page backTo="/operations" backLabel="Back to More" eyebrow="PRE-SHOW" title="Checklist">
         <View style={styles.emptyPanel}>
-          <ListChecks color={colors.textFaint} size={30} />
+          <ListChecks color={colors.textFaint} size={28} />
           {showsQuery.error ? <FailureText accessibilityRole="alert" style={styles.emptyTitle}>Checklist history unavailable</FailureText> : <Text style={styles.emptyTitle}>No shows yet</Text>}
           <Text style={styles.emptyText}>{showsQuery.error ? "The show list could not be loaded. Try again." : "Create a show first, then its checklist will be available here."}</Text>
         </View>
@@ -283,224 +300,222 @@ export default function ChecklistScreen() {
     );
   }
 
-  return (
-    <Page
-      backTo="/operations"
-      backLabel="Back to More"
-      eyebrow="PRE-SHOW"
-      title="Checklist"
-      scroll={false}
-      action={canManage ? (
-        <Pressable accessibilityRole="button" accessibilityLabel="Generate checklist from rundown" onPress={() => setDraftOpen(true)} style={({ pressed }) => [styles.smartButton, pressed && styles.pressed]}>
-          <Sparkles color={colors.amberText} size={17} />
-          <Text style={styles.smartButtonText}>Smart</Text>
+  function openMenu(entry: MobileChecklistEntry) {
+    Alert.alert(entry.label, `${departmentLabels[entry.category]} department`, [
+      { text: "Change department", onPress: () => setCategoryEntry(entry) },
+      { text: "Remove from this show", style: "destructive", onPress: () => confirmRemove(entry) },
+      { text: "Cancel", style: "cancel" },
+    ]);
+  }
+
+  function addCheck() {
+    if (newLabel.trim() && !addMutation.isPending) addMutation.mutate();
+  }
+
+  const renderEntry = (entry: MobileChecklistEntry) => {
+    const actorTime = completedAtLabel(entry.checkedAt);
+    const busy = toggleMutation.isPending && toggleMutation.variables?.entryId === entry.id;
+    return (
+      <View key={entry.id} style={styles.entry}>
+        <Pressable
+          accessibilityRole="checkbox"
+          accessibilityLabel={`${entry.checked ? "Mark incomplete" : "Mark complete"}: ${entry.label}`}
+          accessibilityState={{ checked: entry.checked, disabled: !canManage }}
+          disabled={!canManage || busy}
+          onPress={() => toggleMutation.mutate({ entryId: entry.id, checked: !entry.checked, expectedRevision: entry.revision })}
+          style={({ pressed }) => [styles.entryMain, pressed && styles.pressed]}
+        >
+          <AppCheckbox checked={entry.checked} />
+          <View style={styles.entryCopy}>
+            <Text style={[styles.entryLabel, entry.checked && styles.entryLabelChecked]}>{entry.label}</Text>
+            {entry.checked && entry.checkedBy ? (
+              <Text numberOfLines={1} style={styles.entryMeta}>{entry.checkedBy}{actorTime ? ` · ${actorTime}` : ""}</Text>
+            ) : null}
+          </View>
+        </Pressable>
+        {canManage ? (
+          <Pressable accessibilityRole="button" accessibilityLabel={`More actions for ${entry.label}`} hitSlop={6} onPress={() => openMenu(entry)} style={({ pressed }) => [styles.menuButton, pressed && styles.pressed]}>
+            <Ellipsis color={colors.textMuted} size={20} />
+          </Pressable>
+        ) : null}
+      </View>
+    );
+  };
+
+  const heading = (department: ChecklistDepartment, complete: number, total: number) => (
+    <View key={`heading-${department}`} style={styles.groupHeading}>
+      <Text style={styles.groupTitle}>{departmentLabels[department].toUpperCase()}</Text>
+      <Text style={styles.groupCount}>{complete}/{total}</Text>
+    </View>
+  );
+
+  const showCard = (
+    <Pressable accessibilityRole="button" accessibilityLabel={`Choose show. ${show ? formatShowLabel(show) : ""}`} onPress={() => setPickerOpen(true)} style={({ pressed }) => [styles.showCard, pressed && styles.pressed]}>
+      <View style={styles.showTop}>
+        <Text numberOfLines={1} style={styles.showName}>{show ? show.name.trim() || "Untitled show" : "Choose a show"}</Text>
+        <Text style={styles.showCount}>{completeCount} of {entries.length} done</Text>
+      </View>
+      <View style={styles.progressTrack} accessibilityLabel={`${progress}% complete`}><View style={[styles.progressFill, { width: `${progress}%` }]} /></View>
+      <View style={styles.showTop}>
+        <Text numberOfLines={1} style={styles.showMeta}>{show ? `${formatShowDate(show.serviceDate)}${startTime(show.scheduledStartTime) ? ` · ${startTime(show.scheduledStartTime)}` : ""}` : ""}</Text>
+        <ChevronDown color={colors.textFaint} size={16} />
+      </View>
+    </Pressable>
+  );
+
+  const status = (
+    <>
+      {query.isPending ? <ActivityIndicator color={colors.textMuted} /> : null}
+      {query.error ? (
+        <Pressable accessibilityRole="button" accessibilityLabel="Retry loading the checklist" onPress={() => void query.refetch()} style={styles.retryButton}>
+          <FailureText accessibilityRole="alert" style={styles.error}>{query.error.message}</FailureText>
+          <Text style={styles.retryText}>Tap to retry</Text>
         </Pressable>
       ) : null}
-    >
-      <FlatList
-        automaticallyAdjustKeyboardInsets
-        contentContainerStyle={styles.list}
-        data={rows}
-        initialNumToRender={16}
-        keyboardDismissMode="on-drag"
-        keyboardShouldPersistTaps="handled"
-        keyExtractor={(row) => row.kind === "heading" ? `heading-${row.department}` : row.entry.id}
-        ListHeaderComponent={
-          <View style={styles.headerContent}>
-            <View style={styles.showNavigation}>
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel="Previous show"
-                disabled={selectedIndex <= 0}
-                onPress={() => selectShow(shows[selectedIndex - 1].id)}
-                style={({ pressed }) => [styles.arrowButton, selectedIndex <= 0 && styles.disabled, pressed && styles.pressed]}
-              >
-                <ChevronLeft color={colors.text} size={20} />
-              </Pressable>
-              <Pressable accessibilityRole="button" accessibilityLabel="Choose show" onPress={() => setPickerOpen(true)} style={({ pressed }) => [styles.showPicker, pressed && styles.pressed]}>
-                <Text numberOfLines={1} style={styles.showPickerText}>{show ? formatShowLabel(show) : ""}</Text>
-                <Text style={styles.showPickerHint}>CHOOSE SHOW</Text>
-              </Pressable>
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel="Next show"
-                disabled={selectedIndex < 0 || selectedIndex >= shows.length - 1}
-                onPress={() => selectShow(shows[selectedIndex + 1].id)}
-                style={({ pressed }) => [styles.arrowButton, (selectedIndex < 0 || selectedIndex >= shows.length - 1) && styles.disabled, pressed && styles.pressed]}
-              >
-                <ChevronRight color={colors.text} size={20} />
-              </Pressable>
-            </View>
+    </>
+  );
 
-            {query.isPending ? (
-              <ActivityIndicator color={colors.amber} size="large" />
-            ) : null}
-            {query.error ? (
-              <Pressable accessibilityRole="button" onPress={() => void query.refetch()} style={styles.retryButton}>
-                <FailureText accessibilityRole="alert" style={styles.error}>{query.error.message}</FailureText>
-                <Text style={styles.retryText}>Tap to retry</Text>
-              </Pressable>
-            ) : null}
-
-            {entries.length > 0 ? (
-              <View style={styles.progressCard}>
-                <View style={styles.progressLabels}>
-                  <Text style={styles.progressCopy}>{completeCount} of {entries.length} complete</Text>
-                  <Text style={styles.progressValue}>{progress}%</Text>
-                </View>
-                <View style={styles.progressTrack}><View style={[styles.progressFill, { width: `${progress}%` }]} /></View>
-              </View>
-            ) : null}
-
-            {canManage ? (
-              <View style={styles.addCard}>
-                <Text style={styles.sectionLabel}>ADD A CHECK</Text>
-                <TextInput
-                  accessibilityLabel="New checklist item"
-                  maxLength={200}
-                  onChangeText={setNewLabel}
-                  onSubmitEditing={() => {
-                    if (newLabel.trim() && !addMutation.isPending) addMutation.mutate();
-                  }}
-                  placeholder="Camera check, line check, stream key…"
-                  placeholderTextColor={colors.textFaint}
-                  returnKeyType="done"
-                  style={styles.input}
-                  value={newLabel}
-                />
-                <View accessibilityRole="radiogroup" style={styles.choices}>
-                  {departmentOrder.map((department) => (
-                    <Pressable
-                      accessibilityRole="radio"
-                      accessibilityLabel={`${departmentLabels[department]} department`}
-                      accessibilityState={{ checked: newCategory === department }}
-                      key={department}
-                      onPress={() => setNewCategory(department)}
-                      style={[styles.choice, newCategory === department && styles.choiceActive]}
-                    >
-                      <Text style={[styles.choiceText, newCategory === department && styles.choiceTextActive]}>{departmentLabels[department]}</Text>
-                    </Pressable>
-                  ))}
-                </View>
-                <AppButton label={addMutation.isPending ? "Adding…" : "Add checklist item"} disabled={addMutation.isPending || !newLabel.trim()} onPress={() => addMutation.mutate()} />
-              </View>
-            ) : query.data ? (
-              <Text style={styles.viewOnly}>View only · A producer can manage this checklist.</Text>
-            ) : null}
-          </View>
-        }
-        ListEmptyComponent={query.data && !query.isPending ? (
-          <View style={styles.emptyPanel}>
-            <ListChecks color={colors.textFaint} size={30} />
-            <Text style={styles.emptyTitle}>No checks for this show</Text>
-            <Text style={styles.emptyText}>{canManage ? "Add one above or generate a draft from the rundown." : "A producer has not added any checks yet."}</Text>
-          </View>
-        ) : null}
-        maxToRenderPerBatch={14}
-        onRefresh={() => void query.refetch()}
-        refreshing={query.isRefetching && !query.isPending}
-        renderItem={({ item: row }) => {
-          if (row.kind === "heading") return (
-            <View style={styles.groupHeading}>
-              <Text style={styles.groupTitle}>{departmentLabels[row.department]}</Text>
-              <Text style={styles.groupCount}>{row.complete}/{row.total}</Text>
-            </View>
-          );
-          const entry = row.entry;
-          const actorTime = completedAtLabel(entry.checkedAt);
-          return (
-            <View style={[styles.entryCard, entry.checked && styles.entryCardChecked]}>
-              <Pressable
-                accessibilityRole="checkbox"
-                accessibilityLabel={`${entry.checked ? "Mark incomplete" : "Mark complete"}: ${entry.label}`}
-                accessibilityState={{ checked: entry.checked, disabled: !canManage }}
-                disabled={!canManage || (toggleMutation.isPending && toggleMutation.variables?.entryId === entry.id)}
-                hitSlop={8}
-                onPress={() => toggleMutation.mutate({ entryId: entry.id, checked: !entry.checked, expectedRevision: entry.revision })}
-                style={({ pressed }) => [styles.checkButton, pressed && styles.pressed]}
-              >
-                {entry.checked ? (
-                  <CheckCircle2 color={colors.green} size={23} />
-                ) : (
-                  <Circle color={colors.textFaint} size={23} />
-                )}
-              </Pressable>
-              <View style={styles.entryCopy}>
-                <Text style={[styles.entryLabel, entry.checked && styles.entryLabelChecked]}>{entry.label}</Text>
-                {entry.checked && entry.checkedBy ? (
-                  <Text numberOfLines={1} style={styles.entryMeta}>Completed by {entry.checkedBy}{actorTime ? ` · ${actorTime}` : ""}</Text>
-                ) : null}
-              </View>
-              {canManage ? (
-                <View style={styles.entryActions}>
-                  <Pressable accessibilityRole="button" accessibilityLabel={`Change department for ${entry.label}`} onPress={() => setCategoryEntry(entry)} style={({ pressed }) => [styles.departmentButton, pressed && styles.pressed]}>
-                    <Text style={styles.departmentButtonText}>{departmentLabels[entry.category]}</Text>
-                  </Pressable>
-                  <Pressable accessibilityRole="button" accessibilityLabel={`Remove ${entry.label} from this show`} hitSlop={7} onPress={() => confirmRemove(entry)} style={({ pressed }) => [styles.removeButton, pressed && styles.pressed]}>
-                    <Trash2 color={colors.textFaint} size={17} />
-                  </Pressable>
-                </View>
-              ) : (
-                <Text style={styles.departmentReadOnly}>{departmentLabels[entry.category]}</Text>
-              )}
-            </View>
-          );
-        }}
-        windowSize={7}
-      />
-
-      <Modal animationType="slide" onRequestClose={() => setPickerOpen(false)} presentationStyle="pageSheet" visible={pickerOpen}>
-        <View style={styles.modalPage}>
-          <View style={styles.modalHeader}>
-            <View>
-              <Text style={styles.modalEyebrow}>
-                {workspaceCopy("SERVICE PICKER", workspaceTerms)}
-              </Text>
-              <Text style={styles.modalTitle}>Choose a show</Text>
-            </View>
-            <Pressable accessibilityRole="button" accessibilityLabel="Close show picker" onPress={() => setPickerOpen(false)} style={styles.closeButton}><X color={colors.text} size={22} /></Pressable>
-          </View>
-          <FlatList
-            contentContainerStyle={styles.modalList}
-            data={shows}
-            keyExtractor={(item) => item.id}
-            renderItem={({ item }) => (
-              <Pressable accessibilityRole="button" accessibilityLabel={`Select ${formatShowLabel(item)}`} onPress={() => selectShow(item.id)} style={[styles.showOption, item.id === selectedShowId && styles.showOptionActive]}>
-                <Text style={styles.showOptionDate}>{formatShowDate(item.serviceDate)}</Text>
-                <Text style={styles.showOptionName}>{item.scheduledStartTime ? `${item.scheduledStartTime} · ` : ""}{item.name || "Untitled show"}</Text>
-                <Text style={styles.showOptionStatus}>{item.status}</Text>
-              </Pressable>
-            )}
-          />
+  const addRow = canManage ? (
+    <View style={styles.addBlock}>
+      <Text style={styles.fieldLabel}>New checklist item</Text>
+      <View style={styles.addRow}>
+        <TextInput
+          accessibilityLabel="New checklist item"
+          maxLength={200}
+          onChangeText={setNewLabel}
+          onSubmitEditing={addCheck}
+          placeholder="Camera check, line check, stream key…"
+          placeholderTextColor={colors.textFaint}
+          returnKeyType="done"
+          style={styles.input}
+          value={newLabel}
+        />
+        <AppButton label={addMutation.isPending ? "Adding…" : "Add"} accessibilityLabel="Add checklist item" disabled={addMutation.isPending || !newLabel.trim()} onPress={addCheck} style={styles.addButton} />
+      </View>
+      {newLabel.trim() ? (
+        <View accessibilityRole="radiogroup" style={styles.choices}>
+          {departmentOrder.map((department) => (
+            <Pressable
+              accessibilityRole="radio"
+              accessibilityLabel={`${departmentLabels[department]} department`}
+              accessibilityState={{ checked: newCategory === department }}
+              key={department}
+              onPress={() => setNewCategory(department)}
+              style={[styles.choice, newCategory === department && styles.choiceActive]}
+            >
+              <Text style={[styles.choiceText, newCategory === department && styles.choiceTextActive]}>{departmentLabels[department]}</Text>
+            </Pressable>
+          ))}
         </View>
-      </Modal>
+      ) : null}
+    </View>
+  ) : query.data ? (
+    <Text style={styles.viewOnly}>View only · A producer can manage this checklist.</Text>
+  ) : null;
 
-      <Modal animationType="fade" onRequestClose={() => setCategoryEntry(null)} transparent visible={Boolean(categoryEntry)}>
-        <View style={styles.overlay}>
-          <View style={styles.dialog}>
-            <View style={styles.dialogHeader}><Text style={styles.dialogTitle}>Choose department</Text><Pressable accessibilityRole="button" accessibilityLabel="Close department picker" onPress={() => setCategoryEntry(null)} style={styles.closeButton}><X color={colors.text} size={21} /></Pressable></View>
-            <Text numberOfLines={2} style={styles.dialogDescription}>{categoryEntry?.label}</Text>
-            <View accessibilityRole="radiogroup" style={styles.departmentList}>
-              {departmentOrder.map((department) => (
-                <Pressable
-                  accessibilityRole="radio"
-                  accessibilityLabel={`${departmentLabels[department]} department`}
-                  accessibilityState={{ checked: categoryEntry?.category === department }}
-                  disabled={categoryMutation.isPending}
-                  key={department}
-                  onPress={() => categoryEntry && categoryMutation.mutate({ entryId: categoryEntry.id, category: department })}
-                  style={[styles.departmentOption, categoryEntry?.category === department && styles.departmentOptionActive]}
-                >
-                  <Text style={styles.departmentOptionText}>{departmentLabels[department]}</Text>
-                  {categoryEntry?.category === department ? (
-                    <CheckCircle2 color={colors.amberText} size={19} />
-                  ) : null}
+  const empty = query.data && !query.isPending && entries.length === 0 ? (
+    <View style={styles.emptyPanel}>
+      <Text style={styles.emptyTitle}>No checks for this show</Text>
+      <Text style={styles.emptyText}>{canManage ? "Add one above or generate a draft from the rundown." : "A producer has not added any checks yet."}</Text>
+    </View>
+  ) : null;
+
+  const smart = canManage ? (
+    <Pressable accessibilityRole="button" accessibilityLabel="Generate checklist from rundown" onPress={() => setDraftOpen(true)} style={({ pressed }) => [styles.smartButton, pressed && styles.pressed]}>
+      <Zap color={colors.text} size={17} />
+      <Text style={styles.smartButtonText}>Smart</Text>
+    </Pressable>
+  ) : null;
+
+  const visibleGroups = groups.filter((group) => department === "all" || group.department === department);
+  const columns = [visibleGroups.filter((_, index) => index % 2 === 0), visibleGroups.filter((_, index) => index % 2 === 1)];
+
+  return (
+    <Page backTo="/operations" backLabel="Back to More" eyebrow="PRE-SHOW" title="Checklist" scroll={false} maxWidth={split ? 2000 : undefined} action={split ? null : smart}>
+      {split ? (
+        <View style={styles.split}>
+          <View style={styles.sideColumn}>
+            {smart ? <View style={styles.sideAction}>{smart}</View> : null}
+            {showCard}
+            <View style={styles.departments}>
+              {[{ key: "all" as const, label: "All departments", complete: completeCount, total: entries.length }, ...groups.map((group) => ({ key: group.department, label: departmentLabels[group.department], complete: group.entries.filter((entry) => entry.checked).length, total: group.entries.length }))].map((item) => (
+                <Pressable key={item.key} accessibilityRole="button" accessibilityState={{ selected: department === item.key }} onPress={() => setDepartment(item.key)} style={[styles.departmentRow, department === item.key && styles.departmentRowActive]}>
+                  {department === item.key ? <View style={styles.rule} /> : null}
+                  <Text style={styles.departmentName}>{item.label}</Text>
+                  <Text style={styles.groupCount}>{item.complete}/{item.total}</Text>
                 </Pressable>
               ))}
             </View>
           </View>
+          <ScrollView style={styles.flex} contentContainerStyle={styles.mainColumn} keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets>
+            <Text style={styles.groupTitle}>{department === "all" ? "ALL DEPARTMENTS" : departmentLabels[department].toUpperCase()}</Text>
+            {status}
+            {addRow}
+            {empty}
+            <View style={styles.columns}>
+              {columns.map((column, index) => (
+                <View key={index} style={styles.flex}>
+                  {column.map((group) => (
+                    <View key={group.department}>
+                      {heading(group.department, group.entries.filter((entry) => entry.checked).length, group.entries.length)}
+                      {group.entries.map(renderEntry)}
+                    </View>
+                  ))}
+                </View>
+              ))}
+            </View>
+          </ScrollView>
         </View>
-      </Modal>
+      ) : (
+        <FlatList
+          automaticallyAdjustKeyboardInsets
+          style={styles.phoneList}
+          contentContainerStyle={styles.list}
+          data={rows}
+          initialNumToRender={16}
+          keyboardDismissMode="on-drag"
+          keyboardShouldPersistTaps="handled"
+          keyExtractor={(row) => row.kind === "heading" ? `heading-${row.department}` : row.entry.id}
+          ListHeaderComponent={<View style={styles.headerContent}>{showCard}{status}{addRow}</View>}
+          ListEmptyComponent={empty}
+          maxToRenderPerBatch={14}
+          onRefresh={() => void query.refetch()}
+          refreshing={query.isRefetching && !query.isPending}
+          renderItem={({ item: row }) => row.kind === "heading" ? heading(row.department, row.complete, row.total) : renderEntry(row.entry)}
+          windowSize={7}
+        />
+      )}
+
+      <AppSheet visible={pickerOpen} title="Choose a show" body={workspaceCopy("Each service keeps its own checklist.", workspaceTerms)} onClose={() => setPickerOpen(false)}>
+        {shows.map((item) => (
+          <Pressable key={item.id} accessibilityRole="button" accessibilityLabel={`Select ${formatShowLabel(item)}`} accessibilityState={{ selected: item.id === selectedShowId }} onPress={() => selectShow(item.id)} style={[styles.option, item.id === selectedShowId && styles.optionActive]}>
+            <View style={styles.flex}>
+              <Text style={styles.optionTitle}>{item.name || "Untitled show"}</Text>
+              <Text style={styles.optionMeta}>{formatShowDate(item.serviceDate)}{startTime(item.scheduledStartTime) ? ` · ${startTime(item.scheduledStartTime)}` : ""} · {item.status}</Text>
+            </View>
+            {item.id === selectedShowId ? <Check color={colors.text} size={18} /> : null}
+          </Pressable>
+        ))}
+      </AppSheet>
+
+      <AppSheet visible={Boolean(categoryEntry)} title="Choose department" body={categoryEntry?.label} dismissable={!categoryMutation.isPending} onClose={() => setCategoryEntry(null)}>
+        <View accessibilityRole="radiogroup" style={styles.departmentList}>
+          {departmentOrder.map((item) => (
+            <Pressable
+              accessibilityRole="radio"
+              accessibilityLabel={`${departmentLabels[item]} department`}
+              accessibilityState={{ checked: categoryEntry?.category === item }}
+              disabled={categoryMutation.isPending}
+              key={item}
+              onPress={() => categoryEntry && categoryMutation.mutate({ entryId: categoryEntry.id, category: item })}
+              style={[styles.option, categoryEntry?.category === item && styles.optionActive]}
+            >
+              <Text style={[styles.optionTitle, styles.flex]}>{departmentLabels[item]}</Text>
+              <View style={[styles.radio, categoryEntry?.category === item && styles.radioOn]}>{categoryEntry?.category === item ? <View style={styles.radioDot} /> : null}</View>
+            </Pressable>
+          ))}
+        </View>
+      </AppSheet>
 
       <Modal animationType="slide" onRequestClose={() => setDraftOpen(false)} presentationStyle="pageSheet" visible={draftOpen}>
         <View style={styles.modalPage}>
@@ -509,13 +524,13 @@ export default function ChecklistScreen() {
             <Pressable accessibilityRole="button" accessibilityLabel="Close smart checklist" onPress={() => setDraftOpen(false)} style={styles.closeButton}><X color={colors.text} size={22} /></Pressable>
           </View>
           {draftQuery.isPending ? (
-            <View style={styles.modalLoading}><ActivityIndicator color={colors.amber} size="large" /><Text style={styles.emptyText}>Analyzing rundown cues…</Text></View>
+            <View style={styles.modalLoading}><ActivityIndicator color={colors.textMuted} size="large" /><Text style={styles.emptyText}>Analyzing rundown cues…</Text></View>
           ) : null}
           {draftQuery.error ? (
-            <Pressable accessibilityRole="button" onPress={() => void draftQuery.refetch()} style={styles.retryButton}>
-                <FailureText accessibilityRole="alert" style={[styles.error, styles.modalError]}>{draftQuery.error.message}</FailureText>
-                <Text style={styles.retryText}>Tap to retry</Text>
-              </Pressable>
+            <Pressable accessibilityRole="button" accessibilityLabel="Retry the smart draft" onPress={() => void draftQuery.refetch()} style={styles.retryButton}>
+              <FailureText accessibilityRole="alert" style={[styles.error, styles.modalError]}>{draftQuery.error.message}</FailureText>
+              <Text style={styles.retryText}>Tap to retry</Text>
+            </Pressable>
           ) : null}
           {draftQuery.data ? (
             <FlatList
@@ -524,20 +539,23 @@ export default function ChecklistScreen() {
               keyExtractor={(item) => item.id}
               ListHeaderComponent={draftQuery.data.suggestions.length ? (
                 <View style={styles.draftToolbar}>
-                  <Text style={styles.draftCount}>{selectedSuggestionIds.size} of {draftQuery.data.suggestions.length} selected</Text>
-                  <Pressable accessibilityRole="button" accessibilityLabel={selectedSuggestionIds.size === draftQuery.data.suggestions.length ? "Clear all suggestions" : "Select all suggestions"} onPress={() => setSelectedSuggestionIds(selectedSuggestionIds.size === draftQuery.data!.suggestions.length ? new Set() : new Set(draftQuery.data!.suggestions.map((suggestion) => suggestion.id)))}>
-                    <Text style={styles.selectAll}>{selectedSuggestionIds.size === draftQuery.data.suggestions.length ? "Clear all" : "Select all"}</Text>
+                  <Pressable accessibilityRole="button" accessibilityLabel="Select all suggestions" onPress={() => setSelectedSuggestionIds(new Set(draftQuery.data!.suggestions.map((suggestion) => suggestion.id)))} style={styles.toolbarButton}>
+                    <Text style={styles.toolbarText}>Select all</Text>
                   </Pressable>
+                  <Pressable accessibilityRole="button" accessibilityLabel="Clear all suggestions" onPress={() => setSelectedSuggestionIds(new Set())} style={styles.toolbarGhost}>
+                    <Text style={styles.toolbarText}>Clear all</Text>
+                  </Pressable>
+                  <Text style={styles.draftCount}>{selectedSuggestionIds.size} of {draftQuery.data.suggestions.length} selected</Text>
                 </View>
               ) : null}
-              ListEmptyComponent={<View style={styles.emptyPanel}><ListChecks color={colors.textFaint} size={30} /><Text style={styles.emptyTitle}>No new checks found</Text><Text style={styles.emptyText}>The matching checks may already be on this show.</Text></View>}
+              ListEmptyComponent={<View style={styles.emptyPanel}><Text style={styles.emptyTitle}>No new checks found</Text><Text style={styles.emptyText}>The matching checks may already be on this show.</Text></View>}
               renderItem={({ item }) => (
-                <SuggestionCard suggestion={item} selected={selectedSuggestionIds.has(item.id)} onToggle={() => setSelectedSuggestionIds((current) => { const next = new Set(current); if (next.has(item.id)) next.delete(item.id); else next.add(item.id); return next; })} />
+                <SuggestionRow suggestion={item} selected={selectedSuggestionIds.has(item.id)} onToggle={() => setSelectedSuggestionIds((current) => { const next = new Set(current); if (next.has(item.id)) next.delete(item.id); else next.add(item.id); return next; })} />
               )}
             />
           ) : null}
           {draftQuery.data?.suggestions.length ? (
-            <View style={styles.modalFooter}><AppButton label={applyMutation.isPending ? "Adding checks…" : `Add ${selectedSuggestionIds.size} checks`} disabled={applyMutation.isPending || selectedSuggestionIds.size === 0} onPress={() => applyMutation.mutate()} /></View>
+            <View style={styles.modalFooter}><AppButton label={applyMutation.isPending ? "Adding checks…" : `Add ${selectedSuggestionIds.size} ${selectedSuggestionIds.size === 1 ? "check" : "checks"}`} disabled={applyMutation.isPending || selectedSuggestionIds.size === 0} onPress={() => applyMutation.mutate()} /></View>
           ) : null}
         </View>
       </Modal>
@@ -545,115 +563,100 @@ export default function ChecklistScreen() {
   );
 }
 
-function SuggestionCard({ suggestion, selected, onToggle }: {
+function SuggestionRow({ suggestion, selected, onToggle }: {
   suggestion: MobileChecklistSuggestion;
   selected: boolean;
   onToggle: () => void;
 }) {
-  const { colors } = useAppTheme();
   const styles = useStyles();
   return (
-    <Pressable accessibilityRole="checkbox" accessibilityLabel={`${selected ? "Remove" : "Add"} suggestion: ${suggestion.label}`} accessibilityState={{ checked: selected }} onPress={onToggle} style={[styles.suggestion, selected && styles.suggestionSelected]}>
-      {selected ? (
-        <CheckCircle2 color={colors.amberText} size={21} />
-      ) : (
-        <Circle color={colors.textFaint} size={21} />
-      )}
-      <View style={styles.suggestionCopy}>
-        <View style={styles.suggestionTitleRow}><Text style={styles.suggestionTitle}>{suggestion.label}</Text><Text style={styles.suggestionDepartment}>{departmentLabels[suggestion.category]}</Text></View>
-        <Text style={styles.suggestionReason}>{suggestion.reason}{suggestion.sourceItemIds.length ? ` Matched ${suggestion.sourceItemIds.length} rundown ${suggestion.sourceItemIds.length === 1 ? "item" : "items"}.` : ""}</Text>
-        {suggestion.existingTemplateId ? (
-          <Text style={styles.existingTemplate}>EXISTING TEMPLATE</Text>
-        ) : null}
+    <Pressable accessibilityRole="checkbox" accessibilityLabel={`${selected ? "Remove" : "Add"} suggestion: ${suggestion.label}`} accessibilityState={{ checked: selected }} onPress={onToggle} style={({ pressed }) => [styles.suggestion, pressed && styles.pressed]}>
+      <AppCheckbox checked={selected} />
+      <View style={styles.entryCopy}>
+        <Text style={styles.entryLabel}>{suggestion.label}</Text>
+        <Text style={styles.entryMeta}>{departmentLabels[suggestion.category]} · {suggestion.reason}{suggestion.sourceItemIds.length ? ` Matched ${suggestion.sourceItemIds.length} rundown ${suggestion.sourceItemIds.length === 1 ? "item" : "items"}.` : ""}</Text>
+        {suggestion.existingTemplateId ? <Text style={styles.existingTemplate}>Existing template</Text> : null}
       </View>
     </Pressable>
   );
 }
 
 const useStyles = createThemedStyles((colors) => StyleSheet.create({
+  flex: { flex: 1, minWidth: 0 },
+  pressed: { opacity: 0.6 },
   retryButton: { minHeight: 44, justifyContent: "center", alignItems: "center", gap: 4, padding: 8 },
-  retryText: { color: colors.text, fontFamily, fontSize: 12, fontWeight: "800" },
-
-  smartButton: { minHeight: 42, flexDirection: "row", alignItems: "center", gap: 7, borderRadius: radii.medium, borderWidth: 1, borderColor: colors.amberBorder, backgroundColor: colors.amberSoft, paddingHorizontal: 13 },
-  smartButtonText: { color: colors.amberText, fontFamily, fontSize: 12, fontWeight: "900" },
-  pressed: { opacity: 0.58 },
-  disabled: { opacity: 0.25 },
-  list: { gap: 9, paddingBottom: spacing.large },
-  headerContent: { gap: spacing.large, marginBottom: spacing.small },
-  showNavigation: { flexDirection: "row", alignItems: "stretch", gap: 8 },
-  arrowButton: { width: 44, minHeight: 58, alignItems: "center", justifyContent: "center", borderRadius: radii.medium, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.panel },
-  showPicker: { minWidth: 0, flex: 1, justifyContent: "center", gap: 4, borderRadius: radii.medium, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.panel, paddingHorizontal: 13, paddingVertical: 9 },
-  showPickerText: { color: colors.text, fontFamily, fontSize: 12, fontWeight: "800" },
-  showPickerHint: { color: colors.textFaint, fontFamily, fontSize: 11, fontWeight: "900", letterSpacing: 1.1 },
-  progressCard: { gap: 10, borderRadius: radii.medium, backgroundColor: colors.panel, padding: spacing.medium },
-  progressLabels: { flexDirection: "row", justifyContent: "space-between", gap: 12 },
-  progressCopy: { color: colors.textMuted, fontFamily, fontSize: 12 },
-  progressValue: { color: colors.text, fontFamily, fontSize: 13, fontWeight: "900" },
-  progressTrack: { height: 7, overflow: "hidden", borderRadius: radii.pill, backgroundColor: colors.border },
-  progressFill: { height: "100%", borderRadius: radii.pill, backgroundColor: colors.amber },
-  addCard: { gap: 11, borderRadius: radii.large, borderWidth: 1, borderColor: colors.amberBorder, backgroundColor: colors.panel, padding: spacing.medium },
-  sectionLabel: { color: colors.amberText, fontFamily, fontSize: 11, fontWeight: "900", letterSpacing: 1.2 },
-  input: { minHeight: 49, borderRadius: radii.medium, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.stageRaised, color: colors.text, fontFamily, fontSize: 14, paddingHorizontal: 13 },
-  choices: { flexDirection: "row", flexWrap: "wrap", gap: 7 },
-  choice: { minHeight: 42, alignItems: "center", justifyContent: "center", borderRadius: radii.pill, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.panelStrong, paddingHorizontal: 11 },
-  choiceActive: { borderColor: colors.amber, backgroundColor: colors.amberSoft },
-  choiceText: { color: colors.textMuted, fontFamily, fontSize: 11, fontWeight: "800" },
-  choiceTextActive: { color: colors.amberText },
-  groupHeading: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginTop: 10, paddingHorizontal: 4, paddingVertical: 2 },
-  groupTitle: { color: colors.textMuted, fontFamily, fontSize: 11, fontWeight: "900", letterSpacing: 1.2, textTransform: "uppercase" },
-  groupCount: { color: colors.textFaint, fontFamily, fontSize: 11, fontWeight: "700" },
-  entryCard: { minHeight: 67, flexDirection: "row", alignItems: "center", gap: 10, borderRadius: radii.medium, borderWidth: 1, borderColor: colors.borderSoft, backgroundColor: colors.stageRaised, padding: 12 },
-  entryCardChecked: { backgroundColor: colors.panel },
-  checkButton: { width: 34, height: 42, alignItems: "center", justifyContent: "center" },
-  entryCopy: { minWidth: 0, flex: 1, gap: 3 },
-  entryLabel: { color: colors.text, fontFamily, fontSize: 13, fontWeight: "700", lineHeight: 18 },
-  entryLabelChecked: { color: colors.textMuted, textDecorationLine: "line-through" },
-  entryMeta: { color: colors.textFaint, fontFamily, fontSize: 11 },
-  entryActions: { flexDirection: "row", alignItems: "center", gap: 4 },
-  departmentButton: { minHeight: 36, justifyContent: "center", borderRadius: radii.small, borderWidth: 1, borderColor: colors.border, paddingHorizontal: 8 },
-  departmentButtonText: { color: colors.textMuted, fontFamily, fontSize: 11, fontWeight: "800" },
-  departmentReadOnly: { color: colors.textFaint, fontFamily, fontSize: 11, fontWeight: "800" },
-  removeButton: { width: 36, height: 40, alignItems: "center", justifyContent: "center" },
-  viewOnly: { color: colors.textMuted, fontFamily, fontSize: 11, textAlign: "center" },
-  emptyPanel: { alignItems: "center", gap: 8, borderRadius: radii.large, borderWidth: 1, borderColor: colors.borderSoft, backgroundColor: colors.panel, padding: spacing.large },
-  emptyTitle: { color: colors.text, fontFamily, fontSize: 15, fontWeight: "800" },
-  emptyText: { color: colors.textMuted, fontFamily, fontSize: 12, lineHeight: 18, textAlign: "center" },
-  error: { color: colors.red, fontFamily, fontSize: 12, lineHeight: 18, textAlign: "center" },
+  retryText: { color: colors.text, fontFamily, fontSize: 13, fontWeight: "600" },
+  smartButton: { minHeight: 44, flexDirection: "row", alignItems: "center", gap: 8, borderRadius: radii.medium, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.panel, paddingHorizontal: 14 },
+  smartButtonText: { color: colors.text, fontFamily, fontSize: 15, fontWeight: "600" },
+  phoneList: { marginHorizontal: -spacing.medium },
+  list: { paddingBottom: spacing.large },
+  headerContent: { gap: spacing.medium, paddingHorizontal: spacing.medium, paddingBottom: 4 },
+  showCard: { gap: 10, borderRadius: 14, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.stageRaised, padding: spacing.medium },
+  showTop: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 12 },
+  showName: { flex: 1, color: colors.text, fontFamily, fontSize: 16, fontWeight: "700" },
+  showCount: { color: colors.textMuted, fontFamily, fontSize: 13 },
+  showMeta: { flex: 1, color: colors.textMuted, fontFamily, fontSize: 13 },
+  progressTrack: { height: 4, overflow: "hidden", borderRadius: 2, backgroundColor: colors.panelStrong },
+  progressFill: { height: "100%", borderRadius: 2, backgroundColor: colors.green },
+  addBlock: { gap: 8 },
+  fieldLabel: { color: colors.textMuted, fontFamily, fontSize: 13, fontWeight: "500" },
+  addRow: { flexDirection: "row", alignItems: "center", gap: 10 },
+  input: { flex: 1, minHeight: 48, borderRadius: radii.medium, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.stageRaised, color: colors.text, fontFamily, fontSize: 15, paddingHorizontal: 13 },
+  addButton: { minHeight: 48, paddingHorizontal: 20 },
+  choices: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
+  choice: { minHeight: 44, alignItems: "center", justifyContent: "center", borderRadius: radii.small, borderWidth: 1, borderColor: colors.border, paddingHorizontal: 12 },
+  choiceActive: { borderColor: colors.text, backgroundColor: colors.panel },
+  choiceText: { color: colors.textMuted, fontFamily, fontSize: 13, fontWeight: "500" },
+  choiceTextActive: { color: colors.text },
+  viewOnly: { color: colors.textMuted, fontFamily, fontSize: 13, lineHeight: 18 },
+  groupHeading: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: spacing.medium, paddingTop: 18, paddingBottom: 6 },
+  groupTitle: { color: colors.textFaint, fontFamily: mono, fontSize: 13, letterSpacing: 1 },
+  groupCount: { color: colors.textFaint, fontFamily: mono, fontSize: 13 },
+  entry: { minHeight: 56, flexDirection: "row", alignItems: "center", borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.borderSoft, paddingLeft: spacing.medium, paddingRight: 6 },
+  entryMain: { flex: 1, minHeight: 56, flexDirection: "row", alignItems: "center", gap: 14, paddingVertical: 8 },
+  entryCopy: { minWidth: 0, flex: 1, gap: 2 },
+  entryLabel: { color: colors.text, fontFamily, fontSize: 15, lineHeight: 20 },
+  entryLabelChecked: { color: colors.textMuted },
+  entryMeta: { color: colors.textMuted, fontFamily, fontSize: 13, lineHeight: 18 },
+  menuButton: { width: 44, height: 44, alignItems: "center", justifyContent: "center" },
+  emptyPanel: { alignItems: "center", gap: 8, margin: spacing.medium, borderRadius: 14, borderWidth: 1, borderStyle: "dashed", borderColor: colors.border, padding: spacing.large },
+  emptyTitle: { color: colors.text, fontFamily, fontSize: 16, fontWeight: "700", textAlign: "center" },
+  emptyText: { color: colors.textMuted, fontFamily, fontSize: 13, lineHeight: 19, textAlign: "center" },
+  error: { color: colors.red, fontFamily, fontSize: 13, lineHeight: 18, textAlign: "center" },
+  split: { flex: 1, flexDirection: "row", marginHorizontal: -spacing.medium },
+  sideColumn: { width: 340, gap: spacing.medium, borderRightWidth: 1, borderRightColor: colors.borderSoft, paddingHorizontal: spacing.medium },
+  sideAction: { alignItems: "flex-start" },
+  departments: { marginHorizontal: -spacing.medium, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.borderSoft },
+  departmentRow: { minHeight: 56, flexDirection: "row", alignItems: "center", justifyContent: "space-between", borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.borderSoft, paddingHorizontal: spacing.medium },
+  departmentRowActive: { backgroundColor: colors.panel },
+  departmentName: { color: colors.text, fontFamily, fontSize: 15, fontWeight: "600" },
+  rule: { position: "absolute", left: 0, top: 0, bottom: 0, width: 3, backgroundColor: colors.text },
+  mainColumn: { gap: spacing.medium, padding: spacing.medium, paddingBottom: spacing.xlarge },
+  columns: { flexDirection: "row", gap: spacing.medium, marginHorizontal: -spacing.medium },
+  option: { minHeight: 56, flexDirection: "row", alignItems: "center", gap: 12, borderRadius: radii.medium, borderWidth: 1, borderColor: colors.border, paddingHorizontal: 14, paddingVertical: 10 },
+  optionActive: { borderColor: colors.text, backgroundColor: colors.panel },
+  optionTitle: { color: colors.text, fontFamily, fontSize: 15, fontWeight: "600" },
+  optionMeta: { color: colors.textMuted, fontFamily, fontSize: 13, marginTop: 2 },
+  departmentList: { gap: 8 },
+  radio: { width: 22, height: 22, alignItems: "center", justifyContent: "center", borderRadius: 11, borderWidth: 1.5, borderColor: colors.border },
+  radioOn: { borderColor: colors.text },
+  radioDot: { width: 10, height: 10, borderRadius: 5, backgroundColor: colors.text },
   modalPage: { flex: 1, backgroundColor: colors.stage },
   modalHeader: { flexDirection: "row", alignItems: "flex-start", justifyContent: "space-between", gap: 12, borderBottomWidth: 1, borderBottomColor: colors.borderSoft, padding: spacing.large },
   modalHeadingCopy: { minWidth: 0, flex: 1, gap: 4 },
-  modalEyebrow: { color: colors.amberText, fontFamily, fontSize: 11, fontWeight: "900", letterSpacing: 1.4 },
-  modalTitle: { color: colors.text, fontFamily, fontSize: 22, fontWeight: "900" },
-  modalSubtitle: { color: colors.textMuted, fontFamily, fontSize: 12 },
-  closeButton: { width: 44, height: 44, alignItems: "center", justifyContent: "center", borderRadius: radii.medium, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.panel },
-  modalList: { gap: 9, padding: spacing.large },
-  showOption: { gap: 4, borderRadius: radii.medium, borderWidth: 1, borderColor: colors.borderSoft, backgroundColor: colors.panel, padding: spacing.medium },
-  showOptionActive: { borderColor: colors.amberStrongBorder, backgroundColor: colors.amberSoft },
-  showOptionDate: { color: colors.amberText, fontFamily, fontSize: 11, fontWeight: "900", textTransform: "uppercase" },
-  showOptionName: { color: colors.text, fontFamily, fontSize: 14, fontWeight: "800" },
-  showOptionStatus: { color: colors.textFaint, fontFamily, fontSize: 11, fontWeight: "800", textTransform: "uppercase" },
-  overlay: { flex: 1, justifyContent: "center", backgroundColor: colors.overlay, padding: spacing.large },
-  dialog: { width: "100%", maxWidth: 520, alignSelf: "center", gap: spacing.medium, borderRadius: radii.large, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.stageRaised, padding: spacing.large },
-  dialogHeader: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 12 },
-  dialogTitle: { minWidth: 0, flex: 1, color: colors.text, fontFamily, fontSize: 19, fontWeight: "900" },
-  dialogDescription: { color: colors.textMuted, fontFamily, fontSize: 12, lineHeight: 18 },
-  departmentList: { gap: 8 },
-  departmentOption: { minHeight: 50, flexDirection: "row", alignItems: "center", justifyContent: "space-between", borderRadius: radii.medium, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.panel, paddingHorizontal: 14 },
-  departmentOptionActive: { borderColor: colors.amberStrongBorder, backgroundColor: colors.amberSoft },
-  departmentOptionText: { color: colors.text, fontFamily, fontSize: 13, fontWeight: "800" },
+  modalEyebrow: { color: colors.textFaint, fontFamily: mono, fontSize: 13, letterSpacing: 1 },
+  modalTitle: { color: colors.text, fontFamily, fontSize: 24, fontWeight: "700" },
+  modalSubtitle: { color: colors.textMuted, fontFamily, fontSize: 15 },
+  closeButton: { width: 44, height: 44, alignItems: "center", justifyContent: "center", borderRadius: radii.medium },
   modalLoading: { flex: 1, alignItems: "center", justifyContent: "center", gap: 12 },
   modalError: { margin: spacing.large },
-  draftList: { gap: 9, padding: spacing.large, paddingBottom: spacing.xlarge },
-  draftToolbar: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 12, marginBottom: 4 },
-  draftCount: { color: colors.textMuted, fontFamily, fontSize: 11 },
-  selectAll: { color: colors.amberText, fontFamily, fontSize: 11, fontWeight: "900" },
-  suggestion: { flexDirection: "row", alignItems: "flex-start", gap: 11, borderRadius: radii.medium, borderWidth: 1, borderColor: colors.borderSoft, backgroundColor: colors.panel, padding: 14 },
-  suggestionSelected: { borderColor: colors.amberBorder, backgroundColor: colors.amberSoft },
-  suggestionCopy: { minWidth: 0, flex: 1, gap: 5 },
-  suggestionTitleRow: { flexDirection: "row", alignItems: "flex-start", gap: 8 },
-  suggestionTitle: { minWidth: 0, flex: 1, color: colors.text, fontFamily, fontSize: 13, fontWeight: "800", lineHeight: 18 },
-  suggestionDepartment: { overflow: "hidden", borderRadius: radii.pill, borderWidth: 1, borderColor: colors.border, color: colors.textMuted, fontFamily, fontSize: 11, fontWeight: "900", paddingHorizontal: 7, paddingVertical: 3 },
-  suggestionReason: { color: colors.textMuted, fontFamily, fontSize: 11, lineHeight: 17 },
-  existingTemplate: { color: colors.green, fontFamily, fontSize: 11, fontWeight: "900", letterSpacing: 0.8 },
+  draftList: { paddingBottom: spacing.xlarge },
+  draftToolbar: { flexDirection: "row", alignItems: "center", gap: 8, padding: spacing.medium },
+  toolbarButton: { minHeight: 44, justifyContent: "center", borderRadius: radii.small, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.panel, paddingHorizontal: 14 },
+  toolbarGhost: { minHeight: 44, justifyContent: "center", paddingHorizontal: 12 },
+  toolbarText: { color: colors.text, fontFamily, fontSize: 15, fontWeight: "500" },
+  draftCount: { flex: 1, textAlign: "right", color: colors.textMuted, fontFamily, fontSize: 13 },
+  suggestion: { minHeight: 56, flexDirection: "row", alignItems: "center", gap: 14, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.borderSoft, paddingHorizontal: spacing.medium, paddingVertical: 10 },
+  existingTemplate: { color: colors.green, fontFamily, fontSize: 13 },
   modalFooter: { borderTopWidth: 1, borderTopColor: colors.borderSoft, backgroundColor: colors.stageRaised, padding: spacing.large },
 }));

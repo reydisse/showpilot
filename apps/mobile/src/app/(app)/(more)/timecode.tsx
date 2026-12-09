@@ -31,6 +31,7 @@ import { useTimecodeRelay } from "@/hooks/use-timecode-relay";
 import { controlMobileTimecodeLyrics, controlMobileTimecodeCues, createMobileTimecodeCue, editMobileTimecodeCue, editMobileTimecodeClock, editMobileTimecodeAutomation, getMobileTimecode, getMobileTimecodeShows } from "@/lib/mobile-api";
 import type { MobileTimecodeShow } from "@/lib/timecode-contract";
 import { formatShowDay } from "@/components/show-card";
+import { formatServiceTime } from "@/lib/service-time";
 import { createThemedStyles, fontFamily, radii, spacing, useAppTheme } from "@/theme/tokens";
 
 type Icon = ComponentType<{ color: string; size: number }>;
@@ -83,7 +84,7 @@ function TimecodeShows({ orgId, actorId }: { orgId: string; actorId: string }) {
           <Pressable key={item.id} accessibilityRole="button" accessibilityLabel={`${item.name}, ${item.serviceDate}`} onPress={() => setShow(item)} style={({ pressed }) => [styles.showRow, pressed && styles.pressed]}>
             <View style={styles.flex}>
               <Text numberOfLines={1} style={styles.showName}>{item.name || "Untitled show"}</Text>
-              <Text style={styles.meta}>{formatShowDay(item.serviceDate)}{item.scheduledStartTime ? ` · ${item.scheduledStartTime}` : ""}</Text>
+              <Text style={styles.meta}>{formatShowDay(item.serviceDate)}{item.scheduledStartTime ? ` · ${formatServiceTime(item.scheduledStartTime, Intl.DateTimeFormat().resolvedOptions().timeZone)}` : ""}</Text>
             </View>
             <ChevronRight color={colors.textFaint} size={18} />
           </Pressable>

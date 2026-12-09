@@ -1,4 +1,5 @@
 import ChevronRight from "lucide-react-native/icons/chevron-right";
+import LayoutGrid from "lucide-react-native/icons/layout-grid";
 import Settings from "lucide-react-native/icons/settings";
 import { router, type Href } from "expo-router";
 import { Pressable, StyleSheet, Text, View } from "react-native";
@@ -51,6 +52,14 @@ export default function MoreScreen() {
         <MoreGroup label="PRODUCTION" tiles={tools.production} />
         <MoreGroup label="TECH" tiles={tools.tech} />
         <MoreGroup label="TEAM" tiles={tools.team} />
+        <Pressable accessibilityRole="button" accessibilityLabel="All tools. Every tool your role can open" onPress={go("/all-tools")} style={({ pressed }) => [styles.allTools, pressed && styles.pressed]}>
+          <View style={styles.allToolsIcon}><LayoutGrid color={colors.textMuted} size={18} strokeWidth={1.8} /></View>
+          <View style={styles.profileCopy}>
+            <Text style={styles.profileName}>All tools</Text>
+            <Text style={styles.profileMeta}>Every tool your role can open, in one list</Text>
+          </View>
+          <ChevronRight color={colors.textMuted} size={18} />
+        </Pressable>
         <Pressable
           accessibilityRole="button"
           onPress={go("/settings")}
@@ -81,6 +90,8 @@ const useStyles = createThemedStyles((colors) => StyleSheet.create({
   profileMeta: { color: colors.textMuted, fontFamily, fontSize: 13 },
   switchRow: { minHeight: 48, flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginTop: -12, borderRadius: radii.small, paddingHorizontal: 12 },
   switchLabel: { color: colors.textMuted, fontFamily, fontSize: 15, fontWeight: "500" },
+  allTools: { minHeight: 64, flexDirection: "row", alignItems: "center", gap: 12, marginTop: -8, borderRadius: radii.medium, borderWidth: 1, borderColor: colors.borderSoft, paddingHorizontal: 12, paddingVertical: 10 },
+  allToolsIcon: { width: 36, height: 36, alignItems: "center", justifyContent: "center", borderRadius: radii.small, backgroundColor: colors.panel },
   settings: { minHeight: 48, flexDirection: "row", alignItems: "center", gap: 12, borderRadius: radii.small, paddingHorizontal: 14 },
   settingsLabel: { color: colors.textMuted, fontFamily, fontSize: 15, fontWeight: "500" },
 }));
