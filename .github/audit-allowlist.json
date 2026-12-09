@@ -406,5 +406,17 @@
     "package": "tar",
     "expiry": "2027-02-28",
     "reason": "Only via apps/mobile > expo > @expo/cli (developer and build tooling, not shipped to the web Worker or apps). Fixed only in tar 8; forcing a major version under Expo's CLI needs a separately reviewed Expo upgrade. tar is pinned to the latest 7.x (7.5.24) meanwhile."
+  },
+  {
+    "advisory": "GHSA-5qxq-cgm8-6j7r",
+    "package": "tar",
+    "expiry": "2027-02-28",
+    "reason": "Only via @expo/cli (apps/mobile > expo > @expo/cli). Build-time-only Expo CLI extracting Expo's own template tarball, pending an Expo SDK upgrade, which drops tar. The audit gate matches advisory plus package name, which is the tightest scope it enforces; the pnpm override @expo/cli>tar keeps this on tar 7.5.24 and every other tar dependency on tar 8."
+  },
+  {
+    "advisory": "GHSA-343g-5v7x-x325",
+    "package": "tar",
+    "expiry": "2027-02-28",
+    "reason": "Only via @expo/cli (apps/mobile > expo > @expo/cli). Build-time-only Expo CLI extracting Expo's own template tarball, pending an Expo SDK upgrade, which drops tar. The audit gate matches advisory plus package name, which is the tightest scope it enforces; the pnpm override @expo/cli>tar keeps this on tar 7.5.24 and every other tar dependency on tar 8."
   }
 ]

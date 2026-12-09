@@ -8,18 +8,24 @@
       "developmentClient": true,
       "distribution": "internal",
       "environment": "development",
-      "channel": "development"
+      "channel": "development",
+      "node": "24.11.0",
+      "pnpm": "10.30.3"
     },
     "preview": {
       "distribution": "internal",
       "environment": "preview",
-      "channel": "preview"
+      "channel": "preview",
+      "node": "24.11.0",
+      "pnpm": "10.30.3"
     },
     "production": {
       "distribution": "store",
       "environment": "production",
       "channel": "production",
-      "autoIncrement": true
+      "autoIncrement": true,
+      "node": "24.11.0",
+      "pnpm": "10.30.3"
     }
   },
   "submit": {
