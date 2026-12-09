@@ -4,8 +4,10 @@ packages:
 
 # Overrides migrated from root package.json; versions unchanged.
 overrides:
-  # Security pins (Dec 4): audit gate HIGH findings GHSA-*-tar, GHSA-ghv9-86vm-4v8m / GHSA-m6qr-m48x-3xhh / GHSA-w3gc-668g-rf8f, GHSA-2g46-22mc-6gwp.
-  "tar@7": "7.5.24"
+  # Security pin (Dec 9): GHSA-5qxq-cgm8-6j7r, GHSA-343g-5v7x-x325. node-tar is vulnerable below 8.0.0.
+  # @expo/cli@54 is the only consumer and depends on tar ^7. No published parent pulls tar 8.
+  "tar": "^8.0.0"
+  # Security pins (Dec 4): GHSA-ghv9-86vm-4v8m / GHSA-m6qr-m48x-3xhh / GHSA-w3gc-668g-rf8f, GHSA-2g46-22mc-6gwp.
   "cross-spawn@7": "7.1.2"
   "node-forge@1": "1.4.4"
   # Security dependency pin introduced by e8bfa5d0 (fix(security): upgrade auth and release dependencies).
