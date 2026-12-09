@@ -145,7 +145,7 @@ export default function AssetInventoryScreen() {
 
   return (
     <Page
-      backTo="/(app)/operations"
+      backTo="/operations"
       backLabel="Back to More"
       eyebrow="PRODUCTION LIBRARY"
       title="Assets"

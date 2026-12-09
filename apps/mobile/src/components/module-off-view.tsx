@@ -33,7 +33,7 @@ export function ModuleOffView({ module }: { module: ModuleId }) {
       <AppButton
         label="Back to More"
         variant="secondary"
-        onPress={() => router.replace("/(app)/operations")}
+        onPress={() => router.replace("/operations")}
       />
       {canManage && <WorkspaceChangeNotice work={work} />}
       {canManage && organization ? (

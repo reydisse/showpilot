@@ -40,11 +40,7 @@ export function Page({ title, eyebrow, subtitle, action, fixedHeader, scroll = t
         }
       }
     : undefined;
-  const content = blocked ? (
-    <ModuleOffView module={blocked} />
-  ) : (
-    <View style={[styles.content, { maxWidth }]}>
-      {title || eyebrow || subtitle || action || backTo ? (
+  const header = title || eyebrow || subtitle || action || backTo ? (
         <View style={styles.header}>
           {backTo ? (
             <Pressable
@@ -72,7 +68,14 @@ export function Page({ title, eyebrow, subtitle, action, fixedHeader, scroll = t
             {action}
           </View>
         </View>
-      ) : null}
+      ) : null;
+  // A pinned header (a clock, a transport) sits under the title, outside the scroll.
+  const pinned = !blocked && fixedHeader;
+  const content = blocked ? (
+    <ModuleOffView module={blocked} />
+  ) : (
+    <View style={[styles.content, { maxWidth }]}>
+      {pinned ? null : header}
       <OfflineBanner />
       {children}
     </View>
@@ -80,7 +83,7 @@ export function Page({ title, eyebrow, subtitle, action, fixedHeader, scroll = t
 
   return (
     <SafeAreaView style={styles.safe} edges={["top", "left", "right"]}>
-      {!blocked && fixedHeader ? <View style={{ width: "100%", maxWidth, alignSelf: "center" }}>{fixedHeader}</View> : null}
+      {pinned ? <View style={[styles.pinned, { maxWidth }]}><View style={styles.pinnedHeader}>{header}</View>{fixedHeader}</View> : null}
       {scroll ? (
         <ScrollView
           automaticallyAdjustKeyboardInsets
@@ -105,6 +108,8 @@ export function Page({ title, eyebrow, subtitle, action, fixedHeader, scroll = t
 const useStyles = createThemedStyles((colors) => StyleSheet.create({
   safe: { flex: 1, backgroundColor: colors.stage },
   scroll: { flexGrow: 1 },
+  pinned: { width: "100%", alignSelf: "center" },
+  pinnedHeader: { paddingHorizontal: spacing.medium, paddingTop: 8, paddingBottom: 8 },
   content: { width: "100%", flex: 1, alignSelf: "center", gap: 12, paddingHorizontal: spacing.medium, paddingVertical: 8 },
   header: { minHeight: 44, flexDirection: "row", alignItems: "center", gap: 5 },
   backButton: { width: 39, height: 44, alignItems: "center", justifyContent: "center", marginLeft: -9, borderRadius: 20 },

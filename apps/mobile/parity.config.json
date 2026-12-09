@@ -53,7 +53,7 @@
       "webPath": "board",
       "status": "complete",
       "nativeRoutes": [
-        "src/app/show-board.tsx"
+        "src/app/(app)/(more)/show-board.tsx"
       ],
       "apiContracts": [
         "/api/mobile/v1/show-board"
@@ -85,7 +85,7 @@
       "label": "Timecode",
       "webPath": "timecode",
       "status": "complete",
-      "nativeRoutes": ["src/app/timecode.tsx"],
+      "nativeRoutes": ["src/app/(app)/(more)/timecode.tsx"],
       "apiContracts": ["const tcMatch"],
       "gaps": ""
     },
@@ -123,9 +123,9 @@
       "webPath": "team",
       "status": "complete",
       "nativeRoutes": [
-        "src/app/team-members.tsx",
-        "src/app/team-crew.tsx",
-        "src/app/team.tsx"
+        "src/app/(app)/(more)/team-members.tsx",
+        "src/app/(app)/(more)/team-crew.tsx",
+        "src/app/(app)/(more)/team.tsx"
       ],
       "apiContracts": [
         "/api/mobile/v1/team/members",
@@ -141,7 +141,7 @@
       "label": "Cue Sheets",
       "webPath": "production/cue-sheets",
       "status": "complete",
-      "nativeRoutes": ["src/app/cue-sheets.tsx"],
+      "nativeRoutes": ["src/app/(app)/(more)/cue-sheets.tsx"],
       "apiContracts": ["/api/mobile/v1/cue-sheets"],
       "gaps": ""
     },
@@ -151,7 +151,7 @@
       "webPath": "production/checklist",
       "status": "complete",
       "nativeRoutes": [
-        "src/app/checklist.tsx"
+        "src/app/(app)/(more)/checklist.tsx"
       ],
       "apiContracts": [
         "/api/mobile/v1/checklist",
@@ -166,7 +166,7 @@
       "webPath": "checkin",
       "status": "complete",
       "nativeRoutes": [
-        "src/app/checkin.tsx"
+        "src/app/(app)/(more)/checkin.tsx"
       ],
       "apiContracts": [
         "/api/mobile/v1/checkin",
@@ -180,8 +180,8 @@
       "webPath": "production/incidents",
       "status": "complete",
       "nativeRoutes": [
-        "src/app/incidents.tsx",
-        "src/app/incidents-history.tsx"
+        "src/app/(app)/(more)/incidents.tsx",
+        "src/app/(app)/(more)/incidents-history.tsx"
       ],
       "apiContracts": [
         "/api/mobile/v1/incidents",
@@ -196,7 +196,7 @@
       "label": "Assets",
       "webPath": "production/assets",
       "status": "complete",
-      "nativeRoutes": ["src/app/asset-inventory.tsx"],
+      "nativeRoutes": ["src/app/(app)/(more)/asset-inventory.tsx"],
       "apiContracts": ["/api/mobile/v1/assets", "const mobileAssetMatch"],
       "gaps": ""
     },
@@ -205,7 +205,7 @@
       "label": "Stream",
       "webPath": "streaming/health",
       "status": "complete",
-      "nativeRoutes": ["src/app/stream.tsx"],
+      "nativeRoutes": ["src/app/(app)/(more)/stream.tsx"],
       "apiContracts": ["/api/mobile/v1/streaming"],
       "gaps": ""
     },
@@ -214,7 +214,7 @@
       "label": "Multi-Platform",
       "webPath": "streaming/platforms",
       "status": "complete",
-      "nativeRoutes": ["src/app/multi-platform.tsx"],
+      "nativeRoutes": ["src/app/(app)/(more)/multi-platform.tsx"],
       "apiContracts": ["/api/mobile/v1/streaming/destinations", "const mobileDestinationMatch"],
       "gaps": ""
     },
@@ -223,7 +223,7 @@
       "label": "Lower Thirds",
       "webPath": "streaming/graphics",
       "status": "complete",
-      "nativeRoutes": ["src/app/lower-thirds.tsx"],
+      "nativeRoutes": ["src/app/(app)/(more)/lower-thirds.tsx"],
       "apiContracts": ["/api/mobile/v1/graphics", "const mobileGraphicMatch"],
       "gaps": ""
     },
@@ -232,7 +232,7 @@
       "label": "Prod Manager",
       "webPath": "dashboard/prod-manager",
       "status": "complete",
-      "nativeRoutes": ["src/app/prod-manager.tsx", "src/components/manager-dashboard-screen.tsx"],
+      "nativeRoutes": ["src/app/(app)/(more)/prod-manager.tsx", "src/components/manager-dashboard-screen.tsx"],
       "apiContracts": ["const mobileDashboardMatch"],
       "gaps": ""
     },
@@ -241,7 +241,7 @@
       "label": "Reports & Notes",
       "webPath": "reports",
       "status": "complete",
-      "nativeRoutes": ["src/app/reports.tsx"],
+      "nativeRoutes": ["src/app/(app)/(more)/reports.tsx"],
       "apiContracts": ["/api/mobile/v1/reports", "const mobileReportNoteMatch"],
       "gaps": ""
     },
@@ -250,7 +250,7 @@
       "label": "Tech Manager",
       "webPath": "dashboard/tech-manager",
       "status": "complete",
-      "nativeRoutes": ["src/app/tech-manager.tsx", "src/components/manager-dashboard-screen.tsx"],
+      "nativeRoutes": ["src/app/(app)/(more)/tech-manager.tsx", "src/components/manager-dashboard-screen.tsx"],
       "apiContracts": ["const mobileDashboardMatch"],
       "gaps": ""
     },
@@ -259,7 +259,7 @@
       "label": "Audio",
       "webPath": "dashboard/audio",
       "status": "complete",
-      "nativeRoutes": ["src/app/audio.tsx"],
+      "nativeRoutes": ["src/app/(app)/(more)/audio.tsx"],
       "apiContracts": ["/api/mobile/v1/audio", "const mobileAudioMatch"],
       "gaps": ""
     },
@@ -269,8 +269,8 @@
       "webPath": "dashboard/devices",
       "status": "complete",
       "nativeRoutes": [
-        "src/app/devices.tsx",
-        "src/app/device/[deviceId].tsx"
+        "src/app/(app)/(more)/devices.tsx",
+        "src/app/(app)/(more)/device/[deviceId].tsx"
       ],
       "apiContracts": [
         "/api/mobile/v1/devices",

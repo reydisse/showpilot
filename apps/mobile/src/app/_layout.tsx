@@ -78,29 +78,8 @@ function RootNavigator() {
         <Stack.Protected guard={Boolean(session)}>
           <Stack.Screen name="organizations" options={{ headerShown: false }} />
           <Stack.Screen name="(app)" options={{ headerShown: false }} />
-          <Stack.Screen name="settings" options={{ headerShown: false }} />
           <Stack.Screen name="show/[showId]" options={{ headerShown: false }} />
           <Stack.Screen name="live-show" options={{ headerShown: false }} />
-          <Stack.Screen name="timecode" options={{ headerShown: false }} />
-          <Stack.Screen name="incidents" options={{ headerShown: false }} />
-          <Stack.Screen name="incidents-history" options={{ headerShown: false }} />
-          <Stack.Screen name="checklist" options={{ headerShown: false }} />
-          <Stack.Screen name="cue-sheets" options={{ headerShown: false }} />
-          <Stack.Screen name="checkin" options={{ headerShown: false }} />
-          <Stack.Screen name="show-board" options={{ headerShown: false }} />
-          <Stack.Screen name="team-members" options={{ headerShown: false }} />
-          <Stack.Screen name="team-crew" options={{ headerShown: false }} />
-          <Stack.Screen name="team" options={{ headerShown: false }} />
-          <Stack.Screen name="devices" options={{ headerShown: false }} />
-          <Stack.Screen name="device/[deviceId]" options={{ headerShown: false }} />
-          <Stack.Screen name="asset-inventory" options={{ headerShown: false }} />
-          <Stack.Screen name="stream" options={{ headerShown: false }} />
-          <Stack.Screen name="multi-platform" options={{ headerShown: false }} />
-          <Stack.Screen name="lower-thirds" options={{ headerShown: false }} />
-          <Stack.Screen name="prod-manager" options={{ headerShown: false }} />
-          <Stack.Screen name="reports" options={{ headerShown: false }} />
-          <Stack.Screen name="tech-manager" options={{ headerShown: false }} />
-          <Stack.Screen name="audio" options={{ headerShown: false }} />
         </Stack.Protected>
       </Stack>
     </>

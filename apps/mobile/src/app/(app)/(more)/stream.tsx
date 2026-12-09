@@ -30,7 +30,7 @@ function StreamWorkspace(scope: { orgId: string; userId: string }) {
     return data;
   }, signal, 10_000), enabled: foregroundInterval !== false, retry: false, networkMode: "always", refetchInterval: pollingInterval });
   const active = inputs.data?.inputs.filter(input => input.status === "connected" || input.status === "streaming").length ?? 0;
-  return <Page backTo="/(app)/operations" backLabel="Back to More" eyebrow="LIVE SIGNAL" title="Stream Health" onRefresh={() => { void inputs.refetch(); void outputs.refetch(); }}>
+  return <Page backTo="/operations" backLabel="Back to More" eyebrow="LIVE SIGNAL" title="Stream Health" onRefresh={() => { void inputs.refetch(); void outputs.refetch(); }}>
     {inputs.isPending ? <OperationsEmpty></OperationsEmpty> : null}
     {inputs.isError ? <><OperationsError message={inputs.data ? "Input details could not be updated." : "Input health could not load. Retry to check the live inputs."} /><AppButton label="Retry stream inputs" variant="secondary" loading={inputs.isFetching} onPress={() => void inputs.refetch()} /></> : null}
     {inputs.data ? <>

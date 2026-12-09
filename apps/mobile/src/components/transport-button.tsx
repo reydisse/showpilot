@@ -41,7 +41,7 @@ export function TransportButton({ label, icon, tone = "secondary", size = "phone
     >
       {icon}
       {iconOnly ? null : (
-        <Text numberOfLines={1} maxFontSizeMultiplier={1.3} style={[styles.label, size === "compact" && styles.labelCompact, { color: textColor }]}>{label}</Text>
+        <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8} maxFontSizeMultiplier={1.3} style={[styles.label, size === "compact" && styles.labelCompact, { color: textColor }]}>{label}</Text>
       )}
     </Pressable>
   );
@@ -59,6 +59,6 @@ const useStyles = createThemedStyles((colors) => StyleSheet.create({
   armed: { backgroundColor: colors.amber, borderColor: colors.amber },
   pressed: { opacity: 0.75 },
   disabled: { opacity: 0.4 },
-  label: { fontFamily, fontSize: 17, fontWeight: "700" },
+  label: { fontFamily, fontSize: 17, fontWeight: "700", flexShrink: 1 },
   labelCompact: { fontSize: 15, fontWeight: "600" },
 }));

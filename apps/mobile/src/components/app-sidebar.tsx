@@ -63,43 +63,70 @@ export function AppSidebar({ tabs, mode, badges }: { tabs: BottomTabBarProps; mo
   );
 }
 
+/** Which More-stack routes light up each sidebar tool. */
+const TOOL_ROUTES: Record<string, string[]> = {
+  board: ["show-board"],
+  cues: ["cue-sheets"],
+  checklist: ["checklist"],
+  checkin: ["checkin"],
+  timecode: ["timecode"],
+  incidents: ["incidents", "incidents-history"],
+  devices: ["devices", "device/[deviceId]"],
+};
+
+/** Sidebar rev 4: main destinations, Production, Tech, then All tools for everything else. */
+const SIDEBAR_GROUPS: { label: string; keys: string[] }[] = [
+  { label: "PRODUCTION", keys: ["rundown", "cues", "checklist", "checkin"] },
+  { label: "TECH", keys: ["timecode", "incidents", "devices"] },
+];
+
+function activeRoutes(tabs: BottomTabBarProps) {
+  const route = tabs.state.routes[tabs.state.index];
+  const nested = route?.state as { index?: number; routes?: { name: string }[] } | undefined;
+  const inner = route?.name === "(more)" ? nested?.routes?.[nested.index ?? 0]?.name ?? "operations" : null;
+  return { tab: route?.name, inner };
+}
+
 function useNavItems(tabs: BottomTabBarProps, badges: Badges, after: () => void) {
   const workspace = useWorkspace();
   const tools = useToolGroups();
-  const activeRoute = tabs.state.routes[tabs.state.index]?.name;
-  const tab = (name: string) => () => {
+  const { tab: activeRoute, inner } = activeRoutes(tabs);
+  const go = (name: string) => () => {
     after();
     tabs.navigation.navigate(name);
   };
   const enabled = (spec: MoreTileSpec) => spec.visible && (!spec.module || workspace.modules.includes(spec.module));
+  const all = [...tools.show, ...tools.production, ...tools.tech, ...tools.team];
   const tool = (spec: MoreTileSpec): NavItem => ({
     key: spec.key,
     icon: spec.icon,
     title: spec.title,
-    active: spec.key === "shows" && activeRoute === "shows",
+    active: spec.key === "shows" ? activeRoute === "shows" : Boolean(inner && TOOL_ROUTES[spec.key]?.includes(inner)),
     onPress: () => {
       after();
       if (spec.key === "shows") tabs.navigation.navigate("shows");
       else spec.onPress();
     },
   });
+  const find = (key: string) => all.find((spec) => spec.key === key && enabled(spec));
   const main: NavItem[] = [
-    { key: "run", icon: RadioTower, title: "Run", active: activeRoute === "index", onPress: tab("index") },
-    ...tools.show.filter((spec) => spec.key === "shows" && enabled(spec)).map(tool),
-    ...(workspace.modules.includes("schedule") ? [{ key: "schedule", icon: CalendarDays, title: "Schedule", active: activeRoute === "schedule", onPress: tab("schedule") }] : []),
-    ...tools.show.filter((spec) => spec.key === "board" && enabled(spec)).map(tool),
-    ...(workspace.modules.includes("chat") ? [{ key: "chat", icon: MessagesSquare, title: "Chat", badge: badges.chat, active: activeRoute === "chat", onPress: tab("chat") }] : []),
-    { key: "inbox", icon: Bell, title: "Inbox", badge: badges.inbox, active: activeRoute === "inbox", onPress: tab("inbox") },
+    { key: "run", icon: RadioTower, title: "Run", active: activeRoute === "index", onPress: go("index") },
+    ...[find("shows")].filter((spec): spec is MoreTileSpec => Boolean(spec)).map(tool),
+    ...(workspace.modules.includes("schedule") ? [{ key: "schedule", icon: CalendarDays, title: "Schedule", active: activeRoute === "schedule", onPress: go("schedule") }] : []),
+    ...[find("board")].filter((spec): spec is MoreTileSpec => Boolean(spec)).map(tool),
+    ...(workspace.modules.includes("chat") ? [{ key: "chat", icon: MessagesSquare, title: "Chat", badge: badges.chat, active: activeRoute === "chat", onPress: go("chat") }] : []),
+    { key: "inbox", icon: Bell, title: "Inbox", badge: badges.inbox, active: activeRoute === "inbox", onPress: go("inbox") },
   ];
-  const rest = (specs: MoreTileSpec[]) => specs.filter((spec) => enabled(spec) && spec.key !== "shows" && spec.key !== "board").map(tool);
-  const groups = [
-    { label: "SHOW", items: rest(tools.show) },
-    { label: "PRODUCTION", items: rest(tools.production) },
-    { label: "TECH", items: rest(tools.tech) },
-    { label: "TEAM", items: rest(tools.team) },
-  ].filter((group) => group.items.length > 0);
-  // More stays reachable for anything the sidebar does not list (and for the profile).
-  const more: NavItem = { key: "more", icon: LayoutGrid, title: "All tools", active: activeRoute === "operations", onPress: tab("operations") };
+  const groups = SIDEBAR_GROUPS.map((group) => ({
+    label: group.label,
+    items: group.keys.map(find).filter((spec): spec is MoreTileSpec => Boolean(spec)).map(tool),
+  })).filter((group) => group.items.length > 0);
+  // All tools lights up on More and on every tool the sidebar does not list by name.
+  const listed = new Set(Object.values(TOOL_ROUTES).flat());
+  const more: NavItem = { key: "more", icon: LayoutGrid, title: "All tools", active: Boolean(inner && !listed.has(inner)), onPress: () => {
+    after();
+    router.navigate("/operations");
+  } };
   return { main, groups, more };
 }
 
@@ -143,7 +170,7 @@ function SidebarBody({ items, mode, onLogo }: { items: ReturnType<typeof useNavI
         </View>
       </ScrollView>
       <View style={[styles.footer, rail && styles.footerRail]}>
-        <Pressable accessibilityRole="button" accessibilityLabel={`${name}. Profile`} onPress={() => router.push("/(app)/profile")} style={[styles.person, rail && styles.personRail]}>
+        <Pressable accessibilityRole="button" accessibilityLabel={`${name}. Profile`} onPress={() => router.push("/profile")} style={[styles.person, rail && styles.personRail]}>
           <View style={styles.avatar}><Text style={styles.avatarText}>{initials(name)}</Text></View>
           {rail ? null : (
             <View style={styles.personCopy}>

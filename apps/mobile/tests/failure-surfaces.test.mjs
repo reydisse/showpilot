@@ -4,12 +4,12 @@ import { readFileSync, readdirSync } from 'node:fs';
 const root = new URL('../src/', import.meta.url);
 const read = (file) => readFileSync(new URL(`app/${file}`, root), 'utf8');
 const surfaces = {
-  'checkin.tsx': [['error', 'Attendance could not be updated.'], ['error', 'Crew could not load.']],
-  'show-board.tsx': [['errorText', 'Crew could not load.']],
+  '(app)/(more)/checkin.tsx': [['error', 'Attendance could not be updated.'], ['error', 'Crew could not load.']],
+  '(app)/(more)/show-board.tsx': [['errorText', 'Crew could not load.']],
   'live-show.tsx': [['error', 'The live workspace could not load.']],
-  'checklist.tsx': [['emptyTitle', 'Checklist history unavailable'], ['error', '{query.error.message}'], ['[styles.error, styles.modalError]', '{draftQuery.error.message}']],
-  'incidents.tsx': [['error', '{query.error.message}']],
-  'devices.tsx': [['error', '{query.error.message}']],
+  '(app)/(more)/checklist.tsx': [['emptyTitle', 'Checklist history unavailable'], ['error', '{query.error.message}'], ['[styles.error, styles.modalError]', '{draftQuery.error.message}']],
+  '(app)/(more)/incidents.tsx': [['error', '{query.error.message}']],
+  '(app)/(more)/devices.tsx': [['error', '{query.error.message}']],
   '(app)/shows.tsx': [['error', '{error.message}']],
 };
 for (const [file, entries] of Object.entries(surfaces)) {

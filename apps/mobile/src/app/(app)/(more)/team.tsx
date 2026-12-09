@@ -194,7 +194,7 @@ function AccessWorkspace({ orgId, userId }: { orgId: string; userId: string }) {
 
   return (
     <Page
-      backTo="/(app)/operations"
+      backTo="/operations"
       backLabel="Back to More"
       eyebrow="TEAM CONTROL"
       title="Access grants"

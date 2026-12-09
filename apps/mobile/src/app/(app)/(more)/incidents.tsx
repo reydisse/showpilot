@@ -213,7 +213,7 @@ export default function IncidentsScreen() {
 
   return (
     <Page
-      backTo="/(app)/operations"
+      backTo="/operations"
       backLabel="Back to More"
       eyebrow="OPERATIONS LOG"
       title="Incidents"

@@ -95,7 +95,7 @@ function CrewWorkspace({
     query.data?.members.filter((member) => member.isOnline).length ?? 0;
   return (
     <Page
-      backTo="/(app)/operations"
+      backTo="/operations"
       backLabel="Back to More"
       eyebrow="TEAM CONTROL"
       title="Crew roster"

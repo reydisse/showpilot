@@ -107,7 +107,7 @@ export default function ReportsScreen() {
     } catch (cause) { setError(cause instanceof Error ? cause.message : "Report export failed."); } finally { setExporting(false); }
   };
   return (
-    <Page backTo="/(app)/operations" backLabel="Back to More" eyebrow="SHOW HISTORY" title="Reports & notes" refreshing={query.isRefetching} onRefresh={() => void query.refetch()}>
+    <Page backTo="/operations" backLabel="Back to More" eyebrow="SHOW HISTORY" title="Reports & notes" refreshing={query.isRefetching} onRefresh={() => void query.refetch()}>
       {query.error ? <OperationsError message={query.error.message} /> : null}
       {error ? <OperationsError message={error} /> : null}
       <OperationsPanel title="Post-show notes live here" detail="Everyone can read the show handoff. PMs and TMs can add or update their notes at any time." />

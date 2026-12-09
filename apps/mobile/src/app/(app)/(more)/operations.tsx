@@ -31,7 +31,7 @@ export default function MoreScreen() {
         <Pressable
           accessibilityRole="button"
           accessibilityLabel={`${name}. Profile and workspace`}
-          onPress={go("/(app)/profile")}
+          onPress={go("/profile")}
           style={({ pressed }) => [styles.profile, pressed && styles.pressed]}
         >
           <View style={styles.avatar}><Text style={styles.initials}>{initials(name)}</Text></View>

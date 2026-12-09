@@ -97,7 +97,7 @@ export default function ProfileScreen() {
   }
 
   return (
-    <Page backTo="/(app)/operations" backLabel="Back to More" eyebrow="YOUR ACCOUNT" title="Profile" maxWidth={720}>
+    <Page backTo="/operations" backLabel="Back to More" eyebrow="YOUR ACCOUNT" title="Profile" maxWidth={720}>
       <View style={styles.profileCard}>
         <View style={styles.identity}>
           <Pressable accessibilityRole="button" accessibilityLabel="Change profile photo" accessibilityState={{ busy: savingAvatar }} disabled={savingAvatar} onPress={chooseAvatar} style={({ pressed }) => [styles.avatar, pressed && styles.pressed, savingAvatar && styles.disabled]}>

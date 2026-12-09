@@ -195,7 +195,7 @@ export default function TeamMembersScreen() {
 
   return (
     <Page
-      backTo="/(app)/operations"
+      backTo="/operations"
       backLabel="Back to More"
       eyebrow="TEAM CONTROL"
       title="Workspace members"

@@ -188,7 +188,7 @@ export default function ShowBoardScreen() {
   );
 
   return (
-    <Page backTo="/(app)/operations" backLabel="Back to More" scroll={false}>
+    <Page backTo="/operations" backLabel="Back to More" scroll={false}>
       <FlatList
         columnWrapperStyle={styles.columns}
         contentContainerStyle={styles.list}
