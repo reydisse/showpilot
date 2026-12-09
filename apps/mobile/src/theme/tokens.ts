@@ -36,6 +36,8 @@ export interface AppColors {
   redSoft: string;
   redBorder: string;
   redStrongBorder: string;
+  warn: string;
+  warnSoft: string;
   blue: string;
   black: string;
   white: string;
@@ -69,6 +71,8 @@ const darkColors: AppColors = {
   redSoft: "rgba(248, 113, 113, 0.09)",
   redBorder: "rgba(248, 113, 113, 0.35)",
   redStrongBorder: "rgba(248, 113, 113, 0.52)",
+  warn: "#F5A524",
+  warnSoft: "rgba(245, 165, 36, 0.12)",
   blue: "#5B9CFF",
   black: "#090909",
   white: "#FFFFFF",
@@ -101,6 +105,8 @@ const lightColors: AppColors = {
   redSoft: "rgba(184, 50, 58, 0.08)",
   redBorder: "rgba(184, 50, 58, 0.30)",
   redStrongBorder: "rgba(184, 50, 58, 0.45)",
+  warn: "#9A5B00",
+  warnSoft: "rgba(154, 91, 0, 0.10)",
   blue: "#285CC4",
   black: "#17130D",
   white: "#FFFFFF",
