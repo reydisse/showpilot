@@ -2,7 +2,7 @@ import type { ReactNode } from "react";
 import { Pressable, StyleSheet, Text } from "react-native";
 import { createThemedStyles, fontFamily, radii, useAppTheme } from "@/theme/tokens";
 
-export type TransportTone = "go" | "secondary" | "quiet" | "danger" | "armed";
+export type TransportTone = "go" | "primary" | "secondary" | "quiet" | "danger" | "armed";
 
 /**
  * The Run transport. Green "go" is only for run actions (Start show, Next cue),
@@ -21,7 +21,7 @@ export function TransportButton({ label, icon, tone = "secondary", size = "phone
 }) {
   const styles = useStyles();
   const { colors } = useAppTheme();
-  const textColor = tone === "go" ? colors.black : tone === "danger" ? colors.red : tone === "armed" ? colors.black : tone === "quiet" ? colors.textMuted : colors.text;
+  const textColor = tone === "go" || tone === "primary" ? colors.black : tone === "danger" ? colors.red : tone === "quiet" ? colors.textMuted : colors.text;
   return (
     <Pressable
       accessibilityRole="button"
@@ -56,7 +56,9 @@ const useStyles = createThemedStyles((colors) => StyleSheet.create({
   secondary: { backgroundColor: colors.panel, borderColor: colors.border },
   quiet: { backgroundColor: "transparent", borderColor: colors.border },
   danger: { backgroundColor: "transparent", borderColor: colors.redBorder },
-  armed: { backgroundColor: colors.amber, borderColor: colors.amber },
+  primary: { backgroundColor: colors.amber, borderColor: colors.amber },
+  // Armed: the second tap of a two-tap action. An ink outline, so it reads as "confirm" not "go".
+  armed: { backgroundColor: colors.panel, borderColor: colors.text, borderWidth: 2 },
   pressed: { opacity: 0.75 },
   disabled: { opacity: 0.4 },
   label: { fontFamily, fontSize: 17, fontWeight: "700", flexShrink: 1 },

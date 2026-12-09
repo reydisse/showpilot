@@ -7,9 +7,10 @@ import Pause from "lucide-react-native/icons/pause";
 import Play from "lucide-react-native/icons/play";
 import SkipBack from "lucide-react-native/icons/skip-back";
 import SkipForward from "lucide-react-native/icons/skip-forward";
-import { ActivityIndicator, FlatList, Image, Modal, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from "react-native";
+import { ActivityIndicator, FlatList, Image, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { AppButton } from "@/components/app-button";
+import { ConfirmSheet } from "@/components/app-sheet";
 import { FailureText } from "@/components/failure-text";
 import { RundownChangeStatus } from "@/components/rundown-change-status";
 import { RundownResetConfirmation } from "@/components/rundown-reset-confirmation";
@@ -271,7 +272,9 @@ function RunScreen({ detail, orgId, userId, crew }: { detail: MobileRundown; org
         visible={stopOpen}
         title="Stop the show?"
         body={view.current ? `“${view.current.title}” stops and the timer returns to standby. Crew screens show standby too.` : "The timer returns to standby."}
+        cancelLabel="Keep running"
         confirmLabel="Stop show"
+        tone="danger"
         onCancel={() => setStopOpen(false)}
         onConfirm={() => {
           setStopOpen(false);
@@ -565,30 +568,6 @@ function ConnectionPill({ status }: { status: "live" | "paused" | "standby" | "l
   );
 }
 
-function ConfirmSheet({ visible, title, body, confirmLabel, onCancel, onConfirm }: {
-  visible: boolean;
-  title: string;
-  body: string;
-  confirmLabel: string;
-  onCancel: () => void;
-  onConfirm: () => void;
-}) {
-  const styles = useStyles();
-  return (
-    <Modal visible={visible} transparent animationType="slide" onRequestClose={onCancel}>
-      <Pressable accessibilityLabel="Cancel" style={styles.scrim} onPress={onCancel} />
-      <SafeAreaView edges={["bottom"]} style={styles.sheet}>
-        <Text style={styles.sheetTitle} accessibilityRole="header">{title}</Text>
-        <Text style={styles.sheetBody}>{body}</Text>
-        <View style={styles.sheetActions}>
-          <AppButton label="Cancel" variant="secondary" onPress={onCancel} style={styles.flex} />
-          <AppButton label={confirmLabel} variant="danger" onPress={onConfirm} style={styles.flex} />
-        </View>
-      </SafeAreaView>
-    </Modal>
-  );
-}
-
 function formatShowDate(serviceDate: string) {
   const date = new Date(`${serviceDate}T12:00:00`);
   if (Number.isNaN(date.valueOf())) return serviceDate;
@@ -699,9 +678,4 @@ const useStyles = createThemedStyles((colors) => StyleSheet.create({
   lockNote: { minHeight: 56, flexDirection: "row", alignItems: "center", gap: 10, borderRadius: radii.small, borderWidth: 1, borderStyle: "dashed", borderColor: colors.border, paddingHorizontal: 14 },
   lockText: { flex: 1, color: colors.textMuted, fontFamily, fontSize: 13, lineHeight: 18 },
 
-  scrim: { flex: 1, backgroundColor: colors.overlay },
-  sheet: { gap: 12, borderTopLeftRadius: radii.large, borderTopRightRadius: radii.large, backgroundColor: colors.stageRaised, padding: spacing.large },
-  sheetTitle: { color: colors.text, fontFamily, fontSize: 20, fontWeight: "700" },
-  sheetBody: { color: colors.textMuted, fontFamily, fontSize: 15, lineHeight: 22 },
-  sheetActions: { flexDirection: "row", gap: 10, marginTop: 8 },
 }));

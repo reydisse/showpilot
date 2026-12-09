@@ -206,7 +206,7 @@ function Row({ item, rail }: { item: NavItem; rail: boolean }) {
     >
       <View>
         <Icon color={color} size={20} strokeWidth={item.active ? 2.1 : 1.8} />
-        {rail && item.badge ? <Text style={[styles.badge, styles.badgeDot]}>{item.badge}</Text> : null}
+        {rail && item.badge ? <Text numberOfLines={1} style={[styles.badge, styles.badgeDot]}>{item.badge}</Text> : null}
       </View>
       {rail ? null : <Text numberOfLines={1} style={[styles.rowText, item.active && styles.rowTextActive]}>{item.title}</Text>}
       {!rail && item.badge ? <Text style={styles.badge}>{item.badge}</Text> : null}
@@ -239,7 +239,7 @@ const useStyles = createThemedStyles((colors) => StyleSheet.create({
   rowText: { flex: 1, color: colors.textMuted, fontFamily, fontSize: 15, fontWeight: "500" },
   rowTextActive: { color: colors.text, fontWeight: "600" },
   badge: { minWidth: 22, overflow: "hidden", borderRadius: 11, backgroundColor: colors.text, color: colors.stage, fontFamily, fontSize: 12, fontWeight: "800", textAlign: "center", paddingHorizontal: 6, paddingVertical: 2 },
-  badgeDot: { position: "absolute", top: -9, right: -14, minWidth: 18, fontSize: 11, paddingHorizontal: 4, paddingVertical: 1 },
+  badgeDot: { position: "absolute", top: -9, right: -16, minWidth: 20, fontSize: 11, paddingHorizontal: 5, paddingVertical: 1 },
   footer: { minHeight: 64, flexDirection: "row", alignItems: "center", gap: 8, borderTopWidth: 1, borderTopColor: colors.borderSoft, marginHorizontal: 12, paddingVertical: 10 },
   footerRail: { justifyContent: "center", marginHorizontal: 8 },
   personRail: { flex: 0, justifyContent: "center" },

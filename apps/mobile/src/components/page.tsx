@@ -117,7 +117,7 @@ const useStyles = createThemedStyles((colors) => StyleSheet.create({
   headerBody: { minWidth: 0, flex: 1, flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 10 },
   heading: { flex: 1, minWidth: 0, gap: 2 },
   // Quiet mono eyebrow from the redesign: yellow is kept for the one primary action.
-  eyebrow: { flexShrink: 1, color: colors.textMuted, fontFamily: "monospace", fontSize: 12, lineHeight: 16, fontWeight: "500", letterSpacing: 1, textTransform: "uppercase" },
+  eyebrow: { flexShrink: 1, color: colors.textMuted, fontFamily: "monospace", fontSize: 13, lineHeight: 17, fontWeight: "500", letterSpacing: 1, textTransform: "uppercase" },
   title: { flexShrink: 1, color: colors.text, fontFamily, fontSize: 24, lineHeight: 30, fontWeight: "800", letterSpacing: -0.5 },
-  subtitle: { flexShrink: 1, color: colors.textMuted, fontFamily, fontSize: 12, lineHeight: 18 },
+  subtitle: { flexShrink: 1, color: colors.textMuted, fontFamily, fontSize: 13, lineHeight: 19 },
 }));
