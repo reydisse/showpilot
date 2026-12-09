@@ -14,6 +14,7 @@ import { Page } from "@/components/page";
 import { formatShowDay, ShowCard, ShowCardSkeleton } from "@/components/show-card";
 import { TransportButton } from "@/components/transport-button";
 import { useMobileBootstrap } from "@/hooks/use-mobile-bootstrap";
+import { useScreenPollingInterval } from "@/hooks/use-screen-polling";
 import { getMobileRundown, type MobileBootstrap } from "@/lib/mobile-api";
 import { clock, driftLabel, plannedStarts, runView } from "@/lib/run-state";
 import { timerElapsed } from "@/lib/rundown-state";
@@ -142,13 +143,14 @@ function ShowDetail({ show, timeZone, orgId, orgName, userId }: { show: Show; ti
   const { colors } = useAppTheme();
   const styles = useStyles();
   const live = show.status === "running" || show.status === "paused";
+  const pollingInterval = useScreenPollingInterval(15_000);
   const query = useQuery({
     queryKey: ["mobile-rundown", orgId, show.id, userId],
     networkMode: "always",
     retry: false,
     queryFn: () => getMobileRundown(orgId, show.id),
     enabled: Boolean(userId),
-    refetchInterval: live ? 15_000 : false,
+    refetchInterval: live ? pollingInterval : false,
   });
   const detail = query.data;
   const items = detail?.items ?? [];

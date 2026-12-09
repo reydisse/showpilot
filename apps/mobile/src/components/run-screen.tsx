@@ -23,7 +23,7 @@ import { LiveShowTab } from "@/app/live-show";
 import { useMobileBootstrap } from "@/hooks/use-mobile-bootstrap";
 import { useRundownChange } from "@/hooks/use-rundown-change";
 import { useRundownRelay } from "@/hooks/use-rundown-relay";
-import { useScreenFocus } from "@/hooks/use-screen-polling";
+import { useScreenPollingInterval } from "@/hooks/use-screen-polling";
 import { authClient } from "@/lib/auth-client";
 import * as Haptics from "@/lib/haptics";
 import {
@@ -55,12 +55,12 @@ export function RunTab() {
   const { organization, data: bootstrap, error: bootstrapError, refetch } = useMobileBootstrap();
   const { data: session } = authClient.useSession();
   const canView = bootstrap?.identity.permissions.includes("show:view") === true;
-  const focused = useScreenFocus();
+  const pollingInterval = useScreenPollingInterval(15_000);
   const workspace = useQuery({
     queryKey: ["mobile-show-workspace", organization?.id],
     queryFn: () => getMobileShowWorkspace(organization!.id),
     enabled: Boolean(organization?.id && canView),
-    refetchInterval: focused ? 15_000 : false,
+    refetchInterval: pollingInterval,
   });
 
   if (!organization || (!bootstrap && !bootstrapError)) return <Centered><ActivityIndicator color={colors.textMuted} /></Centered>;
