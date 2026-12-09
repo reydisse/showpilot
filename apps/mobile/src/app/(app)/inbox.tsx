@@ -40,6 +40,10 @@ const KIND_ICONS: Record<InboxKind, Icon> = {
   info: Info,
 };
 
+function iconFor(type: string): Icon {
+  return type === "incident-resolved" ? CircleCheck : KIND_ICONS[inboxKind(type)];
+}
+
 const DESTINATIONS: Record<string, string> = {
   devices: "Devices",
   incidents: "Incidents",
@@ -226,7 +230,7 @@ function NotificationRow({ notification, selected, onPress }: { notification: Mo
   const { colors } = useAppTheme();
   const styles = useStyles();
   const read = Boolean(notification.readAt);
-  const Icon = KIND_ICONS[inboxKind(notification.type)];
+  const Icon = iconFor(notification.type);
   const tone = toneColors(inboxTone(notification), colors);
   return (
     <Pressable
@@ -273,8 +277,7 @@ function InboxDetailEmpty({ hasItems }: { hasItems: boolean }) {
 function InboxDetail({ notification }: { notification: MobileNotification }) {
   const { colors } = useAppTheme();
   const styles = useStyles();
-  const kind = inboxKind(notification.type);
-  const Icon = KIND_ICONS[kind];
+  const Icon = iconFor(notification.type);
   const tone = toneColors(inboxTone(notification), colors);
   const destination = destinationLabel(notification.actionUrl);
   const created = new Date(notification.createdAt);
