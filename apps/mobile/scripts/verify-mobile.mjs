@@ -55,7 +55,7 @@ const featureContract = [
 const sourceContract = [
   ["src/app/(app)/shows.tsx", "ShowCreationSheet"],
   ["src/app/(app)/schedule.tsx", "ShowCreationSheet"],
-  ["src/app/show/[showId].tsx", "ShowCreationSheet"],
+  ["src/app/(app)/(more)/show/[showId].tsx", "ShowCreationSheet"],
   ["src/components/show-creation-sheet.tsx", "commandMobileShowCreation"],
   ["src/app/(app)/(more)/incidents.tsx", "getServiceDateForTimeZone"],
   ["src/app/(app)/(more)/incidents.tsx", "commandMobileIncident"],
@@ -71,8 +71,8 @@ const sourceContract = [
   ["src/app/(app)/(more)/profile.tsx", 'router.push("/settings")'],
   ["src/app/(app)/inbox.tsx", "<SectionList"],
   ["src/app/(app)/shows.tsx", "<FlatList"],
-  ["src/app/show/[showId].tsx", "function TimerPanel"],
-  ["src/app/show/[showId].tsx", "<FlatList"],
+  ["src/app/(app)/(more)/show/[showId].tsx", "function TimerPanel"],
+  ["src/app/(app)/(more)/show/[showId].tsx", "<FlatList"],
   ["src/app/(app)/schedule.tsx", "<FlatList"],
   ["src/app/(app)/(more)/incidents.tsx", "<FlatList"],
   ["src/app/(app)/(more)/checklist.tsx", "getMobileChecklistDraft"],
@@ -171,7 +171,7 @@ const sourceContract = [
 ];
 const forbiddenSourceContract = [
   ["src/app/(app)/(more)/profile.tsx", "requestMediaLibraryPermissionsAsync"],
-  ["src/app/show/[showId].tsx", "items.map((item"],
+  ["src/app/(app)/(more)/show/[showId].tsx", "items.map((item"],
   ["src/app/(app)/chat.tsx", "styles.composerTools"],
   ["src/app/(app)/chat.tsx", "setActiveThreadId"],
   ["src/app/(app)/chat.tsx", "imageViewerTitle"],
@@ -379,7 +379,7 @@ if (!signedOutRoutes?.includes('name="(auth)"')) {
   throw new Error("Native authentication screens must remain inside the signed-out route guard.");
 }
 // Tools live in (app)/(more), inside the (app) group, so the (app) guard covers them.
-for (const route of ["organizations", "(app)", "show/[showId]", "live-show"]) {
+for (const route of ["organizations", "(app)", "live-show"]) {
   const marker = `name="${route}"`;
   if (!signedInRoutes?.includes(marker) || rootLayout.split(marker).length !== 2) {
     throw new Error(`Native protected route must appear exactly once inside the signed-in guard: ${route}`);

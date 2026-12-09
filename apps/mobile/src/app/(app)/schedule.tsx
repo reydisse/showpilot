@@ -21,13 +21,19 @@ import type { CopyTeamSelection } from "@/lib/copy-recovery";
 import { useMobileReminders, reminderSlot } from "@/hooks/use-mobile-reminders";
 import { ScheduleReminderProgress } from "@/components/schedule-reminder-progress";
 import type { ReminderTarget } from "@/lib/reminder-recovery";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type ComponentType } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import Boxes from "lucide-react-native/icons/boxes";
 import CalendarClock from "lucide-react-native/icons/calendar-clock";
 import CalendarDays from "lucide-react-native/icons/calendar-days";
 import CircleCheck from "lucide-react-native/icons/circle-check";
-import Ellipsis from "lucide-react-native/icons/ellipsis";
+import Bell from "lucide-react-native/icons/bell";
+import Copy from "lucide-react-native/icons/copy";
+import Pencil from "lucide-react-native/icons/pencil";
+import SlidersHorizontal from "lucide-react-native/icons/sliders-horizontal";
+import Trash2 from "lucide-react-native/icons/trash-2";
+import UserPlus from "lucide-react-native/icons/user-plus";
+import UsersRound from "lucide-react-native/icons/users-round";
 import ChevronLeft from "lucide-react-native/icons/chevron-left";
 import ChevronRight from "lucide-react-native/icons/chevron-right";
 import Clock3 from "lucide-react-native/icons/clock-3";
@@ -97,6 +103,7 @@ function ScheduleWorkspace({ orgId, userId }: { orgId: string; userId: string })
   const teamDrafts = useTeamDrafts({ orgId, userId });
   const providerDraft = useScheduleProviderDraft({ orgId, userId });
   const [editor, setEditor] = useState<EditorState>(null);
+  const [managing, setManaging] = useState(false);
   const [copyConfirmation, setCopyConfirmation] = useState<{ selection: CopyTeamSelection; label: string; count: number; again: boolean } | null>(null);
   const requestedDate = isServiceDate(params.date) ? params.date : undefined;
   const requestedAssignmentId = typeof params.assignment === "string" && params.assignment.length > 0 && params.assignment.length <= 64 ? params.assignment : undefined;
@@ -247,41 +254,39 @@ function ScheduleWorkspace({ orgId, userId }: { orgId: string; userId: string })
       {canManage ? (
         <Pressable accessibilityRole="button" accessibilityLabel="Schedule settings" onPress={() => setEditor({ kind: "provider" })} style={styles.secondaryAction}><Settings2 color={colors.textMuted} size={18} /></Pressable>
       ) : null}
+      {canManage && !managing ? (
+        <Pressable accessibilityRole="button" accessibilityLabel="Manage schedule" onPress={() => setManaging(true)} style={styles.secondaryAction}><SlidersHorizontal color={colors.textMuted} size={18} /></Pressable>
+      ) : null}
       {canManage ? (
         <Pressable accessibilityRole="button" accessibilityLabel="Create show" onPress={() => openShowCreation()} style={styles.addButton}><Plus color={colors.black} size={20} /></Pressable>
       ) : null}
     </View>
   );
 
-  /** Every manager action for a show, behind one menu instead of a row of buttons. */
-  function serviceMenu(service: Service, index: number) {
+  /** Manage mode (schedule:manage): the show's actions as one row of buttons. */
+  function serviceActions(service: Service, index: number): ManageAction[] {
     const assignments = (schedule?.assignments ?? []).filter((assignment) => assignment.showId === service.id);
     const previousWithTeam = [...services.slice(0, index)].reverse().find((candidate) => candidate.crewTotal > 0);
     const reminderTarget = { kind: "show", id: service.id } as const;
-    const buttons: { text: string; style?: "cancel" | "destructive"; onPress?: () => void }[] = [
-      { text: "Edit show", onPress: () => openShowManagement(service, "edit") },
-    ];
+    const actions: ManageAction[] = [{ label: "Edit", icon: Pencil, a11y: `Edit ${service.name || "show"}`, onPress: () => openShowManagement(service, "edit") }];
     if (canManageAssignments) {
-      buttons.push({ text: "Add a position", onPress: () => openAssignment(service, null) });
-      buttons.push({ text: "Build a team", onPress: () => openTeam(service) });
-      if (assignments.length === 0 && previousWithTeam && !copies.work[service.id]) buttons.push({ text: "Copy the last team", onPress: () => copyTeam(service, previousWithTeam) });
-      if (canSendReminder(reminderTarget) && !reminders.work[reminderSlot(reminderTarget)]) buttons.push({ text: "Remind everyone awaiting", onPress: () => startReminder(reminderTarget, `Reminders for ${service.name || "this show"}`) });
+      actions.push({ label: "Position", icon: UserPlus, a11y: "Add a position", onPress: () => openAssignment(service, null) });
+      actions.push({ label: "Team", icon: UsersRound, a11y: "Build a team", onPress: () => openTeam(service) });
+      if (assignments.length === 0 && previousWithTeam && !copies.work[service.id]) actions.push({ label: "Copy last team", icon: Copy, onPress: () => copyTeam(service, previousWithTeam) });
+      if (canSendReminder(reminderTarget) && !reminders.work[reminderSlot(reminderTarget)]) actions.push({ label: "Remind", icon: Bell, a11y: "Remind everyone awaiting", onPress: () => startReminder(reminderTarget, `Reminders for ${service.name || "this show"}`) });
     }
-    buttons.push({ text: "Delete show", style: "destructive", onPress: () => openShowManagement(service, "delete") });
-    buttons.push({ text: "Cancel", style: "cancel" });
-    Alert.alert(service.name || "Untitled show", undefined, buttons);
+    actions.push({ label: "Delete", icon: Trash2, a11y: `Delete ${service.name || "show"}`, danger: true, onPress: () => openShowManagement(service, "delete") });
+    return actions;
   }
 
-  function assignmentMenu(service: Service, assignment: Assignment) {
+  /** Manage mode: Edit / Resend / Remove under each person or open position. */
+  function assignmentActions(service: Service, assignment: Assignment): ManageAction[] {
     const target = { kind: "assignment", id: assignment.id } as const;
-    const buttons: { text: string; style?: "cancel" | "destructive"; onPress?: () => void }[] = [
-      { text: "Edit position", onPress: () => openAssignment(service, assignment) },
-    ];
-    if (canSendReminder(target) && !reminders.work[reminderSlot(target)]) buttons.push({ text: "Resend invitation", onPress: () => startReminder(target, `${assignment.role} · ${assignment.crewName ?? "Crew"}`) });
-    buttons.push({ text: "Remove position", style: "destructive", onPress: () => openAssignment(service, assignment, true) });
-    buttons.push({ text: "Cancel", style: "cancel" });
-    const who = assignment.crewName ? `${assignment.crewName} · ${assignment.role}` : assignment.role;
-    Alert.alert(who, assignment.crewEmail ?? undefined, buttons);
+    const who = assignment.crewName ? `${assignment.crewName}, ${assignment.role}` : assignment.role;
+    const actions: ManageAction[] = [{ label: "Edit", icon: Pencil, a11y: `Edit position ${who}`, onPress: () => openAssignment(service, assignment) }];
+    if (canSendReminder(target) && !reminders.work[reminderSlot(target)]) actions.push({ label: "Resend", icon: Bell, a11y: `Resend invitation to ${who}`, onPress: () => startReminder(target, `${assignment.role} · ${assignment.crewName ?? "Crew"}`) });
+    actions.push({ label: "Remove", icon: Trash2, a11y: `Remove position ${who}`, danger: true, onPress: () => openAssignment(service, assignment, true) });
+    return actions;
   }
 
   const renderSection = (service: Service, index: number) => (
@@ -297,13 +302,23 @@ function ScheduleWorkspace({ orgId, userId }: { orgId: string; userId: string })
       canManageAssignments={canManageAssignments}
       pending={(assignment) => pollingInterval === false || responses.blocked(assignment.id) || !assignment.revision}
       onRespond={respond}
-      onMenu={() => serviceMenu(service, index)}
-      onAssignmentMenu={(assignment) => assignmentMenu(service, assignment)}
+      managing={managing}
+      serviceActions={serviceActions(service, index)}
+      assignmentActions={(assignment) => assignmentActions(service, assignment)}
     />
   );
 
+  const manageBar = managing && canManage ? (
+    <View style={styles.manageBar}>
+      <SlidersHorizontal color={colors.textMuted} size={16} />
+      <Text style={styles.manageLabel}>MANAGE · SCHEDULE:MANAGE</Text>
+      <Pressable accessibilityRole="button" accessibilityLabel="Done managing" onPress={() => setManaging(false)} style={styles.doneButton}><Text style={styles.doneText}>Done</Text></Pressable>
+    </View>
+  ) : null;
+
   const header = (
     <View style={styles.listHeader}>
+      {manageBar}
       {schedule?.canViewFull ? (
         <View style={styles.dateBrowser}><Pressable accessibilityLabel="Previous day" disabled={!selectedDate} onPress={() => selectedDate && browse(shiftServiceDate(selectedDate, -1))} style={styles.dateArrow}><ChevronLeft color={selectedDate ? colors.textMuted : colors.textFaint} size={18} /></Pressable><TextInput accessibilityLabel="Schedule date" autoCapitalize="none" keyboardType="numbers-and-punctuation" maxLength={10} onChangeText={setDateInput} placeholder="YYYY-MM-DD" placeholderTextColor={colors.textFaint} style={styles.dateInput} value={dateInput} /><Pressable accessibilityRole="button" onPress={() => isServiceDate(dateInput) ? browse(dateInput) : Alert.alert("Invalid date", "Enter the date as YYYY-MM-DD.")} style={styles.dateGo}><Text style={styles.dateGoText}>Go</Text></Pressable><Pressable accessibilityLabel="Next day" disabled={!selectedDate} onPress={() => selectedDate && browse(shiftServiceDate(selectedDate, 1))} style={styles.dateArrow}><ChevronRight color={selectedDate ? colors.textMuted : colors.textFaint} size={18} /></Pressable><Pressable accessibilityRole="button" onPress={() => browse(undefined)} style={styles.rangeButton}><Text style={styles.rangeButtonText}>Range</Text></Pressable></View>
       ) : null}
@@ -463,7 +478,7 @@ function tally(rows: Assignment[]) {
  * One show on the schedule: its card, your own assignment pinned with one-tap Accept,
  * then the crew grouped by department. Person first, no admin clutter on the rows.
  */
-function ServiceSection({ service, assignments, timeZone, myEmail, focused, focusedAssignmentId, canManage, canManageAssignments, pending, onRespond, onMenu, onAssignmentMenu }: {
+function ServiceSection({ service, assignments, timeZone, myEmail, focused, focusedAssignmentId, canManageAssignments, pending, onRespond, managing, serviceActions, assignmentActions }: {
   service: Service;
   assignments: Assignment[];
   timeZone: string;
@@ -474,8 +489,9 @@ function ServiceSection({ service, assignments, timeZone, myEmail, focused, focu
   canManageAssignments: boolean;
   pending: (assignment: Assignment) => boolean;
   onRespond: (assignment: Assignment, response: "confirmed" | "declined") => void;
-  onMenu: () => void;
-  onAssignmentMenu: (assignment: Assignment) => void;
+  managing: boolean;
+  serviceActions: ManageAction[];
+  assignmentActions: (assignment: Assignment) => ManageAction[];
 }) {
   const { colors } = useAppTheme();
   const styles = useStyles();
@@ -499,12 +515,11 @@ function ServiceSection({ service, assignments, timeZone, myEmail, focused, focu
             {service.location ? <View style={styles.metaItem}><MapPin size={14} color={colors.textFaint} /><Text numberOfLines={1} style={styles.metaText}>{service.location}</Text></View> : null}
           </View>
         </Pressable>
-        {canManage ? (
-          <Pressable accessibilityRole="button" accessibilityLabel={`Manage ${service.name || "show"}`} hitSlop={6} onPress={onMenu} style={styles.menuButton}><Ellipsis color={colors.textMuted} size={20} /></Pressable>
-        ) : null}
       </View>
 
       {mine.map((assignment) => <YourAssignment key={assignment.id} assignment={assignment} timeZone={timeZone} pending={pending(assignment)} onRespond={(response) => onRespond(assignment, response)} />)}
+
+      {managing ? <ManageActions actions={serviceActions} /> : null}
 
       {assignments.length === 0 ? (
         <Text style={styles.noAssignments}>{canManageAssignments ? "No positions yet. Add an open position or build a team." : "No crew assignments published."}</Text>
@@ -515,17 +530,38 @@ function ServiceSection({ service, assignments, timeZone, myEmail, focused, focu
             <Text style={styles.departmentTally}>{tally(rows)}</Text>
           </View>
           {rows.map((assignment) => (
-            <PersonRow
-              key={assignment.id}
-              assignment={assignment}
-              timeZone={timeZone}
-              you={isMine(assignment)}
-              focused={assignment.id === focusedAssignmentId}
-              onPress={canManageAssignments ? () => onAssignmentMenu(assignment) : undefined}
-            />
+            <View key={assignment.id} style={managing ? styles.managedRow : undefined}>
+              <PersonRow
+                assignment={assignment}
+                timeZone={timeZone}
+                you={isMine(assignment)}
+                focused={assignment.id === focusedAssignmentId}
+              />
+              {managing && canManageAssignments ? <ManageActions actions={assignmentActions(assignment)} indent /> : null}
+            </View>
           ))}
         </View>
       ))}
+    </View>
+  );
+}
+
+type ManageAction = { label: string; icon: ComponentType<{ color: string; size: number }>; a11y?: string; danger?: boolean; onPress: () => void };
+
+function ManageActions({ actions, indent }: { actions: ManageAction[]; indent?: boolean }) {
+  const { colors } = useAppTheme();
+  const styles = useStyles();
+  return (
+    <View style={[styles.manageRow, indent && styles.manageRowIndent]}>
+      {actions.map((action) => {
+        const Icon = action.icon;
+        return (
+          <Pressable key={action.label} accessibilityRole="button" accessibilityLabel={action.a11y ?? action.label} onPress={action.onPress} style={({ pressed }) => [styles.manageButton, action.danger && styles.manageDanger, pressed && styles.pressed]}>
+            <Icon color={action.danger ? colors.red : colors.text} size={16} />
+            <Text style={[styles.manageText, action.danger && styles.manageTextDanger]}>{action.label}</Text>
+          </Pressable>
+        );
+      })}
     </View>
   );
 }
@@ -668,6 +704,17 @@ const useStyles = createThemedStyles((colors) => StyleSheet.create({
   serviceBody: { flex: 1, minWidth: 0, gap: 8, padding: spacing.medium },
   serviceTitle: { color: colors.text, fontFamily, fontSize: 18, fontWeight: "700" },
   menuButton: { width: 48, height: 48, alignItems: "center", justifyContent: "center", marginTop: 4, marginRight: 4 },
+  manageBar: { minHeight: 52, flexDirection: "row", alignItems: "center", gap: 8 },
+  manageLabel: { flex: 1, color: colors.textMuted, fontFamily: "monospace", fontSize: 13, letterSpacing: 1 },
+  doneButton: { minHeight: 44, justifyContent: "center", borderRadius: radii.small, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.panel, paddingHorizontal: 16 },
+  doneText: { color: colors.text, fontFamily, fontSize: 15, fontWeight: "600" },
+  manageRow: { flexDirection: "row", flexWrap: "wrap", gap: 8, paddingVertical: 8 },
+  manageRowIndent: { paddingLeft: 52, paddingTop: 0, paddingBottom: 12 },
+  managedRow: { borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.borderSoft },
+  manageButton: { minHeight: 44, flexDirection: "row", alignItems: "center", gap: 7, borderRadius: radii.small, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.panel, paddingHorizontal: 14 },
+  manageDanger: { borderColor: colors.redBorder, backgroundColor: colors.redSoft },
+  manageText: { color: colors.text, fontFamily, fontSize: 15, fontWeight: "500" },
+  manageTextDanger: { color: colors.red },
   meta: { flexDirection: "row", flexWrap: "wrap", columnGap: 14, rowGap: 6 },
   metaItem: { flexDirection: "row", alignItems: "center", gap: 6, flexShrink: 1 },
   metaText: { flexShrink: 1, color: colors.textMuted, fontFamily, fontSize: 13 },

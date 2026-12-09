@@ -66,6 +66,7 @@ export function AppSidebar({ tabs, mode, badges }: { tabs: BottomTabBarProps; mo
 /** Which More-stack routes light up each sidebar tool. */
 const TOOL_ROUTES: Record<string, string[]> = {
   board: ["show-board"],
+  rundown: ["show/[showId]"],
   cues: ["cue-sheets"],
   checklist: ["checklist"],
   checkin: ["checkin"],

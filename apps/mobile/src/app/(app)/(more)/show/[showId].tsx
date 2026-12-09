@@ -1,6 +1,6 @@
 import { FailureText } from "@/components/failure-text";
 import { ProPresenterOutputControl } from "@/components/propresenter-output-control";
-import { ProPresenterControls } from "../../components/propresenter-controls";
+import { ProPresenterControls } from "@/components/propresenter-controls";
 import { StageMessageCard } from "@/components/stage-message-card";
 import { useRundownItemEditor } from "@/hooks/use-rundown-item-editor";
 import { RundownResetConfirmation } from "@/components/rundown-reset-confirmation";
@@ -31,7 +31,13 @@ import Share2 from "lucide-react-native/icons/share-2";
 import Presentation from "lucide-react-native/icons/presentation";
 import ScreenShare from "lucide-react-native/icons/screen-share";
 import Trash2 from "lucide-react-native/icons/trash-2";
-import { ActivityIndicator, Alert, FlatList, Pressable, Share, StyleSheet, Text, TextInput, View } from "react-native";
+import GripVertical from "lucide-react-native/icons/grip-vertical";
+import Lock from "lucide-react-native/icons/lock";
+import Move from "lucide-react-native/icons/move";
+import X from "lucide-react-native/icons/x";
+import { ConfirmSheet } from "@/components/app-sheet";
+import { draftChanged, reorderWithLocks } from "@/lib/rundown-item-draft";
+import { ActivityIndicator, Alert, FlatList, PanResponder, Pressable, Share, StyleSheet, Text, TextInput, useWindowDimensions, View, type ViewProps } from "react-native";
 import { AppButton } from "@/components/app-button";
 import { Page } from "@/components/page";
 import { parseRundownDuration, RundownItemSheet } from "@/components/rundown-item-sheet";
@@ -182,6 +188,13 @@ function RundownContent({ detail, orgId, orgSlug, userId, refreshError, refreshi
     showLocation || null,
   ].filter(Boolean).join(" · ");
   const [editorOpen, setEditorOpen] = useState(false);
+  const { width, height } = useWindowDimensions();
+  // iPad landscape docks the item editor beside the list; tablets get drag to reorder.
+  const docked = width >= 1000 && width > height;
+  const tablet = Math.min(width, height) >= 700;
+  const [switchTarget, setSwitchTarget] = useState<RundownItem | null>(null);
+  const [drag, setDrag] = useState<{ id: string; dy: number } | null>(null);
+  const rowHeights = useRef(new Map<string, number>());
   const [newShow, setNewShow] = useState<ShowCreationDraft | null>(null);
   const showDrafts = useShowCreationDrafts({ orgId, userId });
   function openNewShow() {
@@ -253,6 +266,17 @@ function RundownContent({ detail, orgId, orgSlug, userId, refreshError, refreshi
     itemEditor.open(item);
     setEditorOpen(true);
   }
+  /** iPad landscape: opening another row while editing asks first if there are edits to lose. */
+  function selectItem(item: RundownItem) {
+    const current = itemEditor.draft;
+    if (!current) return openItem(item);
+    if (current.id === item.id) return setEditorOpen(true);
+    if (!docked) return;
+    if (itemEditor.attempt) return setEditorOpen(true);
+    if (draftChanged(current)) return setSwitchTarget(item);
+    itemEditor.discard();
+    openItem(item);
+  }
   const [clearOpen, setClearOpen] = useState(false);
   // Run is the operator screen now; the rundown keeps its live tools folded away.
   const [liveToolsOpen, setLiveToolsOpen] = useState(false);
@@ -294,6 +318,52 @@ function RundownContent({ detail, orgId, orgSlug, userId, refreshError, refreshi
     setEditorOpen(false);
   }
 
+  // Drag to reorder (tablets). Live and finished cues are locked, and nothing can be dropped
+  // above the live cue (decided, Rey). The new order saves on release with the same reorder
+  // command Move up / Move down send.
+  const lockedIds = new Set(items.filter((item) => (item.id === timer.currentItemId && timer.playback !== "stop") || item.status === "complete").map((item) => item.id));
+  const canDrag = tablet && canAuthor && editControlsEnabled && !changes.attempt && !itemEditor.attempt;
+  function dropTarget(id: string, dy: number) {
+    const order = items.map((entry) => entry.id);
+    const heights = order.map((key) => rowHeights.current.get(key) ?? 64);
+    const index = order.indexOf(id);
+    const top = heights.slice(0, index).reduce((sum, value) => sum + value, 0);
+    const center = top + heights[index] / 2 + dy;
+    let offset = 0;
+    let target = 0;
+    order.forEach((key, i) => {
+      if (key !== id && offset + heights[i] / 2 < center) target += 1;
+      offset += heights[i];
+    });
+    return target;
+  }
+  function finishDrag(id: string, dy: number) {
+    setDrag(null);
+    if (!canDrag) return;
+    const order = reorderWithLocks(items.map((entry) => entry.id), id, dropTarget(id, dy), lockedIds);
+    if (!order) return;
+    const moved = items.find((item) => item.id === id);
+    void Haptics.selectionAsync();
+    changes.confirm({ action: "reorder", order }, relay.revision, `Move ${moved?.title ?? "item"}`);
+  }
+  function dragHandlers(id: string) {
+    return PanResponder.create({
+      onStartShouldSetPanResponder: () => canDrag,
+      onMoveShouldSetPanResponder: () => canDrag,
+      onPanResponderTerminationRequest: () => false,
+      onPanResponderGrant: () => { void Haptics.selectionAsync(); setDrag({ id, dy: 0 }); },
+      onPanResponderMove: (_event, gesture) => setDrag({ id, dy: gesture.dy }),
+      onPanResponderRelease: (_event, gesture) => finishDrag(id, gesture.dy),
+      onPanResponderTerminate: () => setDrag(null),
+    }).panHandlers;
+  }
+  const editingItem = itemEditor.draft ? items.find((item) => item.id === itemEditor.draft?.id) ?? null : null;
+  const editingSection = editingItem ? [...items.slice(0, items.indexOf(editingItem))].reverse().find((item) => item.type === "header")?.title : undefined;
+  const editingStart = editingItem ? plannedStart.get(editingItem.id) : undefined;
+  const editorSubtitle = editingItem ? [editingSection, editingStart !== undefined ? `${wall(editingStart)} → ${wall(editingStart + editingItem.duration)}` : null].filter(Boolean).join(" · ") : "New item";
+  const draggedItem = drag ? items.find((item) => item.id === drag.id) : null;
+  const showDock = docked && ((editorOpen && Boolean(itemEditor.draft)) || Boolean(drag));
+
   function exportRundown(format: "csv" | "pdf") {
     const scheduledStart = relay.scheduledStartTime ?? detail.show.scheduledStartTime;
     const startTime = scheduledStart
@@ -330,8 +400,13 @@ function RundownContent({ detail, orgId, orgSlug, userId, refreshError, refreshi
       title="Rundown"
       subtitle={[`${items.filter((item) => item.type !== "header").length} items`, clock(totalMs), showSummary].filter(Boolean).join(" · ")}
       scroll={false}
+      maxWidth={docked ? 2000 : undefined}
     >
+      <View style={showDock ? styles.split : styles.flex}>
+      <View style={showDock ? styles.splitList : styles.flex}>
       <FlatList
+        scrollEnabled={!drag}
+        CellRendererComponent={({ style, children, ...props }: ViewProps & { item?: RundownItem }) => <View {...props} style={[style, props.item?.id === drag?.id ? styles.cellLifted : null]}>{children}</View>}
         contentContainerStyle={styles.list}
         data={items}
         initialNumToRender={12}
@@ -350,7 +425,7 @@ function RundownContent({ detail, orgId, orgSlug, userId, refreshError, refreshi
             {templateDeletions.length ? <AppButton label="Resume template deletion" variant="secondary" onPress={()=>setTemplatesOpen(true)}/>:null}
             {replacementDraft ? <AppButton label="Resume rundown replacement" variant="secondary" onPress={()=>setTemplatesOpen(true)}/>:null}
             {templateDraft?.name ? <AppButton label="Resume template draft" variant="secondary" onPress={() => setTemplatesOpen(true)}/> : null}
-            {itemEditor.draft ? <View style={{gap:8}}><AppButton accessibilityLabel={`Resume item draft: ${itemDraftTitle}`} label={`Resume item draft: ${itemDraftTitle.length > 80 ? itemDraftTitle.slice(0, 77) + "…" : itemDraftTitle}`} variant="secondary" onPress={()=>setEditorOpen(true)}/><Text style={styles.observerCopy}>Finish or discard this draft before editing another item.</Text></View> : null}
+            {itemEditor.draft && !editorOpen ? <View style={{gap:8}}><AppButton accessibilityLabel={`Resume item draft: ${itemDraftTitle}`} label={`Resume item draft: ${itemDraftTitle.length > 80 ? itemDraftTitle.slice(0, 77) + "…" : itemDraftTitle}`} variant="secondary" onPress={()=>setEditorOpen(true)}/><Text style={styles.observerCopy}>Finish or discard this draft before editing another item.</Text></View> : null}
             {detailsDraft ? <AppButton label="Resume rundown details" variant="secondary" onPress={() => setShowDetailsOpen(true)} /> : null}
             <View style={styles.connectionRow}>
               <View style={styles.permissionBadge}>
@@ -412,7 +487,7 @@ function RundownContent({ detail, orgId, orgSlug, userId, refreshError, refreshi
           if (header) {
             const section = sections.get(item.id);
             return (
-              <View key={item.id} style={styles.sectionRow}>
+              <View key={item.id} style={styles.sectionRow} onLayout={(event) => rowHeights.current.set(item.id, event.nativeEvent.layout.height)}>
                 <Text numberOfLines={1} style={styles.sectionRowTitle}>{item.title.toUpperCase()}  <Text style={styles.sectionRowSpan}>{section?.start !== undefined && section.end !== undefined ? `${wall(section.start)}–${wall(section.end)}` : ""}</Text></Text>
                 <Text style={styles.sectionRowTotal}>{clock(section?.total ?? 0)}</Text>
                 {canAuthor ? <Pressable accessibilityLabel={`Edit section ${item.title}`} accessibilityRole="button" disabled={!editControlsEnabled || !!itemEditor.draft} onPress={() => openItem(item)} style={[styles.editItem, (!editControlsEnabled || !!itemEditor.draft) && styles.disabled]}><Pencil color={colors.textMuted} size={14} /></Pressable> : null}
@@ -426,11 +501,15 @@ function RundownContent({ detail, orgId, orgSlug, userId, refreshError, refreshi
               accessibilityLabel={`${item.title}${active ? ", live now" : done ? ", done" : ""}`}
               accessibilityHint={canAuthor ? `Opens the item editor${detail.canControl ? ". Hold to start this item" : ""}` : detail.canControl ? "Hold to start this item" : undefined}
               disabled={!canAuthor && !detail.canControl}
-              onPress={canAuthor && editControlsEnabled && !itemEditor.draft ? () => openItem(item) : undefined}
+              onPress={canAuthor && editControlsEnabled && (!itemEditor.draft || docked) ? () => selectItem(item) : undefined}
               onLongPress={detail.canControl && controlsEnabled ? () => startItem(item) : undefined}
               delayLongPress={450}
-              style={({ pressed }) => [styles.row, active && styles.rowLive, selected && styles.rowSelected, pressed && styles.itemPressed]}
+              onLayout={(event) => rowHeights.current.set(item.id, event.nativeEvent.layout.height)}
+              style={({ pressed }) => [styles.row, active && styles.rowLive, selected && styles.rowSelected, pressed && styles.itemPressed, drag?.id === item.id && [styles.rowLifted, { transform: [{ translateY: drag.dy }] }]]}
             >
+              {tablet && canAuthor ? (lockedIds.has(item.id)
+                ? <View style={styles.grip} accessibilityLabel="Locked: live and finished cues cannot be moved"><Lock color={colors.textFaint} size={15} /></View>
+                : <View {...dragHandlers(item.id)} accessibilityRole="adjustable" accessibilityLabel={`Drag to reorder ${item.title}`} style={styles.grip}><GripVertical color={canDrag ? colors.textMuted : colors.textFaint} size={16} /></View>) : null}
               <View style={styles.rowMark}>{done ? <Check color={colors.textFaint} size={14} /> : <View style={[styles.rowDot, active && styles.rowDotLive]} />}</View>
               <Text style={[styles.rowTime, active && styles.rowLiveText, done && styles.rowDone]}>{wall(plannedStart.get(item.id))}</Text>
               <View style={styles.itemCopy}>
@@ -444,12 +523,41 @@ function RundownContent({ detail, orgId, orgSlug, userId, refreshError, refreshi
         }}
         windowSize={7}
       />
-      {editorOpen && itemEditor.draft ? <RundownItemSheet key={itemEditor.draft.id}
+      </View>
+      {showDock && drag && !(editorOpen && itemEditor.draft) ? (
+        <View style={styles.reorderPane}>
+          <View style={styles.reorderHead}><Text style={styles.reorderTitle}>Reorder</Text><X color={colors.textFaint} size={18} /></View>
+          <View style={styles.reorderCard}>
+            <View style={styles.reorderIcon}><Move color={colors.textMuted} size={18} /></View>
+            <View style={styles.itemCopy}>
+              <Text style={styles.reorderName}>Moving {draggedItem?.title ?? "item"}</Text>
+              <Text style={styles.reorderHint}>Drop it where it should run. The new order saves when you let go. Live and finished cues stay put, and nothing can go above the live cue.</Text>
+            </View>
+          </View>
+        </View>
+      ) : null}
+      {editorOpen && itemEditor.draft ? <RundownItemSheet key={itemEditor.draft.id} docked={docked} subtitle={editorSubtitle}
         state={itemEditor} items={items} serviceDate={detail.show.serviceDate}
         currentItem={items.find(item=>item.id === itemEditor.draft?.id) ?? null} currentItemId={timer.currentItemId}
         revision={relay.revision} canEdit={editControlsEnabled && !changes.attempt}
         index={items.findIndex(item=>item.id === itemEditor.draft?.id)} item={itemEditor.draft.base.item} itemCount={items.length}
         onClose={()=>setEditorOpen(false)} onDelete={deleteItem}/> : null}
+      </View>
+      <ConfirmSheet
+        visible={Boolean(switchTarget)}
+        title="Discard unsaved changes?"
+        body={`Your edits to “${itemEditor.draft?.fields.title || itemEditor.draft?.base.item?.title || "this item"}” have not been saved. Opening “${switchTarget?.title ?? "another item"}” will close this editor.`}
+        cancelLabel="Keep editing"
+        confirmLabel="Discard and open item"
+        tone="danger"
+        onCancel={() => setSwitchTarget(null)}
+        onConfirm={() => {
+          const next = switchTarget;
+          setSwitchTarget(null);
+          itemEditor.discard();
+          if (next) openItem(next);
+        }}
+      />
       {templatesOpen ? <RundownTemplateSheet
         key={`${userId}:${orgId}:${detail.show.id}`} orgId={orgId} userId={userId} showId={detail.show.id}
         copy={{ serviceName: showTitle, scheduledStartTime: serviceWallTimeInput(showStart, detail.timeZone), items }} canCapture={editControlsEnabled}
@@ -598,6 +706,19 @@ const useStyles = createThemedStyles((colors) => StyleSheet.create({
   addItemText: { color: colors.black, fontFamily, fontSize: 11, fontWeight: "800" },
   templateButton: { width: 44, height: 44, alignItems: "center", justifyContent: "center", borderRadius: 18, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.panel },
   list: { gap: 8, paddingBottom: spacing.large },
+  flex: { flex: 1 },
+  split: { flex: 1, flexDirection: "row", marginRight: -spacing.medium },
+  splitList: { flex: 1, paddingRight: spacing.medium },
+  grip: { width: 28, height: 44, alignItems: "center", justifyContent: "center", marginLeft: -8 },
+  cellLifted: { zIndex: 10, elevation: 10 },
+  rowLifted: { backgroundColor: colors.surfaceActive, borderLeftWidth: 3, borderLeftColor: colors.text, paddingLeft: 13, shadowColor: "#000", shadowOpacity: 0.5, shadowRadius: 12, shadowOffset: { width: 0, height: 6 } },
+  reorderPane: { width: 460, gap: 14, borderLeftWidth: 1, borderLeftColor: colors.borderSoft, padding: spacing.medium },
+  reorderHead: { minHeight: 44, flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
+  reorderTitle: { color: colors.text, fontFamily, fontSize: 17, fontWeight: "700" },
+  reorderCard: { flexDirection: "row", gap: 12, borderRadius: 14, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.stageRaised, padding: spacing.medium },
+  reorderIcon: { width: 36, height: 36, alignItems: "center", justifyContent: "center", borderRadius: radii.small, backgroundColor: colors.panel },
+  reorderName: { color: colors.text, fontFamily, fontSize: 15, fontWeight: "600" },
+  reorderHint: { color: colors.textMuted, fontFamily, fontSize: 13, lineHeight: 18, marginTop: 2 },
   listHeader: { gap: spacing.large, marginBottom: 8 },
   item: { minHeight: 68, flexDirection: "row", alignItems: "center", borderRadius: radii.medium, borderWidth: 1, borderColor: colors.borderSoft, backgroundColor: colors.stageRaised, paddingLeft: 12 },
   itemActive: { borderColor: colors.amberStrongBorder, backgroundColor: colors.amberSoft },

@@ -78,7 +78,6 @@ function RootNavigator() {
         <Stack.Protected guard={Boolean(session)}>
           <Stack.Screen name="organizations" options={{ headerShown: false }} />
           <Stack.Screen name="(app)" options={{ headerShown: false }} />
-          <Stack.Screen name="show/[showId]" options={{ headerShown: false }} />
           <Stack.Screen name="live-show" options={{ headerShown: false }} />
         </Stack.Protected>
       </Stack>

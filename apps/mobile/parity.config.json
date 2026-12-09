@@ -11,7 +11,7 @@
       "nativeRoutes": [
         "src/app/(app)/shows.tsx",
         "src/app/live-show.tsx",
-        "src/app/show/[showId].tsx"
+        "src/app/(app)/(more)/show/[showId].tsx"
       ],
       "apiContracts": [
         "/api/mobile/v1/bootstrap",
@@ -66,7 +66,7 @@
       "webPath": "rundown",
       "status": "complete",
       "nativeRoutes": [
-        "src/app/show/[showId].tsx"
+        "src/app/(app)/(more)/show/[showId].tsx"
       ],
       "apiContracts": [
         "/api/mobile/v1/rundowns",
