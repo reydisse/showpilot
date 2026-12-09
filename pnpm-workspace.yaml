@@ -4,9 +4,16 @@ packages:
 
 # Overrides migrated from root package.json; versions unchanged.
 overrides:
-  # Security pin (Dec 9): GHSA-5qxq-cgm8-6j7r, GHSA-343g-5v7x-x325. node-tar is vulnerable below 8.0.0.
-  # @expo/cli@54 is the only consumer and depends on tar ^7. No published parent pulls tar 8.
+  # Security pin (Dec 9): GHSA-5qxq-cgm8-6j7r and GHSA-343g-5v7x-x325 are fixed only in tar 8.
+  # pnpm 10.30.3 applies a matching parent selector before this generic override
+  # (createVersionsOverrider uses the parent match, then ?? the generic one), so
+  # "@expo/cli>tar" below wins for Expo CLI and this pin still forces tar 8 everywhere else.
   "tar": "^8.0.0"
+  # @expo/cli@54 pipes Expo's template tarball into tar 7's stream extract(); tar 8 removed
+  # that API (extract requires input or file) and breaks `expo prebuild`. Latest 7.x is
+  # 7.5.24 (published before 8.0.0); no 7.x release backports those two advisories.
+  # @expo/cli@57 does not depend on tar (it uses multitars), so this selector does not touch it.
+  "@expo/cli>tar": "7.5.24"
   # Security pins (Dec 4): GHSA-ghv9-86vm-4v8m / GHSA-m6qr-m48x-3xhh / GHSA-w3gc-668g-rf8f, GHSA-2g46-22mc-6gwp.
   "cross-spawn@7": "7.1.2"
   "node-forge@1": "1.4.4"
