@@ -10,8 +10,6 @@ import MessageSquareText from "lucide-react-native/icons/message-square-text";
 import MonitorPlay from "lucide-react-native/icons/monitor-play";
 import RadioTower from "lucide-react-native/icons/radio-tower";
 import UsersRound from "lucide-react-native/icons/users-round";
-import Wifi from "lucide-react-native/icons/wifi";
-import WifiOff from "lucide-react-native/icons/wifi-off";
 import {
   ActivityIndicator,
   FlatList,

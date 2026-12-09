@@ -122,7 +122,8 @@ function useNavItems(tabs: BottomTabBarProps, badges: Badges, after: () => void)
     items: group.keys.map(find).filter((spec): spec is MoreTileSpec => Boolean(spec)).map(tool),
   })).filter((group) => group.items.length > 0);
   // All tools lights up on More and on every tool the sidebar does not list by name.
-  const listed = new Set(Object.values(TOOL_ROUTES).flat());
+  // Profile and Settings are reached from the footer, so they light nothing.
+  const listed = new Set([...Object.values(TOOL_ROUTES).flat(), "profile", "settings"]);
   const more: NavItem = { key: "more", icon: LayoutGrid, title: "All tools", active: Boolean(inner && !listed.has(inner)), onPress: () => {
     after();
     router.navigate("/all-tools");

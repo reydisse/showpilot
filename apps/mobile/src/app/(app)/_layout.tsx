@@ -113,7 +113,6 @@ export default function AppLayout() {
       <Tabs.Screen name="inbox" options={{ title: "Inbox", tabBarBadge: unreadBadge, tabBarIcon: tabIcon(Bell) }} />
       <Tabs.Screen name="(more)" options={{ title: "More", tabBarIcon: tabIcon(LayoutGrid) }} />
       <Tabs.Screen name="shows" options={{ href: null }} />
-      <Tabs.Screen name="profile" options={{ href: null }} />
     </Tabs>
   );
 }

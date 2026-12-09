@@ -5,12 +5,6 @@ import { createLocalRequestUuid } from "@/lib/request-id";
 import { useMemo, useState } from "react";
 import { useMutation, useMutationState, useQuery, useQueryClient } from "@tanstack/react-query";
 import Mail from "lucide-react-native/icons/mail";
-import Send from "lucide-react-native/icons/send";
-import Shield from "lucide-react-native/icons/shield";
-import Trash2 from "lucide-react-native/icons/trash-2";
-import UserPlus from "lucide-react-native/icons/user-plus";
-import UserRound from "lucide-react-native/icons/user-round";
-import X from "lucide-react-native/icons/x";
 import { Redirect } from "expo-router";
 import * as Haptics from "@/lib/haptics";
 import {
@@ -18,16 +12,18 @@ import {
   Alert,
   FlatList,
   Image,
-  Modal,
   Pressable,
   ScrollView,
   Share,
   StyleSheet,
   Text,
   TextInput,
+  useWindowDimensions,
   View,
 } from "react-native";
 import { AppButton } from "@/components/app-button";
+import { AppSheet } from "@/components/app-sheet";
+import { AppTag } from "@/components/app-tag";
 import { LoadingView } from "@/components/loading-view";
 import { Page } from "@/components/page";
 import { authClient } from "@/lib/auth-client";
@@ -77,6 +73,8 @@ export default function TeamMembersScreen() {
   const [email, setEmail] = useState("");
   const [inviteRole, setInviteRole] = useState("member");
   const [editingMember, setEditingMember] = useState<MobileOrganizationMember | null>(null);
+  const { width, height } = useWindowDimensions();
+  const split = width >= 1000 && width > height;
   const queryKey = ["mobile-team-members", organization?.id];
   const pollingInterval = useScreenPollingInterval(15_000);
   const query = useQuery({
@@ -192,6 +190,128 @@ export default function TeamMembersScreen() {
   }
 
   const pendingCount = query.data?.invitations.length ?? 0;
+  const currentUserId = query.data?.currentUserId;
+  const selectedMember = editingMember;
+
+  const roleChoices = (member: MobileOrganizationMember) => (
+    <View accessibilityRole="radiogroup" style={styles.choices}>
+      {(query.data?.assignableRoles ?? []).map((role) => (
+        <Pressable
+          accessibilityRole="radio"
+          accessibilityState={{ checked: member.role === role }}
+          key={role}
+          disabled={roleMutation.isPending || member.role === role}
+          onPress={() => editingMember && confirmRoleChange(editingMember, role)}
+          style={[styles.radioCard, member.role === role && styles.radioCardActive]}
+        >
+          <View style={[styles.radio, member.role === role && styles.radioOn]}>{member.role === role ? <View style={styles.radioDot} /> : null}</View>
+          <View style={styles.flex}>
+            <Text style={styles.choiceTitle}>{roleLabel(role)}</Text>
+            <Text style={styles.choiceDescription}>{roleDetails[role]?.description ?? "Organization role"}</Text>
+          </View>
+          {roleMutation.isPending && roleMutation.variables?.role === role ? <ActivityIndicator color={colors.textMuted} /> : null}
+        </Pressable>
+      ))}
+    </View>
+  );
+
+  const memberPanel = (member: MobileOrganizationMember) => (
+    <View style={styles.panel}>
+      <Text style={styles.sectionTitle}>CHANGE MEMBER ROLE</Text>
+      <Text style={styles.panelTitle}>{member.user.name}</Text>
+      <Text style={styles.memberMeta}>{member.user.email} · Owner is never offered as a role.</Text>
+      {roleChoices(member)}
+      <Pressable accessibilityRole="button" accessibilityLabel={`Remove ${member.user.name}`} disabled={removeMutation.isPending} onPress={() => confirmRemove(member.id)} style={styles.ghost}>
+        <Text style={styles.ghostDanger}>Remove from workspace</Text>
+      </Pressable>
+    </View>
+  );
+
+  const list = (
+    <FlatList
+      style={split ? styles.listColumn : styles.listPhone}
+      contentContainerStyle={styles.list}
+      data={query.data?.members ?? []}
+      initialNumToRender={12}
+      keyExtractor={(member) => member.id}
+      ListHeaderComponent={(
+        <View style={styles.headerContent}>
+          <Text style={styles.intro}>Invite sign-in users, assign their base role, or remove their workspace access.</Text>
+          {query.isPending ? <ActivityIndicator color={colors.textMuted} /> : null}
+          {query.error ? <View><FailureText accessibilityRole="alert" style={styles.error}>{query.error.message}</FailureText><AppButton label="Retry team refresh" variant="secondary" onPress={() => void query.refetch()} /></View> : null}
+          {unfinished && <View style={styles.notice}>
+            {unfinished.status === "pending" ? <QuietActivity /> : <FailureText accessibilityRole="alert" style={styles.memberMeta}>{`The invitation request was not confirmed. ${unfinished.error instanceof Error ? unfinished.error.message : "Retry the same request to check its result."}`}</FailureText>}
+            {unfinished.status === "error" && unfinished.command.success && <AppButton label="Retry invitation request" variant="secondary" onPress={() => { if (unfinished.command.success) inviteMutation.mutate(unfinished.command.data); }} />}
+            {unfinished.status === "error" && <AppButton label="Review stored invitations" variant="secondary" onPress={reviewInvitation} />}
+          </View>}
+          {pendingCount > 0 ? (
+            <View style={styles.pendingSection}>
+              <View style={styles.sectionHeading}>
+                <Text style={styles.sectionTitle}>PENDING INVITATIONS · {pendingCount}</Text>
+              </View>
+              {query.data?.invitations.map((invitation) => (
+                <View key={invitation.id} style={styles.invitation}>
+                  <View style={styles.invitationTop}>
+                    <View style={styles.tile}><Mail color={colors.textMuted} size={17} /></View>
+                    <View style={styles.flex}>
+                      <Text numberOfLines={1} style={styles.memberName}>{invitation.email}</Text>
+                      <Text style={styles.memberMeta}>{roleLabel(invitation.role ?? "member")} · Expires {formatDate(invitation.expiresAt)} · {invitationStatusText(invitation)}</Text>
+                    </View>
+                    <Pressable accessibilityRole="button" accessibilityLabel={`Cancel invitation for ${invitation.email}`} disabled={cancelMutation.isPending || invitationLocked} hitSlop={6} onPress={() => confirmCancel(invitation.id, invitation.email)} style={styles.smallGhost}>
+                      <Text style={styles.ghostText}>Cancel invite</Text>
+                    </Pressable>
+                  </View>
+                  <View style={styles.invitationActions}>
+                    <Pressable accessibilityRole="button" onPress={() => void shareInvitation(invitation)} style={styles.smallGhost}><Text style={styles.ghostText}>Share link</Text></Pressable>
+                    {invitation.delivery.retryable && invitation.delivery.id ? <Pressable accessibilityRole="button" disabled={invitationLocked} onPress={() => { if (invitation.delivery.id) inviteMutation.mutate({ kind: "retry", orgId: organization.id, invitationId: invitation.id, deliveryId: invitation.delivery.id }); }} style={styles.smallGhost}><Text style={styles.ghostText}>Retry email</Text></Pressable> : null}
+                    <Pressable accessibilityRole="button" disabled={invitationLocked || invitation.delivery.state === "sending"} onPress={() => sendAgain(invitation)} style={styles.smallGhost}><Text style={styles.ghostText}>Send again</Text></Pressable>
+                  </View>
+                </View>
+              ))}
+            </View>
+          ) : null}
+          <View style={styles.sectionHeading}>
+            <Text style={styles.sectionTitle}>MEMBERS · {query.data?.members.length ?? 0}</Text>
+          </View>
+        </View>
+      )}
+      ListEmptyComponent={query.data && !query.isPending ? (
+        <View style={styles.emptyCard}>
+          <Text style={styles.emptyTitle}>No members found</Text>
+          <Text style={styles.memberMeta}>Invite the people who need to sign in to this workspace.</Text>
+        </View>
+      ) : null}
+      maxToRenderPerBatch={12}
+      onRefresh={() => void query.refetch()}
+      refreshing={query.isRefetching}
+      renderItem={({ item: member }) => {
+        const avatar = resolveMobileAvatarUrl(member.user.image);
+        const isOwner = member.role === "owner";
+        const active = split && selectedMember?.id === member.id;
+        return (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={`${member.user.name}, ${roleLabel(member.role)}${isOwner ? "" : ". Change role or remove"}`}
+            accessibilityState={{ selected: active, disabled: isOwner }}
+            disabled={isOwner}
+            onPress={() => setEditingMember(member)}
+            style={({ pressed }) => [styles.memberRow, active && styles.memberRowActive, pressed && styles.pressed]}
+          >
+            {active ? <View style={styles.rule} /> : null}
+            {avatar ? <Image source={{ uri: avatar }} style={styles.avatar} /> : (
+              <View style={styles.avatar}><Text style={styles.avatarText}>{initials(member.user.name)}</Text></View>
+            )}
+            <View style={styles.flex}>
+              <Text numberOfLines={1} style={styles.memberName}>{member.user.name}</Text>
+              <Text numberOfLines={1} style={styles.memberMeta}>{member.user.email}{member.userId === currentUserId ? " · You" : ""}</Text>
+            </View>
+            <AppTag label={roleLabel(member.role)} tone={isOwner ? "strong" : "neutral"} />
+          </Pressable>
+        );
+      }}
+      windowSize={7}
+    />
+  );
 
   return (
     <Page
@@ -200,242 +320,124 @@ export default function TeamMembersScreen() {
       eyebrow="TEAM CONTROL"
       title="Workspace members"
       scroll={false}
+      maxWidth={split ? 2000 : undefined}
       action={(
-        <Pressable accessibilityRole="button" onPress={() => setInviteOpen(true)} style={styles.inviteButton}>
-          <UserPlus color={colors.black} size={17} />
+        <Pressable accessibilityRole="button" accessibilityLabel="Invite a member" onPress={() => setInviteOpen(true)} style={({ pressed }) => [styles.inviteButton, pressed && styles.pressed]}>
           <Text style={styles.inviteButtonText}>Invite</Text>
         </Pressable>
       )}
     >
-      <FlatList
-        contentContainerStyle={styles.list}
-        data={query.data?.members ?? []}
-        initialNumToRender={12}
-        keyExtractor={(member) => member.id}
-        ListHeaderComponent={(
-          <View style={styles.headerContent}>
-            {query.isPending ? <ActivityIndicator color={colors.amberText} size="large" /> : null}
-            {query.error ? <View><FailureText accessibilityRole="alert" style={styles.error}>{query.error.message}</FailureText><AppButton label="Retry team refresh" variant="secondary" onPress={() => void query.refetch()} /></View> : null}
-            {unfinished && <View style={styles.summaryCard}><View style={styles.summaryCopy}>
-              {unfinished.status === "pending" ? <QuietActivity /> : <FailureText accessibilityRole="alert" style={styles.summaryText}>{`The invitation request was not confirmed. ${unfinished.error instanceof Error ? unfinished.error.message : "Retry the same request to check its result."}`}</FailureText>}
-              {unfinished.status === "error" && unfinished.command.success && <AppButton label="Retry invitation request" variant="secondary" onPress={() => { if (unfinished.command.success) inviteMutation.mutate(unfinished.command.data); }} />}
-              {unfinished.status === "error" && <AppButton label="Review stored invitations" variant="secondary" onPress={reviewInvitation} />}
-            </View></View>}
-            <View style={styles.summaryCard}>
-              <Shield color={colors.blue} size={21} />
-              <View style={styles.summaryCopy}>
-                <Text style={styles.summaryTitle}>Organization membership</Text>
-                <Text style={styles.summaryText}>Invite sign-in users, assign their base role, or remove their workspace access.</Text>
-              </View>
-            </View>
-            {pendingCount > 0 ? (
-              <View style={styles.pendingSection}>
-                <View style={styles.sectionHeading}>
-                  <Text style={styles.sectionTitle}>PENDING INVITATIONS</Text>
-                  <Text style={styles.sectionCount}>{pendingCount}</Text>
-                </View>
-                {query.data?.invitations.map((invitation) => (
-                  <View key={invitation.id} style={styles.invitationCard}>
-                    <View style={styles.iconCircle}><Mail color={colors.amberText} size={17} /></View>
-                    <View style={styles.memberCopy}>
-                      <Text numberOfLines={1} style={styles.memberName}>{invitation.email}</Text>
-                      <Text style={styles.memberMeta}>{roleLabel(invitation.role ?? "member")} · Expires {formatDate(invitation.expiresAt)}</Text>
-                      <Text style={styles.memberMeta}>{invitationStatusText(invitation)}</Text>
-                      <AppButton label="Share invitation link" variant="secondary" onPress={() => void shareInvitation(invitation)} />
-                      {invitation.delivery.retryable && invitation.delivery.id && <AppButton label="Retry email" variant="secondary" disabled={invitationLocked} onPress={() => { if (invitation.delivery.id) inviteMutation.mutate({ kind: "retry", orgId: organization.id, invitationId: invitation.id, deliveryId: invitation.delivery.id }); }} />}
-                      <AppButton label="Send again" variant="secondary" disabled={invitationLocked || invitation.delivery.state === "sending"} onPress={() => sendAgain(invitation)} />
-                    </View>
-                    <Pressable
-                      accessibilityLabel={`Cancel invitation for ${invitation.email}`}
-                      disabled={cancelMutation.isPending || invitationLocked}
-                      hitSlop={8}
-                      onPress={() => confirmCancel(invitation.id, invitation.email)}
-                      style={styles.iconButton}
-                    >
-                      <X color={colors.red} size={18} />
-                    </Pressable>
-                  </View>
-                ))}
-              </View>
-            ) : null}
-            <View style={styles.sectionHeading}>
-              <Text style={styles.sectionTitle}>MEMBERS</Text>
-              <Text style={styles.sectionCount}>{query.data?.members.length ?? 0}</Text>
-            </View>
-          </View>
-        )}
-        ListEmptyComponent={query.data && !query.isPending ? (
-          <View style={styles.emptyCard}>
-            <UserRound color={colors.textFaint} size={25} />
-            <Text style={styles.emptyTitle}>No members found</Text>
-            <Text style={styles.emptyText}>Invite the people who need to sign in to this workspace.</Text>
-          </View>
-        ) : null}
-        maxToRenderPerBatch={12}
-        onRefresh={() => void query.refetch()}
-        refreshing={query.isRefetching}
-        renderItem={({ item: member }) => {
-          const avatar = resolveMobileAvatarUrl(member.user.image);
-          const isOwner = member.role === "owner";
-          return (
-            <View style={styles.memberCard}>
-              {avatar ? <Image source={{ uri: avatar }} style={styles.avatar} /> : (
-                <View style={styles.avatarFallback}><Text style={styles.avatarText}>{member.user.name.charAt(0).toUpperCase()}</Text></View>
-              )}
-              <View style={styles.memberCopy}>
-                <Text numberOfLines={1} style={styles.memberName}>{member.user.name}</Text>
-                <Text numberOfLines={1} style={styles.memberMeta}>{member.user.email}</Text>
-              </View>
-              <View style={styles.memberActions}>
-                <Pressable
-                  accessibilityLabel={`Change role for ${member.user.name}`}
-                  disabled={isOwner}
-                  onPress={() => setEditingMember(member)}
-                  style={[styles.roleBadge, isOwner ? styles.roleBadgeLocked : null]}
-                >
-                  <Text style={styles.roleText}>{roleLabel(member.role)}</Text>
-                </Pressable>
-                {!isOwner ? (
-                  <Pressable
-                    accessibilityLabel={`Remove ${member.user.name}`}
-                    disabled={removeMutation.isPending}
-                    hitSlop={8}
-                    onPress={() => confirmRemove(member.id)}
-                    style={styles.iconButton}
-                  >
-                    <Trash2 color={colors.red} size={17} />
-                  </Pressable>
-                ) : null}
-              </View>
-            </View>
-          );
-        }}
-        windowSize={7}
-      />
-
-      <Modal animationType="slide" onRequestClose={() => setInviteOpen(false)} transparent visible={inviteOpen}>
-        <View style={styles.modalBackdrop}>
-          <View style={styles.modalCard}>
-            <View style={styles.modalHeader}>
-              <View><Text style={styles.modalTitle}>Invite a member</Text><Text style={styles.modalSubtitle}>Create an invitation and check its email status.</Text></View>
-              <Pressable accessibilityLabel="Close invitation form" hitSlop={10} onPress={() => setInviteOpen(false)} style={styles.closeButton}><X color={colors.textMuted} size={20} /></Pressable>
-            </View>
-            <ScrollView contentContainerStyle={styles.form} keyboardShouldPersistTaps="handled">
-              {unfinished && <View>{unfinished.status === "pending" ? <QuietActivity /> : <FailureText accessibilityRole="alert" style={styles.error}>{"This invitation needs attention."}</FailureText>}
-                {unfinished.status === "error" && unfinished.command.success && <AppButton label="Retry invitation request" variant="secondary" onPress={() => { if (unfinished.command.success) inviteMutation.mutate(unfinished.command.data); }} />}
-              </View>}
-              <Text style={styles.label}>EMAIL</Text>
-              <TextInput
-                accessibilityLabel="Member email"
-                autoCapitalize="none"
-                autoComplete="email"
-                inputMode="email"
-                maxLength={254}
-                editable={!invitationLocked}
-                onChangeText={setEmail}
-                placeholder="team@example.com"
-                placeholderTextColor={colors.textFaint}
-                style={styles.input}
-                value={email}
-              />
-              <Text style={styles.label}>ROLE</Text>
-              <View style={styles.choices}>
-                {(query.data?.assignableRoles ?? []).map((role) => (
-                  <Pressable key={role} disabled={invitationLocked} onPress={() => setInviteRole(role)} style={[styles.choice, inviteRole === role && styles.choiceActive]}>
-                    <Text style={[styles.choiceTitle, inviteRole === role && styles.choiceTitleActive]}>{roleLabel(role)}</Text>
-                    <Text style={styles.choiceDescription}>{roleDetails[role]?.description ?? "Organization role"}</Text>
-                  </Pressable>
-                ))}
-              </View>
-              <AppButton
-                label="Create invitation"
-                loading={inviteMutation.isPending}
-                disabled={invitationLocked || !email.trim() || !inviteRole}
-                onPress={() => inviteMutation.mutate({ kind: "invite", orgId: organization.id, email: email.trim().toLowerCase(), role: inviteRole, requestId: createLocalRequestUuid() })}
-              />
-            </ScrollView>
-          </View>
+      {split ? (
+        <View style={styles.split}>
+          {list}
+          <ScrollView style={styles.flex} contentContainerStyle={styles.paneScroll}>
+            {selectedMember && selectedMember.role !== "owner" ? memberPanel(selectedMember) : <Text style={styles.intro}>Choose a member to change their role or remove them.</Text>}
+          </ScrollView>
         </View>
-      </Modal>
+      ) : list}
 
-      <Modal animationType="slide" onRequestClose={() => setEditingMember(null)} transparent visible={Boolean(editingMember)}>
-        <View style={styles.modalBackdrop}>
-          <View style={styles.modalCard}>
-            <View style={styles.modalHeader}>
-              <View><Text style={styles.modalTitle}>Change member role</Text><Text style={styles.modalSubtitle}>{editingMember?.user.name}</Text></View>
-              <Pressable accessibilityLabel="Close role form" hitSlop={10} onPress={() => setEditingMember(null)} style={styles.closeButton}><X color={colors.textMuted} size={20} /></Pressable>
-            </View>
-            <ScrollView contentContainerStyle={styles.form}>
-              {(query.data?.assignableRoles ?? []).map((role) => (
-                <Pressable
-                  accessibilityRole="radio"
-                  accessibilityState={{ checked: editingMember?.role === role }}
-                  key={role}
-                  disabled={roleMutation.isPending}
-                  onPress={() => editingMember && confirmRoleChange(editingMember, role)}
-                  style={[styles.roleChoice, editingMember?.role === role && styles.choiceActive]}
-                >
-                  <View style={styles.roleChoiceCopy}>
-                    <Text style={[styles.choiceTitle, editingMember?.role === role && styles.choiceTitleActive]}>{roleLabel(role)}</Text>
-                    <Text style={styles.choiceDescription}>{roleDetails[role]?.description ?? "Organization role"}</Text>
-                  </View>
-                  {roleMutation.isPending ? <ActivityIndicator color={colors.amberText} /> : <Send color={colors.textFaint} size={16} />}
-                </Pressable>
-              ))}
-            </ScrollView>
-          </View>
+      <AppSheet
+        visible={inviteOpen}
+        title="Invite a member"
+        body="Create an invitation and check its email status."
+        onClose={() => setInviteOpen(false)}
+        footer={<>
+          <AppButton label="Cancel" variant="secondary" onPress={() => setInviteOpen(false)} />
+          <AppButton
+            label="Create invitation"
+            loading={inviteMutation.isPending}
+            disabled={invitationLocked || !email.trim() || !inviteRole}
+            onPress={() => inviteMutation.mutate({ kind: "invite", orgId: organization.id, email: email.trim().toLowerCase(), role: inviteRole, requestId: createLocalRequestUuid() })}
+          />
+        </>}
+      >
+        {unfinished && <View>{unfinished.status === "pending" ? <QuietActivity /> : <FailureText accessibilityRole="alert" style={styles.error}>{"This invitation needs attention."}</FailureText>}
+          {unfinished.status === "error" && unfinished.command.success && <AppButton label="Retry invitation request" variant="secondary" onPress={() => { if (unfinished.command.success) inviteMutation.mutate(unfinished.command.data); }} />}
+        </View>}
+        <Text style={styles.fieldLabel}>Member email</Text>
+        <TextInput
+          accessibilityLabel="Member email"
+          autoCapitalize="none"
+          autoComplete="email"
+          inputMode="email"
+          maxLength={254}
+          editable={!invitationLocked}
+          onChangeText={setEmail}
+          placeholder="team@example.com"
+          placeholderTextColor={colors.textFaint}
+          style={styles.input}
+          value={email}
+        />
+        <Text style={styles.sectionTitle}>ROLE</Text>
+        <View accessibilityRole="radiogroup" style={styles.choices}>
+          {(query.data?.assignableRoles ?? []).map((role) => (
+            <Pressable key={role} accessibilityRole="radio" accessibilityState={{ checked: inviteRole === role }} disabled={invitationLocked} onPress={() => setInviteRole(role)} style={[styles.radioCard, inviteRole === role && styles.radioCardActive]}>
+              <View style={[styles.radio, inviteRole === role && styles.radioOn]}>{inviteRole === role ? <View style={styles.radioDot} /> : null}</View>
+              <View style={styles.flex}>
+                <Text style={styles.choiceTitle}>{roleLabel(role)}</Text>
+                <Text style={styles.choiceDescription}>{roleDetails[role]?.description ?? "Organization role"}</Text>
+              </View>
+            </Pressable>
+          ))}
         </View>
-      </Modal>
+      </AppSheet>
+
+      <AppSheet visible={!split && Boolean(editingMember)} title="Change member role" body={editingMember ? `${editingMember.user.name} · ${editingMember.user.email}` : undefined} onClose={() => setEditingMember(null)} dismissable={!roleMutation.isPending}>
+        {editingMember ? roleChoices(editingMember) : null}
+        {editingMember ? <Pressable accessibilityRole="button" accessibilityLabel={`Remove ${editingMember.user.name}`} disabled={removeMutation.isPending} onPress={() => { const target = editingMember; setEditingMember(null); confirmRemove(target.id); }} style={styles.ghost}><Text style={styles.ghostDanger}>Remove from workspace</Text></Pressable> : null}
+      </AppSheet>
     </Page>
   );
 }
 
+function initials(name: string) {
+  return name.split(/\s+/).filter(Boolean).map((part) => part[0]).join("").slice(0, 2).toUpperCase() || "?";
+}
+
 const useStyles = createThemedStyles((colors) => StyleSheet.create({
-  list: { gap: 10, paddingBottom: spacing.large },
-  headerContent: { gap: spacing.medium, paddingBottom: 2 },
-  inviteButton: { minHeight: 44, flexDirection: "row", alignItems: "center", gap: 7, borderRadius: radii.small, backgroundColor: colors.amber, paddingHorizontal: 13 },
-  inviteButtonText: { color: colors.black, fontFamily, fontSize: 11, fontWeight: "900" },
-  summaryCard: { flexDirection: "row", alignItems: "flex-start", gap: 12, borderRadius: radii.medium, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.panel, padding: spacing.medium },
-  summaryCopy: { flex: 1, gap: 4 },
-  summaryTitle: { color: colors.text, fontFamily, fontSize: 14, fontWeight: "900" },
-  summaryText: { color: colors.textMuted, fontFamily, fontSize: 11, lineHeight: 17 },
-  pendingSection: { gap: 8 },
-  sectionHeading: { flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
-  sectionTitle: { color: colors.textMuted, fontFamily, fontSize: 11, fontWeight: "900", letterSpacing: 1.2 },
-  sectionCount: { color: colors.textMuted, fontFamily, fontSize: 11, fontWeight: "800" },
-  invitationCard: { minHeight: 64, flexDirection: "row", alignItems: "center", gap: 10, borderRadius: radii.medium, borderWidth: 1, borderColor: colors.amberBorder, backgroundColor: colors.amberSoft, padding: 11 },
-  iconCircle: { width: 38, height: 38, alignItems: "center", justifyContent: "center", borderRadius: 19, backgroundColor: colors.panelStrong },
-  memberCard: { minHeight: 72, flexDirection: "row", alignItems: "center", gap: 10, borderRadius: radii.medium, borderWidth: 1, borderColor: colors.borderSoft, backgroundColor: colors.stageRaised, padding: 11 },
-  avatar: { width: 44, height: 44, borderRadius: 22, backgroundColor: colors.panelStrong },
-  avatarFallback: { width: 44, height: 44, alignItems: "center", justifyContent: "center", borderRadius: 22, backgroundColor: colors.amberSoft },
-  avatarText: { color: colors.amberText, fontFamily, fontSize: 16, fontWeight: "900" },
-  memberCopy: { flex: 1, minWidth: 0, gap: 3 },
-  memberName: { color: colors.text, fontFamily, fontSize: 13, fontWeight: "800" },
-  memberMeta: { color: colors.textMuted, fontFamily, fontSize: 11, lineHeight: 14 },
-  memberActions: { alignItems: "flex-end", gap: 4 },
-  roleBadge: { minHeight: 36, maxWidth: 122, alignItems: "center", justifyContent: "center", borderRadius: 9, borderWidth: 1, borderColor: colors.amberBorder, backgroundColor: colors.amberSoft, paddingHorizontal: 9 },
-  roleBadgeLocked: { borderColor: colors.border, backgroundColor: colors.panel },
-  roleText: { color: colors.text, fontFamily, fontSize: 11, fontWeight: "900", textAlign: "center" },
-  iconButton: { width: 40, height: 40, alignItems: "center", justifyContent: "center", borderRadius: 11, backgroundColor: colors.panel },
-  emptyCard: { alignItems: "center", gap: 8, borderRadius: radii.medium, borderWidth: 1, borderStyle: "dashed", borderColor: colors.border, padding: spacing.xlarge },
-  emptyTitle: { color: colors.text, fontFamily, fontSize: 14, fontWeight: "800" },
-  emptyText: { color: colors.textMuted, fontFamily, fontSize: 11, lineHeight: 17, textAlign: "center" },
-  error: { color: colors.red, fontFamily, fontSize: 12, textAlign: "center" },
-  modalBackdrop: { flex: 1, justifyContent: "flex-end", backgroundColor: colors.overlay },
-  modalCard: { maxHeight: "91%", borderTopLeftRadius: 24, borderTopRightRadius: 24, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.stageRaised, paddingTop: spacing.medium },
-  modalHeader: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 12, paddingHorizontal: spacing.large, paddingBottom: spacing.medium },
-  modalTitle: { color: colors.text, fontFamily, fontSize: 18, fontWeight: "900" },
-  modalSubtitle: { color: colors.textMuted, fontFamily, fontSize: 11, marginTop: 3 },
-  closeButton: { width: 42, height: 42, alignItems: "center", justifyContent: "center", borderRadius: 12, backgroundColor: colors.panel },
-  form: { gap: 11, paddingHorizontal: spacing.large, paddingBottom: spacing.xlarge },
-  label: { color: colors.textFaint, fontFamily, fontSize: 11, fontWeight: "900", letterSpacing: 1.2, marginTop: 4 },
-  input: { minHeight: 50, borderRadius: radii.small, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.panel, color: colors.text, fontFamily, fontSize: 13, paddingHorizontal: 12 },
-  choices: { gap: 7 },
-  choice: { minHeight: 55, justifyContent: "center", gap: 3, borderRadius: radii.small, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.panel, paddingHorizontal: 12, paddingVertical: 8 },
-  choiceActive: { borderColor: colors.amber, backgroundColor: colors.amberSoft },
-  choiceTitle: { color: colors.text, fontFamily, fontSize: 12, fontWeight: "900" },
-  choiceTitleActive: { color: colors.amberText },
-  choiceDescription: { color: colors.textMuted, fontFamily, fontSize: 11, lineHeight: 14 },
-  roleChoice: { minHeight: 66, flexDirection: "row", alignItems: "center", gap: 12, borderRadius: radii.small, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.panel, padding: 12 },
-  roleChoiceCopy: { flex: 1, gap: 3 },
+  flex: { flex: 1, minWidth: 0, gap: 2 },
+  pressed: { opacity: 0.7 },
+  listPhone: { flex: 1, marginHorizontal: -spacing.medium },
+  listColumn: { width: 470, flexGrow: 0, borderRightWidth: 1, borderRightColor: colors.borderSoft },
+  list: { paddingBottom: spacing.large },
+  headerContent: { gap: spacing.medium, paddingHorizontal: spacing.medium, paddingBottom: 4 },
+  intro: { color: colors.textMuted, fontFamily, fontSize: 15, lineHeight: 21 },
+  inviteButton: { minHeight: 44, flexDirection: "row", alignItems: "center", borderRadius: radii.medium, backgroundColor: colors.amber, paddingHorizontal: 18 },
+  inviteButtonText: { color: colors.black, fontFamily, fontSize: 15, fontWeight: "700" },
+  notice: { gap: 8, borderRadius: 14, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.stageRaised, padding: spacing.medium },
+  pendingSection: { gap: 4 },
+  sectionHeading: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginTop: 4 },
+  sectionTitle: { color: colors.textFaint, fontFamily: "monospace", fontSize: 13, letterSpacing: 1 },
+  invitation: { gap: 4, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.borderSoft, paddingVertical: 10 },
+  invitationTop: { flexDirection: "row", alignItems: "center", gap: 12 },
+  invitationActions: { flexDirection: "row", flexWrap: "wrap", gap: 4, paddingLeft: 48 },
+  tile: { width: 36, height: 36, alignItems: "center", justifyContent: "center", borderRadius: radii.small, backgroundColor: colors.panel },
+  memberRow: { minHeight: 60, flexDirection: "row", alignItems: "center", gap: 12, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.borderSoft, paddingHorizontal: spacing.medium, paddingVertical: 8 },
+  memberRowActive: { backgroundColor: colors.panel },
+  rule: { position: "absolute", left: 0, top: 0, bottom: 0, width: 3, backgroundColor: colors.text },
+  avatar: { width: 36, height: 36, alignItems: "center", justifyContent: "center", borderRadius: 18, backgroundColor: colors.panel },
+  avatarText: { color: colors.textMuted, fontFamily, fontSize: 13, fontWeight: "700" },
+  memberName: { color: colors.text, fontFamily, fontSize: 15, fontWeight: "600" },
+  memberMeta: { color: colors.textMuted, fontFamily, fontSize: 13, lineHeight: 18 },
+  smallGhost: { minHeight: 44, justifyContent: "center", paddingHorizontal: 8 },
+  ghost: { minHeight: 48, alignItems: "center", justifyContent: "center" },
+  ghostText: { color: colors.textMuted, fontFamily, fontSize: 13, fontWeight: "500" },
+  ghostDanger: { color: colors.red, fontFamily, fontSize: 15, fontWeight: "500" },
+  emptyCard: { alignItems: "center", gap: 6, margin: spacing.medium, borderRadius: 14, borderWidth: 1, borderStyle: "dashed", borderColor: colors.border, padding: spacing.large },
+  emptyTitle: { color: colors.text, fontFamily, fontSize: 15, fontWeight: "600" },
+  error: { color: colors.red, fontFamily, fontSize: 13, textAlign: "center" },
+  split: { flex: 1, flexDirection: "row", marginHorizontal: -spacing.medium },
+  paneScroll: { padding: spacing.large },
+  panel: { gap: 12 },
+  panelTitle: { color: colors.text, fontFamily, fontSize: 24, fontWeight: "700" },
+  fieldLabel: { color: colors.textMuted, fontFamily, fontSize: 13, fontWeight: "500" },
+  input: { minHeight: 48, borderRadius: radii.medium, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.stage, color: colors.text, fontFamily, fontSize: 15, paddingHorizontal: 12 },
+  choices: { gap: 8 },
+  radioCard: { minHeight: 56, flexDirection: "row", alignItems: "center", gap: 12, borderRadius: radii.medium, borderWidth: 1, borderColor: colors.border, paddingHorizontal: 14, paddingVertical: 10 },
+  radioCardActive: { borderColor: colors.text, backgroundColor: colors.panel },
+  radio: { width: 22, height: 22, alignItems: "center", justifyContent: "center", borderRadius: 11, borderWidth: 1.5, borderColor: colors.border },
+  radioOn: { borderColor: colors.text },
+  radioDot: { width: 10, height: 10, borderRadius: 5, backgroundColor: colors.text },
+  choiceTitle: { color: colors.text, fontFamily, fontSize: 15, fontWeight: "600" },
+  choiceDescription: { color: colors.textMuted, fontFamily, fontSize: 13, lineHeight: 18 },
 }));

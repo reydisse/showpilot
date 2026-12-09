@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useSyncExternalStore } from "react";
-import { Platform, useColorScheme } from "react-native";
+import { Platform } from "react-native";
 
 export type ThemePreference = "system" | "light" | "dark";
 
@@ -123,26 +123,6 @@ export interface AppTheme {
 type ResolvedTheme = Omit<AppTheme, "preference">;
 
 const darkTheme: ResolvedTheme = { colorScheme: "dark", colors: darkColors, statusBarStyle: "light" };
-const lightTheme: ResolvedTheme = { colorScheme: "light", colors: lightColors, statusBarStyle: "dark" };
-
-const lightSchemeQuery = "(prefers-color-scheme: light)";
-
-function subscribeToWebColorScheme(onChange: () => void) {
-  if (Platform.OS !== "web" || typeof window === "undefined") return () => undefined;
-  const media = window.matchMedia(lightSchemeQuery);
-  media.addEventListener("change", onChange);
-  return () => media.removeEventListener("change", onChange);
-}
-
-function getWebColorScheme() {
-  if (Platform.OS !== "web" || typeof window === "undefined") return "dark" as const;
-  return window.matchMedia(lightSchemeQuery).matches ? "light" as const : "dark" as const;
-}
-
-function getServerColorScheme() {
-  return "dark" as const;
-}
-
 function isThemePreference(value: unknown): value is ThemePreference {
   return value === "system" || value === "light" || value === "dark";
 }
@@ -212,16 +192,13 @@ export async function setAppThemePreference(preference: ThemePreference): Promis
 }
 
 export function useAppTheme(): AppTheme {
-  const nativeColorScheme = useColorScheme();
-  const webColorScheme = useSyncExternalStore(subscribeToWebColorScheme, getWebColorScheme, getServerColorScheme);
   const preference = useSyncExternalStore(subscribeToThemePreference, getThemePreferenceSnapshot, getServerThemePreference);
   useEffect(() => {
     void hydrateNativeThemePreference();
   }, []);
-  const systemColorScheme = Platform.OS === "web" ? webColorScheme : nativeColorScheme;
-  const colorScheme = preference === "system" ? systemColorScheme : preference;
-  const resolvedTheme = colorScheme === "light" ? lightTheme : darkTheme;
-  return useMemo(() => ({ ...resolvedTheme, preference }), [preference, resolvedTheme]);
+  // The mobile app is dark only (decided, Rey): operators work in dark booths, and Settings no
+  // longer offers Appearance. A saved "light" or "system" choice from an older build is ignored.
+  return useMemo(() => ({ ...darkTheme, preference }), [preference]);
 }
 
 export function createThemedStyles<T>(factory: (colors: AppColors) => T) {
@@ -229,6 +206,7 @@ export function createThemedStyles<T>(factory: (colors: AppColors) => T) {
   const darkStyles = factory(darkColors);
 
   return function useThemedStyles(): T {
+    // Dark only; the light styles stay built so the light palette can return without a rewrite.
     return useAppTheme().colorScheme === "light" ? lightStyles : darkStyles;
   };
 }

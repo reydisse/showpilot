@@ -31,8 +31,6 @@ import Share2 from "lucide-react-native/icons/share-2";
 import Presentation from "lucide-react-native/icons/presentation";
 import ScreenShare from "lucide-react-native/icons/screen-share";
 import Trash2 from "lucide-react-native/icons/trash-2";
-import Wifi from "lucide-react-native/icons/wifi";
-import WifiOff from "lucide-react-native/icons/wifi-off";
 import { ActivityIndicator, Alert, FlatList, Pressable, Share, StyleSheet, Text, TextInput, View } from "react-native";
 import { AppButton } from "@/components/app-button";
 import { Page } from "@/components/page";

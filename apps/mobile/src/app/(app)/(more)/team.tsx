@@ -4,12 +4,8 @@ import { workspaceCopy } from "@showpilot/shared";
 import { useTerms as useWorkspaceTerms } from "@/providers/workspace-provider";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useMutation, useMutationState, useQuery, useQueryClient } from "@tanstack/react-query";
-import Check from "lucide-react-native/icons/check";
 import Clock3 from "lucide-react-native/icons/clock-3";
-import KeyRound from "lucide-react-native/icons/key-round";
 import ShieldCheck from "lucide-react-native/icons/shield-check";
-import UserRound from "lucide-react-native/icons/user-round";
-import X from "lucide-react-native/icons/x";
 import { Redirect, useNavigation } from "expo-router";
 import { createLocalRequestUuid } from "@/lib/request-id";
 import { accessCommandSchema, accessMutationOptions } from "@/lib/access-recovery";
@@ -19,15 +15,15 @@ import {
   Alert,
   FlatList,
   Image,
-  Modal,
   Pressable,
-  ScrollView,
   StyleSheet,
   Text,
   TextInput,
+  useWindowDimensions,
   View,
 } from "react-native";
 import { AppButton } from "@/components/app-button";
+import { AppSheet } from "@/components/app-sheet";
 import { LoadingView } from "@/components/loading-view";
 import { Page } from "@/components/page";
 import { authClient } from "@/lib/auth-client";
@@ -87,6 +83,7 @@ function AccessWorkspace({ orgId, userId }: { orgId: string; userId: string }) {
   const workspaceTerms = useWorkspaceTerms();
   const { colors } = useAppTheme();
   const styles = useStyles();
+  const { width } = useWindowDimensions();
   const queryClient = useQueryClient();
   const [grantOpen, setGrantOpen] = useState(false);
   const [targetUserId, setTargetUserId] = useState("");
@@ -190,7 +187,58 @@ function AccessWorkspace({ orgId, userId }: { orgId: string; userId: string }) {
 
   const authority = query.data?.authority;
   const canManage = authority?.canManage === true;
-  const selectedCapability = capabilityById.get(capabilityId);
+
+  const wide = width >= 700;
+  const grantForm = (
+    <>
+      {unfinished && <FailureText accessibilityRole="alert" style={styles.error}>This access change needs attention.</FailureText>}
+      {reviewedWeek && <Text style={styles.muted}>Reviewed duty week: {weekLabel(reviewedWeek.weekStart, reviewedWeek.weekEndExclusive)}</Text>}
+      {reviewedWeek && authority?.weekStart !== reviewedWeek.weekStart && <FailureText accessibilityRole="alert" style={styles.error}>The duty week changed. Discard this draft and review a new grant.</FailureText>}
+      <Text style={styles.label}>MEMBER</Text>
+      <View accessibilityRole="radiogroup" style={styles.chips}>
+        {eligibleMembers.map((member) => (
+          <Pressable disabled={locked} accessibilityRole="radio" accessibilityLabel={`${member.user.name}, ${roleLabels[member.role] ?? member.role}`} accessibilityState={{ checked: targetUserId === member.userId }} key={member.userId} onPress={() => setTargetUserId(member.userId)} style={[styles.chip, targetUserId === member.userId && styles.chipActive]}>
+            <Text style={[styles.chipText, targetUserId === member.userId && styles.chipTextActive]}>{member.user.name}</Text>
+          </Pressable>
+        ))}
+      </View>
+      <Text style={styles.label}>CAPABILITY</Text>
+      <View accessibilityRole="radiogroup" style={[styles.cards, wide && styles.cardsWide]}>
+        {query.data?.capabilities.map((capability) => {
+          const selected = capabilityId === capability.id;
+          return (
+            <Pressable disabled={locked} accessibilityRole="radio" accessibilityState={{ checked: selected }} key={capability.id} onPress={() => setCapabilityId(capability.id)} style={[styles.radioCard, wide && styles.radioCardWide, selected && styles.radioCardActive]}>
+              <View style={[styles.radio, selected && styles.radioOn]}>{selected ? <View style={styles.radioDot} /> : null}</View>
+              <View style={styles.flex}>
+                <Text style={styles.choiceTitle}>{capability.label}</Text>
+                <Text style={styles.muted}>{capability.description}</Text>
+              </View>
+            </Pressable>
+          );
+        })}
+      </View>
+      {authority?.kind === "permanent" ? (
+        <>
+          <Text style={styles.label}>DURATION</Text>
+          <View style={styles.durationRow} accessibilityRole="radiogroup">
+            <Pressable disabled={locked} accessibilityRole="radio" accessibilityState={{ checked: duration === "this-week" }} onPress={() => setDuration("this-week")} style={[styles.durationChoice, duration === "this-week" && styles.chipActive]}><Text style={[styles.chipText, duration === "this-week" && styles.chipTextActive]}>This duty week</Text></Pressable>
+            <Pressable disabled={locked} accessibilityRole="radio" accessibilityState={{ checked: duration === "until-revoked" }} onPress={() => setDuration("until-revoked")} style={[styles.durationChoice, duration === "until-revoked" && styles.chipActive]}><Text style={[styles.chipText, duration === "until-revoked" && styles.chipTextActive]}>Until revoked</Text></Pressable>
+          </View>
+        </>
+      ) : <Text style={styles.muted}>Grants from the on-duty Tech Manager last for this duty week only.</Text>}
+      <Text style={styles.fieldLabel}>Reason · optional</Text>
+      <TextInput
+        editable={!locked}
+        accessibilityLabel="Reason for access grant"
+        maxLength={240}
+        onChangeText={setReason}
+        placeholder={workspaceCopy("Covering rundown for Sunday service", workspaceTerms)}
+        placeholderTextColor={colors.textFaint}
+        style={styles.reasonInput}
+        value={reason}
+      />
+    </>
+  );
 
   return (
     <Page
@@ -200,66 +248,54 @@ function AccessWorkspace({ orgId, userId }: { orgId: string; userId: string }) {
       title="Access grants"
       scroll={false}
       action={canManage ? (
-        <Pressable accessibilityRole="button" disabled={locked} onPress={openGrantForm} style={styles.grantButton}>
-          <KeyRound color={colors.black} size={17} />
+        <Pressable accessibilityRole="button" disabled={locked} onPress={openGrantForm} style={({ pressed }) => [styles.grantButton, pressed && styles.pressed, locked && styles.disabled]}>
           <Text style={styles.grantButtonText}>{hasDraft ? "Resume draft" : "Grant"}</Text>
         </Pressable>
       ) : null}
     >
       <FlatList
+        style={styles.listView}
         contentContainerStyle={styles.list}
         data={query.data?.grants ?? []}
         initialNumToRender={10}
         keyExtractor={(grant) => grant.id}
         ListHeaderComponent={
           <View style={styles.headerContent}>
-            {query.isPending ? (
-              <ActivityIndicator color={colors.amberText} size="large" />
-            ) : null}
+            {query.isPending ? <ActivityIndicator color={colors.textMuted} /> : null}
             {query.error ? (
               <View><FailureText accessibilityRole="alert" style={styles.error}>{query.error.message}</FailureText><AppButton label="Retry access refresh" variant="secondary" onPress={() => void query.refetch()} /></View>
             ) : null}
-            {unfinished && <View>{unfinished.status === "pending" ? <QuietActivity /> : <FailureText accessibilityRole="alert" style={styles.error}>{`Access request unconfirmed. ${unfinished.error instanceof Error ? unfinished.error.message : "Retry the same request."}`}</FailureText>}
-              {unfinished.status === "error" && <><AppButton label="Retry access change" onPress={() => { if (unfinished.command.success) mutation.mutate(unfinished.command.data); }} /><AppButton label="Review stored access" variant="secondary" onPress={review} /></>}
+            {unfinished && <View style={styles.notice}>{unfinished.status === "pending" ? <QuietActivity /> : <FailureText accessibilityRole="alert" style={styles.error}>{`Access request unconfirmed. ${unfinished.error instanceof Error ? unfinished.error.message : "Retry the same request."}`}</FailureText>}
+              {unfinished.status === "error" && <><AppButton label="Retry access change" variant="secondary" onPress={() => { if (unfinished.command.success) mutation.mutate(unfinished.command.data); }} /><AppButton label="Review stored access" variant="secondary" onPress={review} /></>}
             </View>}
-            {!!notice && <FailureText accessibilityRole="alert" style={styles.authorityText}>{notice}</FailureText>}
-            {query.data?.notices.map(item => <View key={item.requestId}><Text style={styles.authorityText}>{item.message}</Text><AppButton label="Retry member notification" variant="secondary" disabled={locked} onPress={() => mutation.mutate({ kind: "notice", orgId, requestId: item.requestId })} /></View>)}
+            {!!notice && <FailureText accessibilityRole="alert" style={styles.muted}>{notice}</FailureText>}
+            {query.data?.notices.map(item => <View key={item.requestId} style={styles.notice}><Text style={styles.muted}>{item.message}</Text><AppButton label="Retry member notification" variant="secondary" disabled={locked} onPress={() => mutation.mutate({ kind: "notice", orgId, requestId: item.requestId })} /></View>)}
             {authority ? (
-              <View style={[styles.authorityCard, canManage ? styles.authorityCardActive : null]}>
-                <View style={styles.authorityIcon}>
-                  {authority.kind === "permanent" ? (
-                    <ShieldCheck color={colors.blue} size={20} />
-                  ) : (
-                    <Clock3 color={canManage ? colors.amberText : colors.textFaint} size={20} />
-                  )}
+              <View style={styles.authorityCard}>
+                <View style={[styles.tile, canManage && styles.tileOk]}>
+                  {authority.kind === "on-duty-tm" ? <Clock3 color={colors.green} size={18} /> : <ShieldCheck color={canManage ? colors.green : colors.textFaint} size={18} />}
                 </View>
-                <View style={styles.authorityCopy}>
-                  <Text style={styles.authorityTitle}>
-                    {authority.kind === "permanent"
-                      ? "Permanent access authority"
-                      : authority.kind === "on-duty-tm" ? "On-duty TM authority" : "No grant authority"}
+                <View style={styles.flex}>
+                  <Text style={styles.choiceTitle}>
+                    {authority.kind === "permanent" ? "Permanent access authority" : authority.kind === "on-duty-tm" ? "On-duty TM authority" : "No grant authority"}
                   </Text>
-                  <Text style={styles.authorityText}>
+                  <Text style={styles.muted}>
                     {authority.kind === "permanent"
                       ? "You can grant weekly or ongoing operational access and revoke active grants."
                       : authority.kind === "on-duty-tm"
                         ? `You can manage access for this duty week, ${weekLabel(authority.weekStart, authority.weekEndExclusive)}.`
-                        : "Owners, Admins, and the on-duty Tech Manager can manage temporary access."}
+                        : "Read only. Owners, Admins, and the on-duty Tech Manager can manage temporary access."}
                   </Text>
                 </View>
               </View>
             ) : null}
-            <View style={styles.sectionHeading}>
-              <Text style={styles.sectionTitle}>ACTIVE GRANTS</Text>
-              <Text style={styles.sectionCount}>{query.data?.grants.length ?? 0}</Text>
-            </View>
+            <Text style={styles.label}>ACTIVE GRANTS · {query.data?.grants.length ?? 0}</Text>
           </View>
         }
         ListEmptyComponent={query.data && !query.isPending ? (
           <View style={styles.emptyCard}>
-            <KeyRound color={colors.textFaint} size={25} />
-            <Text style={styles.emptyTitle}>No custom access is active</Text>
-            <Text style={styles.emptyText}>Members are using only the permissions included with their normal roles.</Text>
+            <Text style={styles.choiceTitle}>No custom access is active</Text>
+            <Text style={[styles.muted, styles.center]}>Members are using only the permissions included with their normal roles.</Text>
           </View>
         ) : null}
         maxToRenderPerBatch={10}
@@ -270,36 +306,16 @@ function AccessWorkspace({ orgId, userId }: { orgId: string; userId: string }) {
           const capability = capabilityById.get(grant.capability);
           const avatar = resolveMobileAvatarUrl(member?.user.image);
           return (
-            <View style={styles.grantCard}>
-              <View style={styles.memberRow}>
-                {avatar ? (
-                  <Image source={{ uri: avatar }} style={styles.avatar} />
-                ) : (
-                  <View style={styles.avatarFallback}><UserRound color={colors.amberText} size={18} /></View>
-                )}
-                <View style={styles.memberCopy}>
-                  <Text numberOfLines={1} style={styles.memberName}>{member?.user.name ?? "Organization member"}</Text>
-                  <Text numberOfLines={1} style={styles.memberMeta}>{member?.user.email ?? ""} · {roleLabels[member?.role ?? ""] ?? member?.role ?? "Member"}</Text>
-                </View>
+            <View style={styles.grantRow}>
+              {avatar ? <Image source={{ uri: avatar }} style={styles.avatar} /> : <View style={styles.avatar}><Text style={styles.avatarText}>{initials(member?.user.name ?? "?")}</Text></View>}
+              <View style={styles.flex}>
+                <Text numberOfLines={1} style={styles.choiceTitle}>{member?.user.name ?? "Organization member"}</Text>
+                <Text style={styles.muted}>{capability?.label ?? grant.capability} · {grant.expiresOn ? `Active through ${grantEndLabel(grant.expiresOn)}` : "Active until revoked"}</Text>
+                <Text style={styles.faint}>Granted by {grant.grantedBy.name}{grant.reason ? ` · ${grant.reason}` : ""}</Text>
               </View>
-              <View style={styles.capabilityRow}>
-                <Check color={colors.green} size={15} />
-                <Text style={styles.capabilityName}>{capability?.label ?? grant.capability}</Text>
-              </View>
-              <Text style={styles.grantMeta}>
-                {grant.expiresOn ? `Active through ${grantEndLabel(grant.expiresOn)}` : "Active until revoked"} · Granted by {grant.grantedBy.name}
-              </Text>
-              {grant.reason ? (
-                <Text style={styles.reason}>{grant.reason}</Text>
-              ) : null}
               {grant.canRevoke ? (
-                <Pressable
-                  accessibilityRole="button"
-                  disabled={locked}
-                  onPress={() => confirmRevoke(grant)}
-                  style={styles.revokeButton}
-                >
-                  <Text style={styles.revokeText}>Revoke access</Text>
+                <Pressable accessibilityRole="button" accessibilityLabel={`Revoke ${capability?.label ?? "access"} for ${member?.user.name ?? "this member"}`} disabled={locked} onPress={() => confirmRevoke(grant)} style={styles.revokeButton}>
+                  <Text style={styles.revokeText}>Revoke</Text>
                 </Pressable>
               ) : null}
             </View>
@@ -308,120 +324,66 @@ function AccessWorkspace({ orgId, userId }: { orgId: string; userId: string }) {
         windowSize={7}
       />
 
-      <Modal animationType="slide" onRequestClose={() => setGrantOpen(false)} transparent visible={grantOpen}>
-        <View style={styles.modalBackdrop}>
-          <View style={styles.modalCard}>
-            <View style={styles.modalHeader}>
-              <View><Text style={styles.modalTitle}>Grant operational access</Text><Text style={styles.modalSubtitle}>The member keeps their normal role.</Text></View>
-              <Pressable accessibilityLabel="Close grant form" accessibilityRole="button" hitSlop={10} onPress={() => setGrantOpen(false)} style={styles.closeButton}><X color={colors.textMuted} size={20} /></Pressable>
-            </View>
-            <ScrollView contentContainerStyle={styles.form} keyboardShouldPersistTaps="handled">
-              {unfinished && <View><FailureText accessibilityRole="alert" style={styles.error}>This access change needs attention.</FailureText></View>}
-              {reviewedWeek && <Text style={styles.description}>Reviewed duty week: {weekLabel(reviewedWeek.weekStart, reviewedWeek.weekEndExclusive)}</Text>}
-              {reviewedWeek && authority?.weekStart !== reviewedWeek.weekStart && <FailureText accessibilityRole="alert" style={styles.error}>The duty week changed. Discard this draft and review a new grant.</FailureText>}
-              <Text style={styles.label}>MEMBER</Text>
-              <View accessibilityRole="radiogroup" style={styles.choices}>
-                {eligibleMembers.map((member) => (
-                  <Pressable disabled={locked} accessibilityRole="radio" accessibilityState={{ checked: targetUserId === member.userId }} key={member.userId} onPress={() => setTargetUserId(member.userId)} style={[styles.choice, targetUserId === member.userId && styles.choiceActive]}>
-                    <Text style={[styles.choiceTitle, targetUserId === member.userId && styles.choiceTitleActive]}>{member.user.name}</Text>
-                    <Text style={styles.choiceMeta}>{roleLabels[member.role] ?? member.role}</Text>
-                  </Pressable>
-                ))}
-              </View>
-
-              <Text style={styles.label}>CAPABILITY</Text>
-              <View accessibilityRole="radiogroup" style={styles.choices}>
-                {query.data?.capabilities.map((capability) => (
-                  <Pressable disabled={locked} accessibilityRole="radio" accessibilityState={{ checked: capabilityId === capability.id }} key={capability.id} onPress={() => setCapabilityId(capability.id)} style={[styles.choice, capabilityId === capability.id && styles.choiceActive]}>
-                    <Text style={[styles.choiceTitle, capabilityId === capability.id && styles.choiceTitleActive]}>{capability.label}</Text>
-                  </Pressable>
-                ))}
-              </View>
-              {selectedCapability ? (
-                <Text style={styles.description}>{selectedCapability.description}</Text>
-              ) : null}
-
-              {authority?.kind === "permanent" ? (
-                <>
-                  <Text style={styles.label}>DURATION</Text>
-                  <View style={styles.durationRow} accessibilityRole="radiogroup">
-                    <Pressable disabled={locked} accessibilityRole="radio" accessibilityState={{ checked: duration === "this-week" }} onPress={() => setDuration("this-week")} style={[styles.durationChoice, duration === "this-week" && styles.choiceActive]}><Text style={[styles.choiceTitle, duration === "this-week" && styles.choiceTitleActive]}>This duty week</Text></Pressable>
-                    <Pressable disabled={locked} accessibilityRole="radio" accessibilityState={{ checked: duration === "until-revoked" }} onPress={() => setDuration("until-revoked")} style={[styles.durationChoice, duration === "until-revoked" && styles.choiceActive]}><Text style={[styles.choiceTitle, duration === "until-revoked" && styles.choiceTitleActive]}>Until revoked</Text></Pressable>
-                  </View>
-                </>
-              ) : null}
-
-              <Text style={styles.label}>REASON · OPTIONAL</Text>
-              <TextInput
-                editable={!locked}
-                accessibilityLabel="Reason for access grant"
-                maxLength={240}
-                onChangeText={setReason}
-                placeholder={workspaceCopy(
-                  "Covering rundown for Sunday service",
-                  workspaceTerms,
-                )}
-                placeholderTextColor={colors.textFaint}
-                style={styles.reasonInput}
-                value={reason}
-              />
-              <AppButton label="Grant access" disabled={locked || !targetUserId || !capabilityId} onPress={save} />
-              <AppButton label="Discard draft" variant="secondary" disabled={locked} onPress={discard} />
-            </ScrollView>
-          </View>
-        </View>
-      </Modal>
+      <AppSheet
+        visible={grantOpen}
+        title="Grant operational access"
+        body="The member keeps their normal role."
+        onClose={() => setGrantOpen(false)}
+        footer={<>
+          <AppButton label="Grant access" disabled={locked || !targetUserId || !capabilityId} onPress={save} />
+          <AppButton label="Discard draft" variant="secondary" disabled={locked} onPress={discard} />
+        </>}
+      >
+        {grantForm}
+      </AppSheet>
     </Page>
   );
 }
 
+function initials(name: string) {
+  return name.split(/\s+/).filter(Boolean).map((part) => part[0]).join("").slice(0, 2).toUpperCase() || "?";
+}
+
 const useStyles = createThemedStyles((colors) => StyleSheet.create({
-  list: { gap: 10, paddingBottom: spacing.large },
-  headerContent: { gap: spacing.medium, paddingBottom: 2 },
-  grantButton: { minHeight: 44, flexDirection: "row", alignItems: "center", gap: 7, borderRadius: radii.small, backgroundColor: colors.amber, paddingHorizontal: 13 },
-  grantButtonText: { color: colors.black, fontFamily, fontSize: 12, fontWeight: "900" },
-  authorityCard: { flexDirection: "row", gap: 12, borderRadius: radii.medium, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.panel, padding: spacing.medium },
-  authorityCardActive: { borderColor: colors.amberBorder, backgroundColor: colors.amberSoft },
-  authorityIcon: { width: 40, height: 40, alignItems: "center", justifyContent: "center", borderRadius: 12, backgroundColor: colors.panelStrong },
-  authorityCopy: { flex: 1, gap: 5 },
-  authorityTitle: { color: colors.text, fontFamily, fontSize: 14, fontWeight: "900" },
-  authorityText: { color: colors.textMuted, fontFamily, fontSize: 12, lineHeight: 17 },
-  sectionHeading: { flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
-  sectionTitle: { color: colors.textMuted, fontFamily, fontSize: 12, fontWeight: "900", letterSpacing: 1.2 },
-  sectionCount: { color: colors.textMuted, fontFamily, fontSize: 12, fontWeight: "800" },
-  grantCard: { gap: 9, borderRadius: radii.medium, borderWidth: 1, borderColor: colors.borderSoft, backgroundColor: colors.stageRaised, padding: spacing.medium },
-  memberRow: { flexDirection: "row", alignItems: "center", gap: 10 },
-  avatar: { width: 42, height: 42, borderRadius: 21, backgroundColor: colors.panelStrong },
-  avatarFallback: { width: 44, height: 44, alignItems: "center", justifyContent: "center", borderRadius: 21, backgroundColor: colors.amberSoft },
-  memberCopy: { flex: 1, minWidth: 0, gap: 3 },
-  memberName: { color: colors.text, fontFamily, fontSize: 14, fontWeight: "800" },
-  memberMeta: { color: colors.textMuted, fontFamily, fontSize: 12 },
-  capabilityRow: { flexDirection: "row", alignItems: "center", gap: 7 },
-  capabilityName: { color: colors.text, fontFamily, fontSize: 12, fontWeight: "800" },
-  grantMeta: { color: colors.textMuted, fontFamily, fontSize: 12, lineHeight: 15 },
-  reason: { color: colors.textMuted, fontFamily, fontSize: 12, fontStyle: "italic", lineHeight: 16 },
-  revokeButton: { minHeight: 44, alignItems: "center", justifyContent: "center", alignSelf: "flex-start", borderRadius: radii.small, borderWidth: 1, borderColor: colors.redBorder, paddingHorizontal: 13 },
-  revokeText: { color: colors.red, fontFamily, fontSize: 12, fontWeight: "900" },
-  emptyCard: { alignItems: "center", gap: 8, borderRadius: radii.medium, borderWidth: 1, borderStyle: "dashed", borderColor: colors.border, padding: spacing.xlarge },
-  emptyTitle: { color: colors.text, fontFamily, fontSize: 14, fontWeight: "800" },
-  emptyText: { color: colors.textMuted, fontFamily, fontSize: 12, lineHeight: 17, textAlign: "center" },
-  error: { color: colors.red, fontFamily, fontSize: 12, textAlign: "center" },
-  modalBackdrop: { flex: 1, justifyContent: "flex-end", backgroundColor: colors.overlay },
-  modalCard: { maxHeight: "91%", borderTopLeftRadius: 24, borderTopRightRadius: 24, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.stageRaised, paddingTop: spacing.medium },
-  modalHeader: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 12, paddingHorizontal: spacing.large, paddingBottom: spacing.medium },
-  modalTitle: { color: colors.text, fontFamily, fontSize: 18, fontWeight: "900" },
-  modalSubtitle: { color: colors.textMuted, fontFamily, fontSize: 12, marginTop: 3 },
-  closeButton: { width: 44, height: 44, alignItems: "center", justifyContent: "center", borderRadius: 12, backgroundColor: colors.panel },
-  form: { gap: 11, paddingHorizontal: spacing.large, paddingBottom: spacing.xlarge },
-  label: { color: colors.textFaint, fontFamily, fontSize: 12, fontWeight: "900", letterSpacing: 1.2, marginTop: 4 },
-  choices: { flexDirection: "row", flexWrap: "wrap", gap: 7 },
-  choice: { minHeight: 44, justifyContent: "center", gap: 2, borderRadius: radii.small, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.panel, paddingHorizontal: 11, paddingVertical: 7 },
-  choiceActive: { borderColor: colors.amber, backgroundColor: colors.amberSoft },
-  choiceTitle: { color: colors.textMuted, fontFamily, fontSize: 12, fontWeight: "800" },
-  choiceTitleActive: { color: colors.amberText },
-  choiceMeta: { color: colors.textFaint, fontFamily, fontSize: 12 },
-  description: { color: colors.textMuted, fontFamily, fontSize: 12, lineHeight: 17, borderRadius: radii.small, backgroundColor: colors.panel, padding: 10 },
+  flex: { flex: 1, minWidth: 0, gap: 2 },
+  center: { textAlign: "center" },
+  pressed: { opacity: 0.7 },
+  disabled: { opacity: 0.45 },
+  listView: { flex: 1, marginHorizontal: -spacing.medium },
+  list: { paddingBottom: spacing.large },
+  headerContent: { gap: spacing.medium, paddingHorizontal: spacing.medium, paddingBottom: 6 },
+  grantButton: { minHeight: 44, flexDirection: "row", alignItems: "center", borderRadius: radii.medium, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.panel, paddingHorizontal: 16 },
+  grantButtonText: { color: colors.text, fontFamily, fontSize: 15, fontWeight: "600" },
+  notice: { gap: 8, borderRadius: 14, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.stageRaised, padding: spacing.medium },
+  authorityCard: { flexDirection: "row", alignItems: "center", gap: 12, borderRadius: 14, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.stageRaised, padding: spacing.medium },
+  tile: { width: 36, height: 36, alignItems: "center", justifyContent: "center", borderRadius: radii.small, backgroundColor: colors.panel },
+  tileOk: { backgroundColor: colors.greenSoft },
+  label: { color: colors.textFaint, fontFamily: "monospace", fontSize: 13, letterSpacing: 1, marginTop: 4 },
+  grantRow: { minHeight: 64, flexDirection: "row", alignItems: "center", gap: 12, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.borderSoft, paddingHorizontal: spacing.medium, paddingVertical: 10 },
+  avatar: { width: 36, height: 36, alignItems: "center", justifyContent: "center", borderRadius: 18, backgroundColor: colors.panel },
+  avatarText: { color: colors.textMuted, fontFamily, fontSize: 13, fontWeight: "700" },
+  choiceTitle: { color: colors.text, fontFamily, fontSize: 15, fontWeight: "600" },
+  muted: { color: colors.textMuted, fontFamily, fontSize: 13, lineHeight: 18 },
+  faint: { color: colors.textFaint, fontFamily, fontSize: 13, lineHeight: 18 },
+  revokeButton: { minHeight: 44, justifyContent: "center", paddingHorizontal: 10 },
+  revokeText: { color: colors.textMuted, fontFamily, fontSize: 15, fontWeight: "500" },
+  emptyCard: { alignItems: "center", gap: 6, margin: spacing.medium, borderRadius: 14, borderWidth: 1, borderStyle: "dashed", borderColor: colors.border, padding: spacing.large },
+  error: { color: colors.red, fontFamily, fontSize: 13, textAlign: "center" },
+  chips: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
+  chip: { minHeight: 44, justifyContent: "center", borderRadius: radii.medium, borderWidth: 1, borderColor: colors.border, paddingHorizontal: 14 },
+  chipActive: { borderColor: colors.text, backgroundColor: colors.panel },
+  chipText: { color: colors.textMuted, fontFamily, fontSize: 15 },
+  chipTextActive: { color: colors.text, fontWeight: "600" },
+  cards: { gap: 8 },
+  cardsWide: { flexDirection: "row", flexWrap: "wrap" },
+  radioCard: { minHeight: 56, flexDirection: "row", alignItems: "flex-start", gap: 12, borderRadius: radii.medium, borderWidth: 1, borderColor: colors.border, paddingHorizontal: 14, paddingVertical: 12 },
+  radioCardWide: { width: "48.8%" },
+  radioCardActive: { borderColor: colors.text, backgroundColor: colors.panel },
+  radio: { width: 22, height: 22, marginTop: 1, alignItems: "center", justifyContent: "center", borderRadius: 11, borderWidth: 1.5, borderColor: colors.border },
+  radioOn: { borderColor: colors.text },
+  radioDot: { width: 10, height: 10, borderRadius: 5, backgroundColor: colors.text },
   durationRow: { flexDirection: "row", gap: 8 },
-  durationChoice: { minHeight: 44, flex: 1, alignItems: "center", justifyContent: "center", borderRadius: radii.small, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.panel, paddingHorizontal: 8 },
-  reasonInput: { minHeight: 48, borderRadius: radii.small, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.panel, color: colors.text, fontFamily, fontSize: 13, paddingHorizontal: 12 },
+  durationChoice: { minHeight: 48, flex: 1, alignItems: "center", justifyContent: "center", borderRadius: radii.medium, borderWidth: 1, borderColor: colors.border, paddingHorizontal: 8 },
+  fieldLabel: { color: colors.textMuted, fontFamily, fontSize: 13, fontWeight: "500" },
+  reasonInput: { minHeight: 48, borderRadius: radii.medium, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.stage, color: colors.text, fontFamily, fontSize: 15, paddingHorizontal: 12 },
 }));

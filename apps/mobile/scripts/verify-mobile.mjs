@@ -50,7 +50,7 @@ const featureContract = [
   ["src/app/(app)/(more)/reports.tsx", "/api/mobile/v1/reports"],
   ["src/app/(app)/(more)/tech-manager.tsx", "const mobileDashboardMatch"],
   ["src/app/(app)/(more)/audio.tsx", "/api/mobile/v1/audio"],
-  ["src/app/(app)/profile.tsx", "/api/user/avatar"],
+  ["src/app/(app)/(more)/profile.tsx", "/api/user/avatar"],
 ];
 const sourceContract = [
   ["src/app/(app)/shows.tsx", "ShowCreationSheet"],
@@ -66,9 +66,9 @@ const sourceContract = [
   ["src/app/(app)/(more)/incidents.tsx", "setMobileIncidentCommentReaction"],
   ["src/app/(app)/(more)/incidents-history.tsx", "getMobileIncidentHistory"],
   ["src/app/(app)/(more)/incidents-history.tsx", "<FlatList"],
-  ["src/app/(app)/(more)/settings.tsx", "setAppThemePreference"],
+  ["src/app/(app)/(more)/settings.tsx", "updateMobileNotificationPreference"],
   ["src/app/(app)/(more)/settings.tsx", "getNativeNotificationPermissionState"],
-  ["src/app/(app)/profile.tsx", 'router.push("/settings")'],
+  ["src/app/(app)/(more)/profile.tsx", 'router.push("/settings")'],
   ["src/app/(app)/inbox.tsx", "<SectionList"],
   ["src/app/(app)/shows.tsx", "<FlatList"],
   ["src/app/show/[showId].tsx", "function TimerPanel"],
@@ -170,7 +170,7 @@ const sourceContract = [
   ["src/lib/notification-route.ts", "assignmentId"],
 ];
 const forbiddenSourceContract = [
-  ["src/app/(app)/profile.tsx", "requestMediaLibraryPermissionsAsync"],
+  ["src/app/(app)/(more)/profile.tsx", "requestMediaLibraryPermissionsAsync"],
   ["src/app/show/[showId].tsx", "items.map((item"],
   ["src/app/(app)/chat.tsx", "styles.composerTools"],
   ["src/app/(app)/chat.tsx", "setActiveThreadId"],
